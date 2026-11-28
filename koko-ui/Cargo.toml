@@ -1,0 +1,16 @@
+[package]
+name = "koko-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+koko-client-core = { path = "../koko-client-core" }
+koko-core = { path = "../koko-core" }
+# tiny-skia is the default renderer; the wgpu feature adds the GPU one.
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "tokio", "x11", "wayland", "crisp", "svg"] }
+tokio = { version = "1", default-features = false, features = ["sync"] }
+
+[features]
+default = []
+wgpu = ["iced/wgpu"]

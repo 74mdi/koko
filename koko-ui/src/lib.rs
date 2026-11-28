@@ -1,0 +1,12 @@
+//! Koko desktop UI: an iced view over `koko-client-core`. All chat logic lives in the core.
+mod app;
+pub mod anim;
+pub mod appearance;
+pub mod icons;
+pub mod identity;
+pub mod tokens;
+#[allow(dead_code)]
+#[path = "../../design/generated/tokens_iced.rs"]
+pub mod design;
+
+pub use app::run;
