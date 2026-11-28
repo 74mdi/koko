@@ -1,0 +1,12 @@
+[package]
+name = "koko-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+koko-ui = { path = "../koko-ui" }
+
+[features]
+default = []
+wgpu = ["koko-ui/wgpu"]
