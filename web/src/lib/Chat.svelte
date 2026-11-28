@@ -11,6 +11,7 @@
   import MemberCard from './MemberCard.svelte';
   import ServerSettings from './ServerSettings.svelte';
   import NewDm from './NewDm.svelte';
+  import { Api } from './api';
   import type { ChannelInfo } from './protocol';
   import { panels, startDrag, nudge } from './panels.svelte';
 
@@ -100,9 +101,32 @@
     }
   }
 
-  function submit(e: SubmitEvent) {
+  let cmdNote = $state('');
+  async function joinInvite(code: string) {
+    try {
+      const { server_id } = await new Api(store.base, store.token).join(code);
+      await store.refresh();
+      const joined = store.data?.servers.find((s) => s.id === server_id);
+      if (joined?.channels[0]) store.select(joined.channels[0].id);
+    } catch (e) {
+      store.error = e instanceof Error ? e.message : 'Could not join.';
+    }
+  }
+  async function submit(e: SubmitEvent) {
     e.preventDefault();
     if (store.channelId === null || !messageOk(draft)) return;
+    if (draft.startsWith('/') && editing === null) {
+      const { slashCommand } = await import('./actions');
+      const out = await slashCommand(draft, server?.id ?? null, server?.name ?? '');
+      if (out !== null) {
+        cmdNote = out;
+        draft = '';
+        clearTimeout(saveTimer);
+        store.setDraft(store.channelId, '');
+        setTimeout(() => (cmdNote = ''), 6000);
+        return;
+      }
+    }
     if (editing !== null) store.edit(editing, draft.trim());
     else store.send(store.channelId, draft.trim());
     draft = '';
@@ -186,7 +210,7 @@
     </header>
     <ol class="msgs" bind:this={list} {onscroll} aria-live="polite" aria-relevant="additions" aria-label="Message list">
       {#each msgs as m, i (m.id)}
-        <Row {m} grouped={i > 0 && msgs[i - 1].author === m.author && m.created - msgs[i - 1].created < 300000} mine={m.author === store.me} mention={m.author !== store.me && mentions(m.content)} members={server?.members ?? []} onmention={(n) => (cardFor = n)} onedit={() => { editing = m.id; draft = m.content; }} ondelete={() => store.remove(m.id)} />
+        <Row {m} grouped={i > 0 && msgs[i - 1].author === m.author && m.created - msgs[i - 1].created < 300000} mine={m.author === store.me} mention={m.author !== store.me && mentions(m.content)} onjoin={joinInvite} members={server?.members ?? []} onmention={(n) => (cardFor = n)} onedit={() => { editing = m.id; draft = m.content; }} ondelete={() => store.remove(m.id)} />
       {/each}
       {#each mine as p (p.client_id)}
         <Row m={{ author: store.me, content: p.content, created: p.created, edited: null, deleted: false }} grouped={false} mine={false} mention={false} dim />
@@ -194,6 +218,7 @@
     </ol>
     <p class="typing" aria-live="polite">{typers.length ? typers.join(', ') + (typers.length > 1 ? ' are typing' : ' is typing') : ''}</p>
     {#if store.error}<p class="err" role="alert">{store.error}</p>{/if}
+    {#if cmdNote}<p class="typing" role="status">{cmdNote}</p>{/if}
     {#if cands.length}
       <div class="pop" role="listbox" aria-label="Mention suggestions">
         {#each cands as n, i}<button type="button" role="option" aria-selected={i === pick} onmousedown={(e) => { e.preventDefault(); complete(n); }}>@{n}</button>{/each}
