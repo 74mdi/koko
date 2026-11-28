@@ -1,0 +1,23 @@
+[package]
+name = "koko-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "koko_ffi"
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+koko-client-core = { path = "../koko-client-core" }
+# UniFFI generates the Kotlin binding from these proc-macro annotations: no UDL file, no hand-written JNI.
+uniffi = { version = "0.29", default-features = false }
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# Only needed to run the Kotlin binding generator on a build host, never shipped.
+bindgen = ["uniffi/cli"]
