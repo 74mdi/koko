@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p koko-server
+      - run: cargo build --release --locked -p koko-server --features push
       - uses: actions/upload-artifact@v4
         with: { name: koko-server-linux, path: target/release/koko-server }
   docker:
