@@ -132,7 +132,14 @@ fun Servers(m: Model) {
 fun Channels(m: Model, s: FfiServer) {
     Column(Modifier.fillMaxSize()) {
         Header(s.name, "${s.members.size} members") { TextButton({ m.serverId = null }) { Text("Back") } }
-        LazyColumn { items(s.channels) { c -> Row2("# ${c.name}", c.unread) { m.open(c.id) } } }
+        LazyColumn {
+            val loose = s.channels.filter { c -> s.categories.none { it.id == c.category } }
+            items(loose) { c -> Row2("# ${c.name}", c.unread) { m.open(c.id) } }
+            s.categories.forEach { cat ->
+                item { Text(cat.name.uppercase(), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 4.dp)) }
+                items(s.channels.filter { it.category == cat.id }) { c -> Row2("# ${c.name}", c.unread) { m.open(c.id) } }
+            }
+        }
     }
 }
 
@@ -145,7 +152,7 @@ fun Chat(m: Model) {
     val list = rememberLazyListState()
     LaunchedEffect(m.messages.size) { if (m.messages.isNotEmpty()) list.scrollToItem(m.messages.size - 1) }
     Column(Modifier.fillMaxSize()) {
-        Header(name, m.typing?.let { "$it is typing..." }) { TextButton({ m.open(null) }) { Text("Back") } }
+        Header(name, m.notice ?: m.error ?: m.typing?.let { "$it is typing..." }) { TextButton({ m.open(null) }) { Text("Back") } }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(m.messages, key = { it.clientId.ifEmpty { it.id.toString() } }) { msg ->
@@ -154,7 +161,14 @@ fun Chat(m: Model) {
                         Text(msg.author, fontWeight = FontWeight.SemiBold, color = Accent, fontSize = 13.sp)
                         if (msg.id <= 0) Text("  sending", color = Dim, fontSize = 11.sp)
                     }
-                    Text(if (msg.deleted) "message deleted" else msg.content, color = if (msg.deleted) Dim else Color.White)
+                    val mine = m.state?.username
+                    val mention = mine != null && !msg.deleted && msg.author != mine && msg.content.contains("@$mine")
+                    Text(if (msg.deleted) "message deleted" else msg.content,
+                        color = if (msg.deleted) Dim else Color.White,
+                        modifier = if (mention) Modifier.background(Color(0x337C8CFF), RoundedCornerShape(4.dp)).padding(2.dp) else Modifier)
+                    m.inviteRe.find(msg.content)?.takeIf { !msg.deleted && msg.author != mine }?.let { hit ->
+                        TextButton({ m.join(hit.groupValues[1]) }) { Text("Join server") }
+                    }
                 }
             }
         }
