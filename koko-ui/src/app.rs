@@ -175,6 +175,8 @@ enum Msg {
     Admin(i64, String, bool),
     Kick(i64, String),
     DeleteCategory(i64),
+    Cmd(Result<String, String>),
+    JoinCode(String),
     CycleCategory(i64),
     Tick,
     MemberMenu(Option<String>),
@@ -247,6 +249,13 @@ fn ymd(ms: i64) -> String {
 fn hhmm(ms: i64) -> String {
     let s = ms / 1000;
     format!("{:02}:{:02}", (s / 3600) % 24, (s / 60) % 60)
+}
+
+/// The 12-hex code from a "... with invite code <code>" message.
+fn invite_code(content: &str) -> Option<String> {
+    let rest = content.split(" with invite code ").nth(1)?;
+    let code: String = rest.chars().take(12).collect();
+    (code.len() == 12 && code.chars().all(|c| c.is_ascii_hexdigit())).then_some(code)
 }
 
 fn err(e: CoreError) -> String {
@@ -620,6 +629,10 @@ impl App {
                 if content.is_empty() {
                     return Task::none();
                 }
+                if content.starts_with('/') && self.editing.is_none() {
+                    self.input.clear();
+                    return self.slash(&content, ch);
+                }
                 let res = match self.editing.take() {
                     Some(id) => self.core.edit(id, &content),
                     None => self.core.send(ch, &content, self.reply.take()).map(|_| ()),
@@ -800,6 +813,11 @@ impl App {
                         Task::none()
                     }
                 };
+            }
+            Msg::Cmd(r) => self.notice = Some(r.unwrap_or_else(|e| e)),
+            Msg::JoinCode(code) => {
+                let core = self.core.clone();
+                return Task::perform(async move { core.join_server(&code).await.map(|_| ()) }, Msg::Done);
             }
             Msg::Done(r) => {
                 if let Err(e) = r {
@@ -1292,6 +1310,9 @@ impl App {
             text("message deleted").size(TEXT_BASE).color(p.ink3).into()
         } else {
             let mut t = row![self.message_body(&m.content, &m.author)];
+            if let Some(code) = invite_code(&m.content).filter(|_| !mine) {
+                t = t.push(button(text("join server").size(TEXT_SM).color(p.on_accent)).on_press(Msg::JoinCode(code)).padding([4.0, 10.0]).style(move |_, st| btn_style(p, false, true, r_sm(), st)));
+            }
             if m.edited.is_some() {
                 t = t.push(container(text("edited").size(TEXT_XS).color(p.ink2)).padding([0.0, 6.0]).style(move |_| container::Style { background: flat(p.surface2), border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }));
             }
@@ -1668,6 +1689,41 @@ impl App {
         out
     }
 
+    /// /kick name, /invite [name]. Runs against the server the current channel belongs to.
+    fn slash(&mut self, line: &str, ch: i64) -> Task<Msg> {
+        let mut it = line.split_whitespace();
+        let cmd = it.next().unwrap_or("");
+        let arg = it.next().unwrap_or("").trim_start_matches('@').to_string();
+        let Some((sid, sname)) = self.state.as_ref().and_then(|st| st.servers.iter().find(|s| s.channels.iter().any(|c| c.id == ch))).map(|s| (s.id, s.name.clone())) else {
+            self.notice = Some("slash commands work inside a server".into());
+            return Task::none();
+        };
+        let core = self.core.clone();
+        match cmd {
+            "/kick" if arg.is_empty() => {
+                self.notice = Some("usage: /kick username".into());
+                Task::none()
+            }
+            "/kick" => Task::perform(async move { core.kick(sid, &arg).await.map(|_| format!("removed {arg} from {sname}")).map_err(err) }, Msg::Cmd),
+            "/invite" => Task::perform(
+                async move {
+                    let code = core.create_invite(sid).await.map_err(err)?;
+                    if arg.is_empty() {
+                        return Ok(format!("invite code for {sname}: {code}"));
+                    }
+                    let dm = core.open_dm(&arg).await.map_err(err)?;
+                    core.send(dm, &format!("Join {sname} with invite code {code}"), None).map_err(err)?;
+                    Ok(format!("sent an invite to {arg}"))
+                },
+                Msg::Cmd,
+            ),
+            other => {
+                self.notice = Some(format!("unknown command {other}, try /kick or /invite"));
+                Task::none()
+            }
+        }
+    }
+
     fn complete_mention(&mut self, name: &str) {
         if let Some(i) = self.input.rfind('@') {
             self.input.truncate(i);
@@ -1840,6 +1896,13 @@ impl App {
 #[cfg(test)]
 mod panel_tests {
     use super::*;
+
+    #[test]
+    fn invite_codes_are_found_in_dm_text() {
+        assert_eq!(invite_code("Join HQ with invite code a1b2c3d4e5f6"), Some("a1b2c3d4e5f6".into()));
+        assert_eq!(invite_code("Join HQ with invite code nothex"), None);
+        assert_eq!(invite_code("just chatting"), None);
+    }
 
     #[test]
     fn dates() {

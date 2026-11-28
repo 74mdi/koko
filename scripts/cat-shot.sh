@@ -15,4 +15,5 @@ KOKO_DATA_DIR="$D/alice" $T/koko-client >/dev/null 2>&1 & CP=$!; sleep 6
 WIN=$(xdotool search --name Koko | head -1); xdotool windowsize $WIN 1280 720; xdotool windowfocus $WIN; sleep 2
 xdotool mousemove 28 80 click 1; sleep 2; scrot -o $OUT/1-sidebar.png
 xdotool mousemove 130 301 click 1; sleep 2; scrot -o $OUT/2-settings.png
+xdotool key Escape; sleep 1; xdotool mousemove 28 80 click 1; sleep 1.5; xdotool mousemove 600 690 click 1; sleep .5; xdotool type --delay 100 "/invite alice"; sleep 1; xdotool key Return; sleep 2.5; scrot -o $OUT/3-invite-cmd.png
 kill $CP $XP $SP; wait 2>/dev/null; echo $D
