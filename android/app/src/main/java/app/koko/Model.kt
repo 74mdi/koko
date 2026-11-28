@@ -23,6 +23,7 @@ class Model(private val app: App) : ViewModel() {
     var serverId by mutableStateOf<Long?>(null)
     var channelId by mutableStateOf<Long?>(null)
     val messages = mutableStateListOf<FfiMessage>()
+    var notice by mutableStateOf<String?>(null)
     var typing by mutableStateOf<String?>(null)
 
     init {
@@ -86,9 +87,45 @@ class Model(private val app: App) : ViewModel() {
         }
     }
 
+    val inviteRe = Regex("""invite code ([A-Za-z0-9]+)""")
+
+    fun join(code: String) = viewModelScope.launch {
+        try { core.joinServer(code); refresh() } catch (e: Exception) { error = e.message }
+    }
+
+    /** /invite shows a code, /invite name DMs it, /kick name removes a member. Same grammar as desktop. */
+    private fun slash(id: Long, text: String): Boolean {
+        val parts = text.trim().split(Regex("\\s+"))
+        val server = state?.servers?.firstOrNull { sv -> sv.channels.any { it.id == id } }
+        when (parts[0]) {
+            "/invite" -> viewModelScope.launch {
+                try {
+                    val sv = server ?: throw IllegalStateException("not in a server channel")
+                    val code = core.createInvite(sv.id)
+                    if (parts.size == 1) notice = "Invite code: $code"
+                    else {
+                        val dm = core.openDm(parts[1])
+                        core.send(dm, "Join ${sv.name} with invite code $code", null)
+                        notice = "Invite sent to ${parts[1]}"
+                    }
+                } catch (e: Exception) { error = e.message }
+            }
+            "/kick" -> viewModelScope.launch {
+                try {
+                    val sv = server ?: throw IllegalStateException("not in a server channel")
+                    if (parts.size < 2) throw IllegalArgumentException("usage: /kick name")
+                    core.kick(sv.id, parts[1]); notice = "Kicked ${parts[1]}"
+                } catch (e: Exception) { error = e.message }
+            }
+            else -> return false
+        }
+        return true
+    }
+
     fun send(text: String) {
         val id = channelId ?: return
         if (text.isBlank()) return
+        if (text.startsWith("/") && slash(id, text)) return
         try { core.send(id, text.trim(), null); reload() } catch (e: Exception) { error = e.message }
     }
 }
