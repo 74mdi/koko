@@ -27,7 +27,7 @@ class Model(private val app: App) : ViewModel() {
 
     init {
         app.subscribe(listener)
-        if (store.load() != null) { loggedIn = true; refresh(); ConnectionService.start(app) }
+        if (store.load() != null) { loggedIn = true; refresh(); ConnectionService.start(app); Push.register(app) }
     }
 
     override fun onCleared() { app.unsubscribe(listener) }
@@ -62,14 +62,14 @@ class Model(private val app: App) : ViewModel() {
             try {
                 core.signIn(server.trim(), user.trim(), pass, register)
                 core.sessionToken()?.let { store.save(server.trim(), user.trim(), it) }
-                loggedIn = true; refresh(); ConnectionService.start(app)
+                loggedIn = true; refresh(); ConnectionService.start(app); Push.register(app)
             } catch (e: Exception) { error = e.message ?: "sign in failed" }
             busy = false
         }
     }
 
     fun signOut() = viewModelScope.launch {
-        try { core.signOut() } catch (_: Exception) {}
+        try { Push.unregister(app); core.signOut() } catch (_: Exception) {}
         store.clear(); app.stopService(android.content.Intent(app, ConnectionService::class.java)); loggedIn = false; state = null; serverId = null; channelId = null
     }
 
