@@ -32,11 +32,16 @@ private val Dim = Color(0xFF8A8D94)
 
 class MainActivity : ComponentActivity() {
     private val model: Model by viewModels {
-        viewModelFactory { initializer { Model(applicationContext) } }
+        viewModelFactory { initializer { Model(applicationContext as App) } }
     }
+
+    override fun onStart() { super.onStart(); Foreground.visible = true }
+    override fun onStop() { Foreground.visible = false; super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        intent.getLongExtra("channel", -1L).takeIf { it > 0 }?.let { model.open(it) }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Panel)) {
                 Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = Bg) { Root(model) }
