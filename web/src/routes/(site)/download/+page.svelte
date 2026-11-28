@@ -1,0 +1,40 @@
+<script lang="ts">
+  import releases from '$lib/releases.json';
+  import { repoUrl } from '$lib/links';
+  type Asset = { kind: string; name: string; url: string; size: number; sha256: string | null };
+  const assets = releases.assets as Asset[];
+  const labels: Record<string, string> = { flatpak: 'Flatpak', deb: 'Debian, Ubuntu (deb)', rpm: 'Fedora, openSUSE (rpm)', arch: 'Arch Linux', appimage: 'AppImage', apk: 'Android (APK)' };
+  const mb = (n: number) => (n / 1048576).toFixed(1) + ' MB';
+</script>
+
+<svelte:head>
+  <title>Download, Koko</title>
+  {#if assets.length}<script src="/detect-os.js" defer></script>{/if}
+  <meta name="description" content="Download Koko for Linux and Android, or run the server yourself." />
+</svelte:head>
+
+<div class="prose">
+  <h1>Download</h1>
+  {#if assets.length}
+    <p>Release {releases.tag}. Check the SHA-256 after downloading.</p>
+    <ul class="pk">
+      {#each assets as a}
+        <li data-kind={a.kind}>
+          <span>{labels[a.kind]}</span>
+          <a href={a.url}>{a.name}</a>
+          <span>{mb(a.size)}</span>
+          <span class="sum">{a.sha256 ? 'sha256 ' + a.sha256 : 'no checksum published for this file'}</span>
+        </li>
+      {/each}
+    </ul>
+    <p class="fine" id="detected" hidden></p>
+  {:else}
+    <p>No release has been published yet, so there is nothing to download. This page lists packages from the latest GitHub release when the site is built.</p>
+  {/if}
+  <h2>Build from source</h2>
+  <p>You need Rust stable and a C compiler.</p>
+  <pre><code>git clone {repoUrl || '<repository url>'}
+cd koko
+cargo build --release -p koko-server -p koko-client</code></pre>
+  <p>The binaries are in <code>target/release</code>. <a href="/docs/self-hosting">Self-hosting guide</a>.</p>
+</div>
