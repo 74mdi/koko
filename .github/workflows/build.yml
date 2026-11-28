@@ -1,0 +1,82 @@
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p koko-server
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-server-linux, path: target/release/koko-server }
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t koko-server .
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux, file: koko-client }
+          - { os: windows-latest, name: windows, file: koko-client.exe }
+          - { os: macos-latest, name: macos, file: koko-client }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev
+      - run: cargo build --release --locked -p koko-client
+      - uses: actions/upload-artifact@v4
+        with: { name: "koko-desktop-${{ matrix.name }}", path: "target/release/${{ matrix.file }}" }
+  ffi-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android" }
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-ndk --locked
+      - run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o android/app/src/main/jniLibs build --release -p koko-ffi
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-ffi-jnilibs, path: android/app/src/main/jniLibs }
+  ffi-bindings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p koko-ffi --features bindgen --locked
+      - run: cargo run -p koko-ffi --features bindgen --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.so --language kotlin --out-dir android/core-bindings/generated
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-kotlin-bindings, path: android/core-bindings/generated }
+  android-apk:
+    # Runs once an Android app project exists in android/app (none does yet).
+    needs: ffi-android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: has
+        run: |
+          if [ -f android/gradlew ] || [ -f android/settings.gradle.kts ]; then echo "app=yes" >> "$GITHUB_OUTPUT"; else echo "app=no" >> "$GITHUB_OUTPUT"; echo "No Android project yet, skipping APK build."; fi
+      - if: steps.has.outputs.app == 'yes'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - if: steps.has.outputs.app == 'yes'
+        uses: actions/download-artifact@v4
+        with: { name: koko-ffi-jnilibs, path: android/app/src/main/jniLibs }
+      - if: steps.has.outputs.app == 'yes'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.has.outputs.app == 'yes'
+        working-directory: android
+        run: ./gradlew assembleRelease
+      - if: steps.has.outputs.app == 'yes'
+        uses: actions/upload-artifact@v4
+        with: { name: koko-apk, path: android/app/build/outputs/apk/**/*.apk }
