@@ -10,9 +10,10 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import uniffi.koko_ffi.*
 
-class Model(ctx: Context) : ViewModel(), EventListener {
-    private val store = Store(ctx)
-    val core: KokoCore = KokoCore.open(ctx.filesDir.resolve("koko").apply { mkdirs() }.path, false)
+class Model(private val app: App) : ViewModel() {
+    private val store = app.store
+    val core: KokoCore = app.core
+    private val listener: (FfiEvent) -> Unit = { onEvent(it) }
 
     var state by mutableStateOf<FfiState?>(null)
     var loggedIn by mutableStateOf(false)
@@ -25,16 +26,14 @@ class Model(ctx: Context) : ViewModel(), EventListener {
     var typing by mutableStateOf<String?>(null)
 
     init {
-        core.startEvents(this)
-        store.load()?.let { (s, u, t) ->
-            core.restoreSession(s, u, t)
-            loggedIn = true
-            refresh()
-        }
+        app.subscribe(listener)
+        if (store.load() != null) { loggedIn = true; refresh(); ConnectionService.start(app) }
     }
 
+    override fun onCleared() { app.unsubscribe(listener) }
+
     // Called on a core thread: hop to the main dispatcher before touching Compose state.
-    override fun onEvent(event: FfiEvent) {
+    private fun onEvent(event: FfiEvent) {
         viewModelScope.launch {
             when (event) {
                 is FfiEvent.Connected -> online = true
@@ -63,7 +62,7 @@ class Model(ctx: Context) : ViewModel(), EventListener {
             try {
                 core.signIn(server.trim(), user.trim(), pass, register)
                 core.sessionToken()?.let { store.save(server.trim(), user.trim(), it) }
-                loggedIn = true; refresh()
+                loggedIn = true; refresh(); ConnectionService.start(app)
             } catch (e: Exception) { error = e.message ?: "sign in failed" }
             busy = false
         }
@@ -71,7 +70,7 @@ class Model(ctx: Context) : ViewModel(), EventListener {
 
     fun signOut() = viewModelScope.launch {
         try { core.signOut() } catch (_: Exception) {}
-        store.clear(); loggedIn = false; state = null; serverId = null; channelId = null
+        store.clear(); app.stopService(android.content.Intent(app, ConnectionService::class.java)); loggedIn = false; state = null; serverId = null; channelId = null
     }
 
     fun open(channel: Long?) {
