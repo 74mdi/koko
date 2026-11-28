@@ -8,12 +8,12 @@ uniffi::setup_scaffolding!();
 
 #[derive(Debug, uniffi::Error)]
 pub enum FfiError {
-    Invalid { message: String },
-    Network { message: String },
-    Auth { message: String },
-    Server { message: String },
+    Invalid { reason: String },
+    Network { reason: String },
+    Auth { reason: String },
+    Server { reason: String },
     NotSignedIn,
-    Internal { message: String },
+    Internal { reason: String },
 }
 
 impl std::fmt::Display for FfiError {
@@ -26,12 +26,12 @@ impl From<core::CoreError> for FfiError {
     fn from(e: core::CoreError) -> Self {
         use core::CoreError as E;
         match e {
-            E::Invalid(message) => FfiError::Invalid { message },
-            E::Network(message) => FfiError::Network { message },
-            E::Auth(message) => FfiError::Auth { message },
-            E::Server(message) => FfiError::Server { message },
+            E::Invalid(reason) => FfiError::Invalid { reason },
+            E::Network(reason) => FfiError::Network { reason },
+            E::Auth(reason) => FfiError::Auth { reason },
+            E::Server(reason) => FfiError::Server { reason },
             E::NotSignedIn => FfiError::NotSignedIn,
-            E::Internal(message) => FfiError::Internal { message },
+            E::Internal(reason) => FfiError::Internal { reason },
         }
     }
 }
