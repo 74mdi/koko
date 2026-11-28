@@ -1,0 +1,370 @@
+//! Kotlin-facing surface of koko-client-core, generated with UniFFI proc-macros.
+//! Rules kept on purpose: ids and small records cross the boundary, never whole histories;
+//! one listener receives every event; blocking work stays inside the core's own runtime.
+use koko_client_core as core;
+use std::sync::{Arc, Mutex};
+
+uniffi::setup_scaffolding!();
+
+#[derive(Debug, uniffi::Error)]
+pub enum FfiError {
+    Invalid { message: String },
+    Network { message: String },
+    Auth { message: String },
+    Server { message: String },
+    NotSignedIn,
+    Internal { message: String },
+}
+
+impl std::fmt::Display for FfiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl From<core::CoreError> for FfiError {
+    fn from(e: core::CoreError) -> Self {
+        use core::CoreError as E;
+        match e {
+            E::Invalid(message) => FfiError::Invalid { message },
+            E::Network(message) => FfiError::Network { message },
+            E::Auth(message) => FfiError::Auth { message },
+            E::Server(message) => FfiError::Server { message },
+            E::NotSignedIn => FfiError::NotSignedIn,
+            E::Internal(message) => FfiError::Internal { message },
+        }
+    }
+}
+
+#[derive(uniffi::Enum)]
+pub enum FfiRole {
+    Owner,
+    Admin,
+    Member,
+}
+
+impl From<core::Role> for FfiRole {
+    fn from(r: core::Role) -> Self {
+        match r {
+            core::Role::Owner => FfiRole::Owner,
+            core::Role::Admin => FfiRole::Admin,
+            core::Role::Member => FfiRole::Member,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiMessage {
+    pub id: i64,
+    pub channel_id: i64,
+    pub author: String,
+    pub client_id: String,
+    pub content: String,
+    pub reply_to: Option<i64>,
+    pub created: i64,
+    pub edited: Option<i64>,
+    pub deleted: bool,
+}
+
+impl From<core::Message> for FfiMessage {
+    fn from(m: core::Message) -> Self {
+        FfiMessage { id: m.id, channel_id: m.channel_id, author: m.author, client_id: m.client_id, content: m.content, reply_to: m.reply_to, created: m.created, edited: m.edited, deleted: m.deleted }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiChannel {
+    pub id: i64,
+    pub server_id: Option<i64>,
+    pub name: String,
+    pub unread: i64,
+    pub last_id: i64,
+}
+
+impl From<core::ChannelInfo> for FfiChannel {
+    fn from(c: core::ChannelInfo) -> Self {
+        FfiChannel { id: c.id, server_id: c.server_id, name: c.name, unread: c.unread, last_id: c.last_id }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiMember {
+    pub username: String,
+    pub role: FfiRole,
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiServer {
+    pub id: i64,
+    pub name: String,
+    pub role: FfiRole,
+    pub channels: Vec<FfiChannel>,
+    pub members: Vec<FfiMember>,
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiState {
+    pub username: String,
+    pub servers: Vec<FfiServer>,
+    pub dms: Vec<FfiChannel>,
+}
+
+impl From<core::State> for FfiState {
+    fn from(s: core::State) -> Self {
+        FfiState {
+            username: s.username,
+            servers: s
+                .servers
+                .into_iter()
+                .map(|v| FfiServer {
+                    id: v.id,
+                    name: v.name,
+                    role: v.role.into(),
+                    channels: v.channels.into_iter().map(Into::into).collect(),
+                    members: v.members.into_iter().map(|(username, role)| FfiMember { username, role: role.into() }).collect(),
+                })
+                .collect(),
+            dms: s.dms.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiOutboxItem {
+    pub client_id: String,
+    pub channel_id: i64,
+    pub content: String,
+    pub reply_to: Option<i64>,
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiSession {
+    pub server: String,
+    pub username: String,
+}
+
+#[derive(uniffi::Enum)]
+pub enum FfiEvent {
+    Connected,
+    Disconnected,
+    SignedOut { reason: String },
+    StateChanged,
+    MessagesChanged { channel_id: i64 },
+    OutboxChanged { channel_id: i64 },
+    ChannelRead { channel_id: i64 },
+    Typing { channel_id: i64, username: String },
+    SendFailed { client_id: String, channel_id: i64, message: String },
+    Notify { channel_id: i64, message_id: i64, author: String, content: String, mention: bool, direct: bool },
+}
+
+impl From<core::Event> for FfiEvent {
+    fn from(e: core::Event) -> Self {
+        use core::Event as E;
+        match e {
+            E::Connected => FfiEvent::Connected,
+            E::Disconnected => FfiEvent::Disconnected,
+            E::SignedOut { reason } => FfiEvent::SignedOut { reason },
+            E::StateChanged => FfiEvent::StateChanged,
+            E::MessagesChanged { channel_id } => FfiEvent::MessagesChanged { channel_id },
+            E::OutboxChanged { channel_id } => FfiEvent::OutboxChanged { channel_id },
+            E::ChannelRead { channel_id } => FfiEvent::ChannelRead { channel_id },
+            E::Typing { channel_id, username } => FfiEvent::Typing { channel_id, username },
+            E::SendFailed { client_id, channel_id, message } => FfiEvent::SendFailed { client_id, channel_id, message },
+            E::Notify { channel_id, message_id, author, content, mention, direct } => FfiEvent::Notify { channel_id, message_id, author, content, mention, direct },
+        }
+    }
+}
+
+/// Implemented in Kotlin. Called from a core thread, so the implementation must hand off to its own dispatcher.
+#[uniffi::export(with_foreign)]
+pub trait EventListener: Send + Sync {
+    fn on_event(&self, event: FfiEvent);
+}
+
+#[derive(uniffi::Object)]
+pub struct KokoCore {
+    core: core::Core,
+    listener_started: Mutex<bool>,
+}
+
+#[uniffi::export]
+impl KokoCore {
+    /// `data_dir` holds the SQLite cache. With `persist_token` false the token never touches disk;
+    /// Android keeps it in a Keystore-backed store and calls `restore_session`.
+    #[uniffi::constructor]
+    pub fn open(data_dir: Option<String>, persist_token: bool) -> Result<Arc<Self>, FfiError> {
+        let core = core::Core::open(data_dir.as_deref(), persist_token)?;
+        Ok(Arc::new(KokoCore { core, listener_started: Mutex::new(false) }))
+    }
+
+    /// Starts delivering events to `listener`. Only the first call has an effect.
+    pub fn start_events(&self, listener: Arc<dyn EventListener>) {
+        let mut started = self.listener_started.lock().unwrap_or_else(|e| e.into_inner());
+        if *started {
+            return;
+        }
+        *started = true;
+        let mut rx = self.core.events();
+        if self.core.is_online() {
+            listener.on_event(FfiEvent::Connected);
+        }
+        std::thread::Builder::new()
+            .name("koko-events".into())
+            .spawn(move || loop {
+                match rx.recv() {
+                    core::Recv::Event(e) => listener.on_event(e.into()),
+                    core::Recv::Lagged => {
+                        listener.on_event(FfiEvent::MessagesChanged { channel_id: 0 });
+                        listener.on_event(FfiEvent::StateChanged);
+                    }
+                    core::Recv::Closed => return,
+                }
+            })
+            .ok();
+    }
+
+    pub fn is_online(&self) -> bool {
+        self.core.is_online()
+    }
+
+    pub fn session(&self) -> Option<FfiSession> {
+        self.core.session_info().map(|s| FfiSession { server: s.server, username: s.username })
+    }
+
+    pub fn session_token(&self) -> Option<String> {
+        self.core.session_token()
+    }
+
+    pub fn state(&self) -> Option<FfiState> {
+        self.core.state().map(Into::into)
+    }
+
+    pub async fn sign_in(&self, server: String, username: String, password: String, register: bool) -> Result<(), FfiError> {
+        Ok(self.core.sign_in(server, username, password, register).await?)
+    }
+
+    pub fn restore_session(&self, server: String, username: String, token: String) {
+        self.core.restore_session(server, username, token)
+    }
+
+    pub async fn sign_out(&self) -> Result<(), FfiError> {
+        Ok(self.core.sign_out().await?)
+    }
+
+    pub fn network_changed(&self) {
+        self.core.network_changed()
+    }
+
+    pub fn set_foreground(&self, channel_id: Option<i64>) {
+        self.core.set_foreground(channel_id)
+    }
+
+    pub fn mark_read(&self, channel_id: i64) {
+        self.core.mark_read(channel_id)
+    }
+
+    pub async fn page(&self, channel_id: i64, before: Option<i64>, limit: u32) -> Result<Vec<FfiMessage>, FfiError> {
+        Ok(self.core.page(channel_id, before, limit as usize).await?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn cached(&self, channel_id: i64, before: Option<i64>, limit: u32) -> Vec<FfiMessage> {
+        self.core.cached(channel_id, before, limit as usize).into_iter().map(Into::into).collect()
+    }
+
+    pub fn outbox(&self, channel_id: Option<i64>) -> Vec<FfiOutboxItem> {
+        self.core.outbox(channel_id).into_iter().map(|o| FfiOutboxItem { client_id: o.client_id, channel_id: o.channel_id, content: o.content, reply_to: o.reply_to }).collect()
+    }
+
+    /// Queues the message and returns its client id. Delivery is retried until the server accepts or refuses it.
+    pub fn send(&self, channel_id: i64, content: String, reply_to: Option<i64>) -> Result<String, FfiError> {
+        Ok(self.core.send(channel_id, &content, reply_to)?)
+    }
+
+    pub fn edit(&self, id: i64, content: String) -> Result<(), FfiError> {
+        Ok(self.core.edit(id, &content)?)
+    }
+
+    pub fn delete(&self, id: i64) -> Result<(), FfiError> {
+        Ok(self.core.delete(id)?)
+    }
+
+    pub fn typing(&self, channel_id: i64) {
+        self.core.typing(channel_id)
+    }
+
+    pub fn search(&self, query: String, channel_id: Option<i64>, server_id: Option<i64>, limit: u32) -> Vec<FfiMessage> {
+        self.core.search(&query, channel_id, server_id, limit as usize).into_iter().map(Into::into).collect()
+    }
+
+    pub async fn create_server(&self, name: String) -> Result<i64, FfiError> {
+        Ok(self.core.create_server(&name).await?)
+    }
+
+    pub async fn create_channel(&self, server_id: i64, name: String) -> Result<i64, FfiError> {
+        Ok(self.core.create_channel(server_id, &name).await?)
+    }
+
+    pub async fn create_invite(&self, server_id: i64) -> Result<String, FfiError> {
+        Ok(self.core.create_invite(server_id).await?)
+    }
+
+    pub async fn join_server(&self, code: String) -> Result<i64, FfiError> {
+        Ok(self.core.join_server(&code).await?)
+    }
+
+    pub async fn leave_server(&self, server_id: i64) -> Result<(), FfiError> {
+        Ok(self.core.leave_server(server_id).await?)
+    }
+
+    pub async fn open_dm(&self, username: String) -> Result<i64, FfiError> {
+        Ok(self.core.open_dm(&username).await?)
+    }
+
+    pub async fn set_admin(&self, server_id: i64, username: String, admin: bool) -> Result<(), FfiError> {
+        Ok(self.core.set_admin(server_id, &username, admin).await?)
+    }
+
+    pub async fn kick(&self, server_id: i64, username: String) -> Result<(), FfiError> {
+        Ok(self.core.kick(server_id, &username).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    struct Chan(Mutex<mpsc::Sender<String>>);
+    impl EventListener for Chan {
+        fn on_event(&self, e: FfiEvent) {
+            let _ = self.0.lock().unwrap().send(format!("{}", match e { FfiEvent::SignedOut { .. } => "signed_out", FfiEvent::Connected => "connected", _ => "other" }));
+        }
+    }
+
+    #[test]
+    fn errors_keep_their_kind() {
+        assert!(matches!(FfiError::from(core::CoreError::Auth("x".into())), FfiError::Auth { .. }));
+        assert!(matches!(FfiError::from(core::CoreError::NotSignedIn), FfiError::NotSignedIn));
+        assert!(matches!(FfiError::from(core::CoreError::Network("x".into())), FfiError::Network { .. }));
+    }
+
+    #[test]
+    fn open_without_session_has_no_state_and_send_is_refused() {
+        let c = KokoCore::open(None, false).unwrap();
+        assert!(c.session().is_none() && c.state().is_none() && !c.is_online());
+        assert!(c.send(1, "hi".into(), None).is_err());
+        assert!(c.cached(1, None, 10).is_empty() && c.outbox(None).is_empty());
+    }
+
+    #[test]
+    fn restored_session_and_events_reach_the_listener_once() {
+        let c = KokoCore::open(None, false).unwrap();
+        let (tx, rx) = mpsc::channel();
+        c.start_events(Arc::new(Chan(Mutex::new(tx.clone()))));
+        c.start_events(Arc::new(Chan(Mutex::new(tx)))); // second call is ignored
+        c.restore_session("http://127.0.0.1:1".into(), "alice".into(), "t".into());
+        assert_eq!(c.session().unwrap().username, "alice");
+        // The server is unreachable, so nothing connects; the listener must stay quiet and the thread alive.
+        assert!(rx.recv_timeout(std::time::Duration::from_millis(500)).is_err());
+    }
+}
