@@ -79,11 +79,12 @@ pub struct FfiChannel {
     pub name: String,
     pub unread: i64,
     pub last_id: i64,
+    pub category: Option<i64>,
 }
 
 impl From<core::ChannelInfo> for FfiChannel {
     fn from(c: core::ChannelInfo) -> Self {
-        FfiChannel { id: c.id, server_id: c.server_id, name: c.name, unread: c.unread, last_id: c.last_id }
+        FfiChannel { id: c.id, server_id: c.server_id, name: c.name, unread: c.unread, last_id: c.last_id, category: c.category }
     }
 }
 
@@ -94,12 +95,19 @@ pub struct FfiMember {
 }
 
 #[derive(uniffi::Record)]
+pub struct FfiCategory {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(uniffi::Record)]
 pub struct FfiServer {
     pub id: i64,
     pub name: String,
     pub role: FfiRole,
     pub channels: Vec<FfiChannel>,
     pub members: Vec<FfiMember>,
+    pub categories: Vec<FfiCategory>,
 }
 
 #[derive(uniffi::Record)]
@@ -122,6 +130,7 @@ impl From<core::State> for FfiState {
                     role: v.role.into(),
                     channels: v.channels.into_iter().map(Into::into).collect(),
                     members: v.members.into_iter().map(|(username, role)| FfiMember { username, role: role.into() }).collect(),
+                    categories: v.categories.into_iter().map(|c| FfiCategory { id: c.id, name: c.name }).collect(),
                 })
                 .collect(),
             dms: s.dms.into_iter().map(Into::into).collect(),
@@ -302,6 +311,14 @@ impl KokoCore {
 
     pub async fn create_channel(&self, server_id: i64, name: String) -> Result<i64, FfiError> {
         Ok(self.core.create_channel(server_id, &name).await?)
+    }
+
+    pub async fn create_category(&self, server_id: i64, name: String) -> Result<(), FfiError> {
+        Ok(self.core.create_category(server_id, &name).await?)
+    }
+
+    pub async fn set_channel_category(&self, channel_id: i64, category: Option<i64>) -> Result<(), FfiError> {
+        Ok(self.core.set_channel_category(channel_id, category).await?)
     }
 
     pub async fn create_invite(&self, server_id: i64) -> Result<String, FfiError> {
