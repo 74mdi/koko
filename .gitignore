@@ -1,0 +1,7 @@
+target/
+*.db*
+design/gallery/dist/
+node_modules/
+web/build/
+web/.svelte-kit/
+NEXT.md
