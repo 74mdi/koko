@@ -76,7 +76,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - if: steps.has.outputs.app == 'yes'
         working-directory: android
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease --no-daemon
+      - if: steps.has.outputs.app == 'yes'
+        run: |
+          ls -l android/app/build/outputs/apk/release/*.apk
+          for f in android/app/build/outputs/apk/release/*.apk; do echo "### $f $(stat -c %s "$f") bytes" >> "$GITHUB_STEP_SUMMARY"; done
       - if: steps.has.outputs.app == 'yes'
         uses: actions/upload-artifact@v4
         with: { name: koko-apk, path: android/app/build/outputs/apk/**/*.apk }
