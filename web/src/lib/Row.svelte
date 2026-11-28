@@ -3,7 +3,8 @@
   import Icon from "./Icon.svelte";
   import { slot } from './identity';
   import type { Message, Role } from './protocol';
-  let { m, grouped, mine, mention, dim = false, onedit, ondelete, members = [], onmention }: { m: Pick<Message, 'author' | 'content' | 'created' | 'edited' | 'deleted'>; grouped: boolean; mine: boolean; mention: boolean; dim?: boolean; onedit?: () => void; ondelete?: () => void; members?: [string, Role][]; onmention?: (name: string) => void } = $props();
+  let { m, grouped, mine, mention, dim = false, onedit, ondelete, members = [], onmention, onjoin }: { m: Pick<Message, 'author' | 'content' | 'created' | 'edited' | 'deleted'>; grouped: boolean; mine: boolean; mention: boolean; dim?: boolean; onedit?: () => void; ondelete?: () => void; members?: [string, Role][]; onmention?: (name: string) => void; onjoin?: (code: string) => void } = $props();
+  const inviteCode = $derived(/ with invite code ([0-9a-f]{12})\b/.exec(m.content)?.[1]);
   const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   /** Builds DOM nodes, never markup. See markdown.ts. */
   const AT = /(^|\s)@([A-Za-z0-9_.-]+)/g;
@@ -60,7 +61,7 @@
   <span class="time">{grouped ? '' : time(m.created)}</span>
   <span class={"who " + (grouped ? '' : 'c' + slot(m.author).color)} title={m.author}>{grouped ? '' : m.author}</span>
   <div class="text">
-    {#if m.deleted}<em class="gone">message deleted</em>{:else}<div use:body={m.content}></div>{#if m.edited}<span class="ed">edited</span>{/if}{/if}
+    {#if m.deleted}<em class="gone">message deleted</em>{:else}<div use:body={m.content}></div>{#if m.edited}<span class="ed">edited</span>{/if}{#if inviteCode && onjoin && !mine}<button class="btn join" type="button" onclick={() => onjoin?.(inviteCode)}>Join server</button>{/if}{/if}
   </div>
   {#if mine && !m.deleted && onedit}
     <span class="acts"><button class="ic" aria-label="Edit message" title="Edit" onclick={onedit}><Icon name="edit" /></button><button class="ic" aria-label="Delete message" title="Delete" onclick={ondelete}><Icon name="trash" /></button></span>

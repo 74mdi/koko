@@ -137,3 +137,4 @@ button.mention:hover{text-decoration:underline}
 .settings .swatch{width:48px;height:48px;border-radius:var(--r-row);display:grid;place-items:center;font-size:24px}
 .tile.icon[aria-current=true]{outline:2px solid var(--accent);outline-offset:2px}.tile.icon:hover{filter:brightness(1.12)}
 .cat{font-size:var(--t-sm);text-transform:uppercase;letter-spacing:.04em;color:var(--ink2);margin:var(--s3) var(--s3) var(--s1);font-weight:500}
+.msg .join{margin-left:var(--s3);padding:2px var(--s3);background:var(--accent);color:var(--on-accent);border-radius:var(--r-row);min-height:24px}
