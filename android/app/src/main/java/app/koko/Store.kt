@@ -23,5 +23,8 @@ class Store(ctx: Context) {
         return Triple(s, u, t)
     }
 
+    fun endpoint(): String? = prefs.getString("endpoint", null)
+    fun saveEndpoint(e: String?) = prefs.edit().apply { if (e == null) remove("endpoint") else putString("endpoint", e) }.apply()
+
     fun clear() = prefs.edit().clear().apply()
 }
