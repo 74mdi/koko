@@ -13,8 +13,10 @@
 AppId={{6B1F5E0A-7C1E-4C55-9A53-3D0B6B2A9C41}
 AppName=koko
 AppVersion={#AppVersion}
-AppPublisher=koko
-AppPublisherURL=https://kokoz.pages.dev
+AppPublisher=7amdi
+AppPublisherURL=https://7amdi.is-a.dev
+AppSupportURL=https://7amdi.is-a.dev
+VersionInfoCompany=7amdi
 DefaultDirName={autopf}\koko
 DefaultGroupName=koko
 DisableProgramGroupPage=yes

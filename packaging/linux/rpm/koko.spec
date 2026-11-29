@@ -6,6 +6,8 @@ Release:        1
 Summary:        Private chat client
 License:        MIT
 URL:            https://kokoz.pages.dev
+Vendor:         7amdi
+Packager:       7amdi <https://7amdi.is-a.dev>
 ExclusiveArch:  x86_64
 Requires:       libxkbcommon
 Recommends:     libwayland-client

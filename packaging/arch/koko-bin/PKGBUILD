@@ -1,4 +1,4 @@
-# Maintainer: koko <noreply@users.noreply.github.com>
+# Maintainer: 7amdi <https://7amdi.is-a.dev>
 # Installs the prebuilt binary from the GitHub release. Needs no Rust toolchain.
 pkgname=koko-bin
 pkgver=0.4.0

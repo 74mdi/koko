@@ -17,7 +17,7 @@ Architecture: amd64
 Depends: libc6, libxkbcommon0
 Recommends: libwayland-client0, libx11-6, libgl1, libvulkan1, libayatana-appindicator3-1
 Installed-Size: $size
-Maintainer: koko <noreply@users.noreply.github.com>
+Maintainer: 7amdi <https://7amdi.is-a.dev>
 Homepage: https://kokoz.pages.dev
 Description: Private chat client
  A small, fast chat client written in Rust. Talks to a koko server you run.
