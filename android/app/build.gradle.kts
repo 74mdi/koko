@@ -11,16 +11,27 @@ android {
         applicationId = "app.koko"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes the run number and the tag, so every release installs over the last one. Local builds stay at 1.
+        versionCode = (System.getenv("KOKO_VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("KOKO_VERSION_NAME") ?: "0.1.0"
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+    // The release key comes from the environment (CI secrets), never from the repo. Without it a local build falls back to the debug key.
+    val releaseKey = System.getenv("KOKO_KEYSTORE_FILE")
+    signingConfigs {
+        if (releaseKey != null) create("release") {
+            storeFile = file(releaseKey)
+            storePassword = System.getenv("KOKO_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KOKO_KEY_ALIAS")
+            keyPassword = System.getenv("KOKO_KEYSTORE_PASSWORD")
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
         }
     }
     compileOptions {

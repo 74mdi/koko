@@ -26,7 +26,7 @@ data class Section(val title: String?, val channels: List<FfiChannel>)
 fun sections(s: FfiServer): List<Section> {
     val loose = s.channels.filter { c -> s.categories.none { it.id == c.category } }
     return listOfNotNull(loose.takeIf { it.isNotEmpty() }?.let { Section(null, it) }) +
-        s.categories.map { cat -> Section(cat.name, s.channels.filter { it.category == cat.id }) }
+        s.categories.asReversed().map { cat -> Section(cat.name, s.channels.filter { it.category == cat.id }) }
 }
 
 /** Owners, then admins, then members, each group sorted by name. */

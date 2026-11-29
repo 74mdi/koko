@@ -118,12 +118,12 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
             if (admin) AddRow("new channel") { n -> m.act { m.core.createChannel(s.id, n) } }
         }
         Section("Categories") {
-            for (cat in s.categories) {
+            if (admin) AddRow("new category") { n -> m.act { m.core.createCategory(s.id, n) } }
+            for (cat in s.categories.asReversed()) {
                 if (admin) EditRow("", cat.name, { n -> m.act { m.core.renameCategory(cat.id, n) } }, { m.act { m.core.deleteCategory(cat.id) } })
                 else Label(cat.name, KokoType.base, c.ink, Modifier.heightIn(min = COMPACT).padding(top = 8.dp))
             }
             if (s.categories.isEmpty() && !admin) Label("none", KokoType.sm, c.ink3)
-            if (admin) AddRow("new category") { n -> m.act { m.core.createCategory(s.id, n) } }
         }
         Section("Members (${s.members.size})") {
             for (mem in orderedMembers(s.members)) {
