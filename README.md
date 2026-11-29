@@ -25,7 +25,7 @@ Messages are not end-to-end encrypted. The server stores message text in plain f
 | `design/` | One design system (tokens, icons, Paper Mono) for every client | generated outputs checked by `gen.py --check` |
 | `web/` | SvelteKit site, docs and web client. You build and host it yourself. | see its own README |
 
-Not done: a tray icon on desktop, push on iPhone, search and server management on iPhone. The page "Clients" in `web/docs/clients.md` says what each client can and can't do, and `docs/android-parity.md` lists the Android gaps one by one.
+Not done: push on iPhone, themes and member management on iPhone, a tray icon on Linux. The tray on Windows and macOS only compiles, I haven't run it there. The page "Clients" in `web/docs/clients.md` says what each client can and can't do, and `docs/android-parity.md` lists the Android gaps one by one.
 
 ## Build and run
 

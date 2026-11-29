@@ -1,0 +1,11 @@
+# Changelog
+
+## v3
+
+- Android: older messages load as you scroll up. A members button and sheet on narrow screens. A search icon that searches the open channel (cached messages only).
+- iPhone: search in a channel, new server, join with a code, message someone, new channel, invite code. Live updates, local alerts while the app runs, settings, reply, edit and delete. Still unsigned, still never run on a device.
+- Desktop: tray icon on Windows and macOS, closing the window hides it there. Linux has none. A "restoring your session" screen instead of a flash of the sign-in form. Tray and loading screen have not been seen running on Windows or macOS.
+
+## v2
+
+- Android app, iPhone app (unsigned .ipa), desktop notifications and start-at-login, Windows and macOS config folders, docs and README rewritten.
