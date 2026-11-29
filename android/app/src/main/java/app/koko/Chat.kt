@@ -1,0 +1,328 @@
+package app.koko
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import app.koko.design.*
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import uniffi.koko_ffi.FfiMessage
+import uniffi.koko_ffi.FfiRole
+
+private const val TIME_W = 38f
+private const val GAP = 8f
+
+@Composable
+fun ChatScreen(m: Model) {
+    val c = Koko.colors
+    val st = m.state
+    val me = st?.username ?: ""
+    val channelId = m.channelId ?: return
+    val server = st?.servers?.firstOrNull { sv -> sv.channels.any { it.id == channelId } }
+    val name = server?.channels?.firstOrNull { it.id == channelId }?.name?.let { "# $it" }
+        ?: st?.dms?.firstOrNull { it.id == channelId }?.name ?: ""
+    val members = server?.members ?: emptyList()
+    val known = remember(members) { members.map { it.username.lowercase() }.toSet() }
+    val admins = remember(members) { members.filter { it.role != FfiRole.MEMBER }.map { it.username }.toSet() }
+    val iAmAdmin = me in admins
+    var sheet by remember { mutableStateOf<FfiMessage?>(null) }
+
+    val zone = remember { ZoneId.systemDefault() }
+    val rows by remember { derivedStateOf { buildRows(m.messages.toList(), m.openUnread, zone, LocalDate.now(zone)).asReversed() } }
+    val clock = remember { DateTimeFormatter.ofPattern("HH:mm").withZone(zone) }
+    val listState = rememberLazyListState()
+    val newest = rows.firstOrNull()?.msg?.let { it.clientId.ifEmpty { it.id.toString() } }
+    LaunchedEffect(channelId, newest) { if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
+    val away by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
+
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        TopBar(name, m.online) { m.open(null) }
+        (m.notice ?: m.error)?.let { Notice(it) { m.notice = null; m.error = null } }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val fs = LocalDensity.current.fontScale
+            val longest = remember(rows) { rows.maxOfOrNull { it.msg.author.length } ?: 4 }
+            val gutter = useGutter(maxWidth.value, fs, longest)
+            val whoW = (longest.coerceIn(3, 16) * 8.2f + 4f) * fs
+            LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = PaddingValues(vertical = 4.dp)) {
+                items(rows, key = { it.msg.clientId.ifEmpty { it.msg.id.toString() } }) { r ->
+                    val mention = r.msg.author != me && !r.msg.deleted && mentionsMe(r.msg.content, me)
+                    MessageItem(r, rows, me, mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }) { sheet = r.msg }
+                }
+            }
+            if (away) Box(
+                Modifier.align(Alignment.BottomEnd).padding(12.dp).size(KokoTokens.TOUCH_MIN.dp).clip(CircleShape)
+                    .background(c.surface2).border(1.dp, c.line, CircleShape)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { listState.requestScrollToItem(0) },
+                contentAlignment = Alignment.Center,
+            ) { KIcon("chevron-down", "jump to latest", tint = c.ink) }
+        }
+        Typing(m.typing)
+        Composer(m, name, members.map { it.username }, iAmAdmin)
+    }
+    sheet?.let { msg ->
+        BackHandler { sheet = null }
+        ActionsSheet(msg, me, iAmAdmin, onDismiss = { sheet = null }, onReply = { m.editing = null; m.reply = msg }, onEdit = { m.reply = null; m.editing = msg }, onDelete = { m.delete(msg) })
+    }
+}
+
+@Composable
+private fun TopBar(title: String, online: Boolean, onMenu: () -> Unit) {
+    val c = Koko.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn("menu", "channels", onMenu)
+        Text(title, KokoType.mdMedium, c.ink, Modifier.weight(1f), maxLines = 1)
+        val state = if (online) "online" else "offline, messages send when you are back"
+        Box(Modifier.size(KokoTokens.TOUCH_MIN.dp).semantics { contentDescription = state }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (online) c.ok else c.warn))
+        }
+    }
+}
+
+@Composable
+private fun Notice(text: String, onClose: () -> Unit) {
+    val c = Koko.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, KokoType.sm, c.ink, Modifier.weight(1f).padding(vertical = 8.dp))
+        IconBtn("close", "dismiss", onClose)
+    }
+}
+
+@Composable
+private fun Text(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    androidx.compose.foundation.text.BasicText(text, modifier, style.copy(color = color), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun Typing(who: String?) {
+    Box(Modifier.fillMaxWidth().height(18.dp).padding(horizontal = 16.dp)) {
+        if (who != null) Text("$who is typing", KokoType.xs, Koko.colors.ink2, maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessageItem(
+    r: MsgRow, all: List<MsgRow>, me: String, mention: Boolean, known: Set<String>, authorAdmin: Boolean,
+    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, onJoin: (String) -> Unit, onLong: () -> Unit,
+) {
+    val c = Koko.colors
+    val msg = r.msg
+    val mine = msg.author == me
+    Column(Modifier.fillMaxWidth()) {
+        if (r.unreadHere) Divider("unread", c.accent)
+        r.day?.let { Divider(it, c.ink3) }
+        val tint = if (mention) c.mention.copy(alpha = 0.08f) else Color.Transparent
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(Koko.shape.row.dp)).background(tint)
+                .combinedClickable(onClick = {}, onLongClick = onLong, onLongClickLabel = "message actions")
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            val quoted = msg.replyTo?.let { id -> all.firstOrNull { it.msg.id == id }?.msg }
+            if (quoted != null) Box(Modifier.padding(start = if (gutter) ((TIME_W + GAP) * fs + whoW + GAP).dp else 0.dp, top = 4.dp, bottom = 2.dp)) { Quote(quoted) }
+            val time = if (r.cont) "" else clock.format(java.time.Instant.ofEpochMilli(msg.created))
+            val body: @Composable () -> Unit = { Body(msg, mine, known, authorAdmin, onJoin) }
+            if (gutter) {
+                Row(Modifier.semantics(mergeDescendants = true) {}) {
+                    Box(Modifier.width((TIME_W * fs).dp).padding(top = 2.dp)) { if (time.isNotEmpty()) Text(time, KokoType.xs, c.ink3, maxLines = 1) }
+                    Spacer(Modifier.width(GAP.dp))
+                    Box(Modifier.width(whoW.dp), contentAlignment = Alignment.TopEnd) {
+                        if (!r.cont) Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1)
+                    }
+                    Spacer(Modifier.width(GAP.dp))
+                    Box(Modifier.weight(1f)) { body() }
+                }
+            } else {
+                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                    if (!r.cont) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                        Spacer(Modifier.width(GAP.dp))
+                        Text(time, KokoType.xs, c.ink3, maxLines = 1)
+                    }
+                    body()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Divider(label: String, color: Color) {
+    val c = Koko.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(c.line))
+        Text(label, KokoType.xs, color, Modifier.padding(horizontal = 8.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(c.line))
+    }
+}
+
+@Composable
+private fun Quote(q: FfiMessage) {
+    val c = Koko.colors
+    val bar = userColor(c, q.author)
+    Row(
+        Modifier.clip(RoundedCornerShape(Koko.shape.sm.dp)).background(c.surface2).height(IntrinsicSize.Min).padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(2.dp).fillMaxHeight().background(bar))
+        Spacer(Modifier.width(8.dp))
+        Text(q.author, KokoType.sm, bar, maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        Text(q.content.lineSequence().firstOrNull().orEmpty(), KokoType.sm, c.ink2, Modifier.weight(1f, fill = false), maxLines = 1)
+    }
+}
+
+@Composable
+private fun Body(msg: FfiMessage, mine: Boolean, known: Set<String>, authorAdmin: Boolean, onJoin: (String) -> Unit) {
+    val c = Koko.colors
+    if (msg.deleted) return Text("message deleted", KokoType.base, c.ink3)
+    val ink = if (msg.id <= 0) c.ink2 else c.ink
+    val text = remember(msg.content, msg.edited, known, authorAdmin, c) {
+        val ranges = mentionRanges(msg.content, known, authorAdmin)
+        buildAnnotatedString {
+            var at = 0
+            for (rg in ranges) {
+                append(msg.content.substring(at, rg.first))
+                withStyle(SpanStyle(color = c.accent)) { append(msg.content.substring(rg.first, rg.last + 1)) }
+                at = rg.last + 1
+            }
+            append(msg.content.substring(at))
+            if (msg.edited != null) withStyle(SpanStyle(color = c.ink3, fontSize = KokoType.xs.fontSize)) { append("  edited") }
+        }
+    }
+    val code = inviteCode(msg.content)?.takeIf { !mine }
+    Column {
+        androidx.compose.foundation.text.BasicText(text, style = KokoType.base.copy(color = ink))
+        if (code != null) InviteChip { onJoin(code) }
+    }
+}
+
+@Composable
+private fun InviteChip(onJoin: () -> Unit) {
+    val c = Koko.colors
+    Box(Modifier.minimumInteractiveComponentSize().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onJoin)) {
+        Row(
+            Modifier.clip(RoundedCornerShape(Koko.shape.sm.dp)).background(c.accent).padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KIcon("join", null, tint = c.onAccent, size = 14.dp)
+            Spacer(Modifier.width(6.dp))
+            Text("join", KokoType.sm, c.onAccent)
+        }
+    }
+}
+
+@Composable
+private fun Composer(m: Model, name: String, members: List<String>, iAmAdmin: Boolean) {
+    val c = Koko.colors
+    val channelId = m.channelId ?: return
+    var tfv by remember(channelId) { mutableStateOf((m.drafts[channelId] ?: "").let { TextFieldValue(it, TextRange(it.length)) }) }
+    fun set(text: String) { tfv = TextFieldValue(text, TextRange(text.length)); if (text.isEmpty()) m.drafts.remove(channelId) else m.drafts[channelId] = text }
+    LaunchedEffect(m.editing) { m.editing?.let { set(it.content) } }
+    var lastTyping by remember { mutableStateOf(0L) }
+    val focus = remember { FocusRequester() }
+    val send = { val t = tfv.text; if (t.isNotBlank()) { m.send(t); set("") } }
+    val cands = remember(tfv.text, members, iAmAdmin) { mentionCandidates(tfv.text, members, iAmAdmin) }
+    val strip = m.editing ?: m.reply
+    val radius = Koko.shape.md.dp
+    val shape = if (strip != null) RoundedCornerShape(0.dp, 0.dp, radius, radius) else RoundedCornerShape(radius)
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp)) {
+        if (cands.isNotEmpty()) Column(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(radius)).background(c.surface2)) {
+            for (n in cands) Box(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clickable { set(pickMention(tfv.text, n)); focus.requestFocus() }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                Text(n, KokoType.base, if (n == "everyone") c.mention else userColor(c, n))
+            }
+        }
+        if (strip != null) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(radius, radius, 0.dp, 0.dp)).background(c.surface2).padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KIcon(if (m.editing != null) "edit" else "reply", null, size = 16.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(if (m.editing != null) "editing" else strip.author, KokoType.sm, c.ink2, Modifier.weight(1f), maxLines = 1)
+            IconBtn("close", "cancel", { if (m.editing != null) set(""); m.editing = null; m.reply = null })
+        }
+        Row(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.line, shape), verticalAlignment = Alignment.Bottom) {
+            BasicTextField(
+                tfv,
+                { tfv = it; m.drafts[channelId] = it.text
+                  val now = System.currentTimeMillis()
+                  if (it.text.isNotEmpty() && m.editing == null && now - lastTyping > 2500) { lastTyping = now; m.core.typing(channelId) } },
+                Modifier.weight(1f).focusRequester(focus).padding(horizontal = 12.dp, vertical = 14.dp).onPreviewKeyEvent {
+                    if (it.key == Key.Enter && !it.isShiftPressed) { if (it.type == KeyEventType.KeyDown) send(); true } else false
+                },
+                textStyle = KokoType.base.copy(color = c.ink),
+                cursorBrush = SolidColor(c.accent),
+                maxLines = 5,
+                decorationBox = { inner ->
+                    Box { if (tfv.text.isEmpty()) Text("message ${name.removePrefix("# ")}", KokoType.base, c.ink3, maxLines = 1); inner() }
+                },
+            )
+            val has = tfv.text.isNotBlank()
+            IconBtn(if (m.editing != null) "check" else "send", if (m.editing != null) "save" else "send", send, tint = if (has) c.accent else c.ink3, enabled = has)
+        }
+    }
+}
+
+@Composable
+private fun ActionsSheet(msg: FfiMessage, me: String, iAmAdmin: Boolean, onDismiss: () -> Unit, onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val c = Koko.colors
+    val clip = LocalClipboardManager.current
+    val mine = msg.author == me
+    Box(Modifier.fillMaxSize().background(c.scrim).clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Koko.shape.lg.dp, Koko.shape.lg.dp, 0.dp, 0.dp)).background(c.surface)
+                .clickable(enabled = false) {}.padding(12.dp).navigationBarsPadding(),
+        ) {
+            Text(msg.author, KokoType.mdMedium, userColor(c, msg.author), Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                fun act(f: () -> Unit) = { f(); onDismiss() }
+                if (msg.id > 0 && !msg.deleted) Action("reply", "reply", act(onReply))
+                Action("copy", "copy", act { clip.setText(AnnotatedString(msg.content)) })
+                if (mine && msg.id > 0 && !msg.deleted) Action("edit", "edit", act(onEdit))
+                if ((mine || iAmAdmin) && msg.id > 0 && !msg.deleted) Action("trash", "delete", act(onDelete))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Action(icon: String, label: String, onClick: () -> Unit) {
+    Column(Modifier.widthIn(min = 64.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        KIcon(icon, null, tint = Koko.colors.ink, size = 22.dp)
+        Spacer(Modifier.height(4.dp))
+        Text(label, KokoType.xs, Koko.colors.ink2)
+    }
+}
