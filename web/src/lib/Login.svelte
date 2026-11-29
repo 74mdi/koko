@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from './store.svelte';
-  import { normalizeUsername, passwordOk, usernameMessage, PASSWORD_MIN } from './rules';
+  import { mixedContent, normalizeUsername, passwordOk, usernameMessage, PASSWORD_MIN } from './rules';
   let mode = $state<'login' | 'register'>('login');
   let username = $state('');
   let password = $state('');
@@ -45,6 +45,7 @@
       <label>Server address
         <span class="server"><input name="server" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://your-server.example" bind:value={url} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveServer(); } }} /><button type="button" class="btn" onclick={saveServer}>Use</button></span>
       </label>
+      {#if mixedContent(location.protocol, url)}<p class="err" role="note">Browsers block plain http servers from an https page like this one, so this will most likely fail. Use an https address, or open the app from your own server over http.</p>{/if}
     {/if}
     <p class="fine">Server: {store.base}. <button type="button" class="switch" onclick={() => { changing = !changing; url = store.base; }}><span>{changing ? 'Cancel' : 'Change'}</span></button> No end-to-end encryption in version 1.</p>
   </form>

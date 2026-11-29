@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse, parseInline, safeHref, isRtl, type Inline } from './markdown';
 import cases from '../../../docs/markdown-cases.json';
-import { messageOk, normalizeUsername, passwordOk } from './rules';
+import { messageOk, mixedContent, normalizeUsername, passwordOk } from './rules';
 
 describe('markdown-lite', () => {
   it('parses the supported syntax', () => {
@@ -79,5 +79,15 @@ describe('rules', () => {
     expect(messageOk('x'.repeat(4000))).toBe(true);
     expect(messageOk('é'.repeat(2001))).toBe(false);
     expect(messageOk('   ')).toBe(false);
+  });
+});
+
+describe('mixed content', () => {
+  it('flags plain http servers from an https page, except localhost', () => {
+    expect(mixedContent('https:', 'http://192.168.1.7:8080')).toBe(true);
+    expect(mixedContent('https:', 'http://localhost:8080')).toBe(false);
+    expect(mixedContent('https:', 'https://chat.example')).toBe(false);
+    expect(mixedContent('http:', 'http://192.168.1.7:8080')).toBe(false);
+    expect(mixedContent('https:', 'not a url')).toBe(false);
   });
 });

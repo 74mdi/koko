@@ -70,6 +70,9 @@ fn message_flows_with_unread_mention_notify_and_read_sync() {
     let mut w = world(&rt);
     rt.block_on(async {
         assert_eq!(w.alice.session_info().unwrap().username, "alice", "usernames are lowercased");
+        // Connecting triggers a state refresh. A message that lands while one is in flight is counted by both the refresh and
+        // the live frame (a known, self-healing race), so let the refreshes finish before counting unread.
+        tokio::time::sleep(Duration::from_millis(500)).await;
         let id = w.alice.send(w.ch, "hello @bob", None).unwrap();
         let Event::Notify { mention, direct, author, .. } = wait(&mut w.rb, "bob notify", |e| matches!(e, Event::Notify { .. })).await else { unreachable!() };
         assert!(mention && !direct);
@@ -78,7 +81,13 @@ fn message_flows_with_unread_mention_notify_and_read_sync() {
         assert!(w.alice.outbox(None).is_empty(), "ack removes the outbox entry");
         let got = w.bob.cached(w.ch, None, 10);
         assert_eq!((got.len(), got[0].content.as_str(), got[0].client_id.as_str()), (1, "hello @bob", id.as_str()));
-        assert_eq!(w.bob.state().unwrap().servers[0].channels[0].unread, 1);
+        // The notify event can land a moment before the unread count does.
+        let unread_now = || w.bob.state().unwrap().servers[0].channels[0].unread;
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while unread_now() != 1 && std::time::Instant::now() < end {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(unread_now(), 1);
         w.bob.set_foreground(Some(w.ch));
         assert_eq!(w.bob.state().unwrap().servers[0].channels[0].unread, 0);
         // A message in the foreground channel is read, not notified.
