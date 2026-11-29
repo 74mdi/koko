@@ -118,8 +118,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         cell.backgroundColor = p.bg
         cell.author.text = m.author
         cell.author.textColor = p.ink2
-        cell.body.text = m.deleted ? "(deleted)" : m.content
-        cell.body.textColor = p.ink
+        if m.deleted {
+            cell.body.text = "(deleted)"
+            cell.body.textColor = p.ink
+        } else {
+            cell.body.attributedText = Markdown.render(m.content, ink: p.ink, dim: p.ink2, accent: p.accent, surface: p.surface2)
+        }
+        let rtl = !m.deleted && isRtl(text: m.content)
+        cell.body.textAlignment = rtl ? .right : .left
+        cell.author.textAlignment = rtl ? .right : .left
         if let id = m.replyTo, let q = messages.first(where: { $0.id == id }) {
             cell.showQuote("\(q.author)  \(q.content.split(separator: "\n").first.map(String.init) ?? "")", background: p.surface2, color: p.ink2) { [weak self] in
                 guard let self = self, let at = self.messages.firstIndex(where: { $0.id == id }) else { return }
@@ -143,6 +150,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             actions.append(("edit", { self.editId = m.id; self.input.text = m.content; self.input.becomeFirstResponder() }))
             actions.append(("delete", { try? Core.shared.core?.delete(id: m.id); self.reload() }))
         }
+        if let url = Markdown.firstLink(m.content) { actions.append(("open link", { UIApplication.shared.open(url) })) }
         tableView.deselectRow(at: indexPath, animated: false)
         cell.showMenu(actions)
     }
@@ -226,6 +234,7 @@ final class MessageCell: UITableViewCell {
             case "reply": sel = #selector(koReply)
             case "copy": sel = #selector(koCopy)
             case "edit": sel = #selector(koEdit)
+            case "open link": sel = #selector(koOpen)
             default: sel = #selector(koDelete)
             }
             menuActions[NSStringFromSelector(sel)] = run
@@ -241,5 +250,6 @@ final class MessageCell: UITableViewCell {
     @objc private func koReply() { menuActions[NSStringFromSelector(#selector(koReply))]?() }
     @objc private func koCopy() { menuActions[NSStringFromSelector(#selector(koCopy))]?() }
     @objc private func koEdit() { menuActions[NSStringFromSelector(#selector(koEdit))]?() }
+    @objc private func koOpen() { menuActions[NSStringFromSelector(#selector(koOpen))]?() }
     @objc private func koDelete() { menuActions[NSStringFromSelector(#selector(koDelete))]?() }
 }
