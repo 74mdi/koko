@@ -1,6 +1,18 @@
 //! Tween driver: cubic-bezier easing from the shared tokens, no dependencies.
 //! The UI starts a tick subscription only while a tween runs, so nothing wakes at rest.
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+static REDUCED: AtomicBool = AtomicBool::new(false);
+
+/// Reduce motion: every tween jumps straight to its target.
+pub fn set_reduced(on: bool) {
+    REDUCED.store(on, Ordering::Relaxed);
+}
+
+pub fn reduced() -> bool {
+    REDUCED.load(Ordering::Relaxed)
+}
 
 /// Solves a CSS-style cubic-bezier(x1, y1, x2, y2) at progress `x` in 0..=1.
 pub fn bezier([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
@@ -55,7 +67,7 @@ impl Tween {
 
     pub fn value(&self) -> f32 {
         match self.start {
-            Some(s) if !self.dur.is_zero() => {
+            Some(s) if !self.dur.is_zero() && !reduced() => {
                 let p = (s.elapsed().as_secs_f32() / self.dur.as_secs_f32()).min(1.0);
                 self.from + (self.to - self.from) * bezier(self.curve, p)
             }
@@ -68,7 +80,7 @@ impl Tween {
     }
 
     pub fn running(&self) -> bool {
-        self.start.map(|s| s.elapsed() < self.dur).unwrap_or(false)
+        !reduced() && self.start.map(|s| s.elapsed() < self.dur).unwrap_or(false)
     }
 
     /// Moves toward `to` from wherever the tween is now. A no-op when already heading there.
@@ -112,5 +124,14 @@ mod tests {
         assert_eq!(t.value(), 10.0);
         t.settle();
         assert!(!t.running());
+    }
+    #[test]
+    fn reduced_motion_jumps() {
+        let mut t = Tween::new(0.0, 500, OUT);
+        set_reduced(true);
+        t.go(4.0);
+        assert_eq!(t.value(), 4.0);
+        assert!(!t.running());
+        set_reduced(false);
     }
 }

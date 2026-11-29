@@ -118,6 +118,7 @@ struct App {
     pal: &'static Palette,
     pal_cache: Vec<(Appearance, &'static Palette)>,
     accent_in: String,
+    reduce_motion: bool,
     member_menu: Option<String>,
     msg_menu: Option<i64>,
     hl: Tween,
@@ -151,6 +152,7 @@ enum Msg {
     ToggleMembers,
     SetTheme(DTheme),
     SetShape(Shape),
+    SetReduceMotion(bool),
     SetAccent(Option<[u8; 3]>),
     AccentIn(String),
     Synced(Option<(String, String, String)>),
@@ -278,6 +280,8 @@ impl App {
             .or_else(|_| std::fs::read_to_string(dir.join("theme")).map(|t| Appearance { theme: DTheme::from_name(t.trim()), ..Appearance::default() }))
             .unwrap_or_default();
         appearance::set_shape(ap.shape);
+        let reduce_motion = std::fs::read_to_string(dir.join("reduce_motion")).map(|t| t.trim() == "1").unwrap_or(false);
+        crate::anim::set_reduced(reduce_motion);
         let pal: &'static Palette = Box::leak(Box::new(ap.palette()));
         let info = core.session_info();
         let app = App {
@@ -309,6 +313,7 @@ impl App {
             member_info: None,
             width: 1100.0,
             accent_in: ap.accent.map(hex).unwrap_or_default(),
+            reduce_motion,
             ap,
             pal,
             pal_cache: vec![(ap, pal)],
@@ -573,6 +578,13 @@ impl App {
                 self.save_panels();
             }
             Msg::SetTheme(t) => return self.set_appearance(Appearance { theme: t, ..self.ap }),
+            Msg::SetReduceMotion(on) => {
+                self.reduce_motion = on;
+                crate::anim::set_reduced(on);
+                let dir = data_dir();
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::fs::write(dir.join("reduce_motion"), if on { "1" } else { "0" });
+            }
             Msg::SetShape(sh) => return self.set_appearance(Appearance { shape: sh, ..self.ap }),
             Msg::SetAccent(a) => {
                 self.accent_in = a.map(hex).unwrap_or_default();
@@ -1629,6 +1641,9 @@ impl App {
         for sh in Shape::ALL {
             sr = sr.push(seg(sh.name().into(), self.ap.shape == sh, Msg::SetShape(sh)));
         }
+        let mut mr = Row::new().spacing(SPACE_2);
+        mr = mr.push(seg("full".into(), !self.reduce_motion, Msg::SetReduceMotion(false)));
+        mr = mr.push(seg("reduced".into(), self.reduce_motion, Msg::SetReduceMotion(true)));
         let swatch = move |c: Option<[u8; 3]>, label: &'static str| -> Element<'_, Msg> {
             let on = self.ap.accent == c;
             let col = c.map(|c| Color::from_rgb8(c[0], c[1], c[2])).unwrap_or(design::palette(self.ap.theme).accent);
@@ -1659,6 +1674,7 @@ impl App {
             .push(field("Theme", tr.into()))
             .push(field("Accent color", column![ar, row![hexin, text(if bad { "use six hex digits" } else { "custom color" }).size(TEXT_XS).color(if bad { p.danger } else { p.ink3 })].spacing(SPACE_2).align_y(iced::Center)].spacing(SPACE_2).into()))
             .push(field("Button and panel shape", sr.into()))
+            .push(field("Motion (this device only)", mr.into()))
             .push(text("Saved on your account so your other devices follow. Only these three choices are stored, never messages.").size(TEXT_XS).color(p.ink3));
         let card = container(card).style(move |_| container::Style { background: flat(p.surface), border: Border { radius: r_lg().into(), ..Default::default() }, shadow: iced::Shadow { color: Color { a: 0.35, ..Color::BLACK }, offset: iced::Vector::new(0.0, 16.0), blur_radius: 48.0 }, ..Default::default() });
         container(card).center(Fill).style(move |_| fill(p.scrim)).into()
