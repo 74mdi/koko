@@ -36,6 +36,7 @@ class Model(private val app: App) : ViewModel() {
     var hideText by mutableStateOf(app.prefs.hideText)
     var settingsOpen by mutableStateOf(false)
     var serverSettings by mutableStateOf<Long?>(null)
+    var loadingFirst by mutableStateOf(false)
     var searchOpen by mutableStateOf(false)
     var membersOf by mutableStateOf<Long?>(null)
     var memberOf by mutableStateOf<Pair<Long, String>?>(null)
@@ -123,8 +124,10 @@ class Model(private val app: App) : ViewModel() {
         typing = null
         if (channel != null) {
             reload()
+            loadingFirst = messages.isEmpty()
             viewModelScope.launch {
                 try { core.page(channel, null, 50u); reload() } catch (e: Exception) { error = clean(e) }
+                loadingFirst = false
             }
         }
     }

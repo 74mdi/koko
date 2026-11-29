@@ -91,6 +91,7 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
                     }
                 }
             }
+            if (rows.isEmpty() && m.loadingFirst) Skeleton()
             if (away) Box(
                 Modifier.align(Alignment.BottomEnd).padding(12.dp).size(KokoTokens.TOUCH_MIN.dp).clip(CircleShape)
                     .background(c.surface2).border(1.dp, c.line, CircleShape)
@@ -366,5 +367,19 @@ private fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @Compos
     ) {
         if (shown > 0f) Box(Modifier.align(Alignment.CenterStart).padding(start = 12.dp).graphicsLayer { alpha = (shown / limit).coerceIn(0f, 1f) }) { KIcon("reply", null, tint = Koko.colors.accent) }
         Box(Modifier.graphicsLayer { translationX = shown }) { content() }
+    }
+}
+
+/** Grey bars where messages will be, shown only while the first page of an empty channel is still loading. */
+@Composable
+private fun Skeleton() {
+    val c = Koko.colors
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (w in listOf(0.55f, 0.8f, 0.4f, 0.7f, 0.5f, 0.65f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(width = 56.dp, height = 12.dp).clip(RoundedCornerShape(Koko.shape.sm.dp)).background(c.surface2))
+                Box(Modifier.fillMaxWidth(w).height(12.dp).clip(RoundedCornerShape(Koko.shape.sm.dp)).background(c.surface2))
+            }
+        }
     }
 }
