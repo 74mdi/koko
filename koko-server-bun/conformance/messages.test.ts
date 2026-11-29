@@ -163,6 +163,22 @@ describe(`messages over the websocket (${KIND})`, () => {
     b.s.close();
   });
 
+  test("presence: peers hear when someone connects, and again when the last socket closes", async () => {
+    const { o, m } = await room();
+    const a = await connect(srv, o.token);
+    const b = await connect(srv, m.token);
+    // The one who connects second is told who is already here; the first hears about the newcomer.
+    expect(await b.s.nextOf("Presence")).toMatchObject({ username: o.name, online: true });
+    expect(await a.s.nextOf("Presence")).toMatchObject({ username: m.name, online: true });
+    // A second socket for the same user is not news.
+    const b2 = await connect(srv, m.token);
+    await a.s.none((x) => x.t === "Presence" && x.online);
+    b2.s.close();
+    b.s.close();
+    expect(await a.s.nextOf("Presence", 8000)).toMatchObject({ username: m.name, online: false });
+    a.s.close();
+  }, 15000);
+
   test("read marks sync to the user's other connections and clear unread", async () => {
     const { o, m, general } = await room();
     const a = await connect(srv, o.token);

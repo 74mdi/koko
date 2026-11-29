@@ -85,6 +85,7 @@ export type ServerMsg =
   | { t: "Typing"; channel_id: number; username: string }
   | { t: "Rejected"; client_id: string; code: string; message: string }
   | { t: "ReadUpTo"; channel_id: number; message_id: number }
+  | { t: "Presence"; username: string; online: boolean }
   | { t: "StateChanged" }
   | { t: "Pong" }
   | { t: "Error"; code: string; message: string };
@@ -101,6 +102,7 @@ export function encodeServer(m: ServerMsg): Uint8Array {
     case "Typing": return encode({ Typing: [m.channel_id, m.username] });
     case "Rejected": return encode({ Rejected: [m.client_id, m.code, m.message] });
     case "ReadUpTo": return encode({ ReadUpTo: [m.channel_id, m.message_id] });
+    case "Presence": return encode({ Presence: [m.username, m.online] });
     case "StateChanged": return encode("StateChanged");
     case "Pong": return encode("Pong");
     case "Error": return encode({ Error: [m.code, m.message] });
@@ -173,6 +175,7 @@ export function decodeServer(b: Uint8Array): ServerMsg | null {
     case "Ack": case "New": case "Edited": { const m = msg(f[0]); return m ? { t: name, message: m } : null; }
     case "Deleted": return { t: "Deleted", id: f[0] as number, channel_id: f[1] as number };
     case "Typing": return { t: "Typing", channel_id: f[0] as number, username: f[1] as string };
+    case "Presence": return { t: "Presence", username: f[0] as string, online: f[1] as boolean };
     case "Rejected": return { t: "Rejected", client_id: f[0] as string, code: f[1] as string, message: f[2] as string };
     case "ReadUpTo": return { t: "ReadUpTo", channel_id: f[0] as number, message_id: f[1] as number };
     case "Error": return { t: "Error", code: f[0] as string, message: f[1] as string };

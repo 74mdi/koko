@@ -5,6 +5,7 @@ import { DbError } from "./db.ts";
 import { decodeClient, encodeServer, type ServerMsg } from "./protocol.ts";
 
 export const HELLO_TIMEOUT_MS = 10_000;
+export const OFFLINE_GRACE_MS = 4000;
 export const MAX_FRAME = 16 * 1024;
 
 export interface WsData {
@@ -60,7 +61,11 @@ export const websocket = {
   close(ws: Ws) {
     const d = ws.data;
     if (d.helloTimer) clearTimeout(d.helloTimer);
-    if (d.stage === "ready") d.app.hub.unregister(d.uid, d.conn);
+    if (d.stage === "ready" && d.app.hub.unregister(d.uid, d.conn)) {
+      // A short grace so a reconnect after a network blip does not flash offline then online.
+      const { app, uid, username } = d;
+      setTimeout(() => { if (!app.hub.isOnline(uid)) app.announce(uid, username, false); }, OFFLINE_GRACE_MS);
+    }
   },
 };
 
@@ -73,6 +78,7 @@ function hello(ws: Ws, bytes: Uint8Array): void {
   const u = d.app.db.userForToken(m.token);
   if (!u) return fail(err("auth", "invalid or revoked token"));
   // Register before reading missed messages so nothing falls between the two. Clients dedupe by id.
+  const wasOnline = d.app.hub.isOnline(u.id);
   const conn = d.app.hub.register(u.id, { send: (f) => ws.sendBinary(f), getBufferedAmount: () => ws.getBufferedAmount(), close: () => ws.close() });
   if (conn === null) return fail(err("busy", "server full"));
   let missed: ReturnType<typeof d.app.db.since>[0] = [];
@@ -88,6 +94,8 @@ function hello(ws: Ws, bytes: Uint8Array): void {
   d.conn = conn;
   sendMsg(ws, { t: "Welcome", username: u.username, gap });
   if (!gap) for (const x of missed) sendMsg(ws, { t: "New", message: x });
+  d.app.presenceSnapshot(u.id);
+  if (!wasOnline) d.app.announce(u.id, u.username, true);
 }
 
 /** Returns a frame for this connection only; broadcasts go through the hub. */
