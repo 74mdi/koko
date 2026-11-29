@@ -6,7 +6,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private let input = UITextField()
     private var messages: [FfiMessage] = []
     private var replyTo: Int64?
-    private var editing: Int64?
+    private var editId: Int64?
     private var bottom = NSLayoutConstraint()
 
     init(channelId: Int64, name: String) {
@@ -99,7 +99,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let sheet = UIAlertController(title: nil, message: m.content, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: "reply", style: .default) { _ in self.replyTo = m.id; self.input.placeholder = "replying to \(m.author)"; self.input.becomeFirstResponder() })
         if mine {
-            sheet.addAction(UIAlertAction(title: "edit", style: .default) { _ in self.editing = m.id; self.input.text = m.content; self.input.becomeFirstResponder() })
+            sheet.addAction(UIAlertAction(title: "edit", style: .default) { _ in self.editId = m.id; self.input.text = m.content; self.input.becomeFirstResponder() })
             sheet.addAction(UIAlertAction(title: "delete", style: .destructive) { _ in try? Core.shared.core?.delete(id: m.id); self.reload() })
         }
         sheet.addAction(UIAlertAction(title: "cancel", style: .cancel))
@@ -111,7 +111,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let text = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let core = Core.shared.core else { return false }
         textField.text = ""
-        if let id = editing { try? core.edit(id: id, content: text); editing = nil }
+        if let id = editId { try? core.edit(id: id, content: text); editId = nil }
         else { _ = try? core.send(channelId: channelId, content: text, replyTo: replyTo) }
         replyTo = nil
         textField.placeholder = "message"
