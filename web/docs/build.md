@@ -28,6 +28,8 @@ npm ci
 npm run build        # output in web/build, static files
 ```
 
+The build adds Open Graph and Twitter card tags to each page from `scripts/og-pages.json`, and the share images in `static/og/` are drawn from the same file. After you change a title or description there, run `npm run og` (needs Chrome or Chromium; `CHROME=` picks the binary) and commit the PNGs. If the site moves to another address, change `site` in that file.
+
 Set `PUBLIC_SERVER_URL=https://your-server` before the build to point it at a server on another origin. For development:
 
 ```
