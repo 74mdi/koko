@@ -10,7 +10,7 @@ Runs in any modern browser, and can be added to the home screen on a phone. You 
 
 One program, `koko-client`, built with iced. Four themes, accent colors, three shapes. Notifications use what the system has: `notify-send` on Linux, `osascript` on macOS, a PowerShell balloon on Windows. In the appearance dialog you can turn notifications off for this computer, hide the sender and text, and start koko when you log in.
 
-The Windows and macOS binaries are built by GitHub, not by me. I have run the Linux one. The Windows and macOS code compiles, and its pure parts are tested, but I haven't watched it run on those systems. There is no tray icon yet.
+The Windows and macOS binaries are built by GitHub, not by me. I have run the Linux one. The Windows and macOS code compiles, and its pure parts are tested, but I haven't watched it run on those systems. On Windows and macOS there is a tray icon (the `tray-icon` crate, used only on those two systems): closing the window hides it, a click on the icon brings it back, and "Quit" in the icon's menu exits. That code only compiles on Windows and macOS, so I have only seen it build in CI, not run. Linux has no tray icon on purpose: it would pull in GTK. There is no splash screen.
 
 ## Android
 
