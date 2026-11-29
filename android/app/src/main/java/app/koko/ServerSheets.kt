@@ -17,7 +17,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.koko.design.Koko
-import app.koko.design.KokoTokens
 import app.koko.design.KokoType
 import app.koko.design.userColor
 import java.time.ZoneId
@@ -39,7 +38,7 @@ fun ServerGlyph(s: FfiServer, size: androidx.compose.ui.unit.Dp, on: Boolean) {
 
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
         Label(title, KokoType.sm, Koko.colors.ink2, Modifier.padding(bottom = 4.dp))
         content()
     }
@@ -95,7 +94,7 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
             Section("Icon") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val preview = FfiServer(s.id, s.name, s.role, emptyList(), emptyList(), emptyList(), if (iconValid) FfiIcon(letter, font, fg, bg) else null)
-                    ServerGlyph(preview, KokoTokens.TOUCH_MIN.dp, false)
+                    ServerGlyph(preview, COMPACT, false)
                     TextBox(letter, { letter = it.take(2).let { v -> if (v.codePointCount(0, v.length) > 1) v.substring(0, v.offsetByCodePoints(0, 1)) else v } }, "letter", Modifier.width(72.dp), error = !iconValid && letter.isNotEmpty())
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextBox(fg, { fg = it }, "text color", Modifier.fillMaxWidth(), error = parseAccent(fg) == null)
@@ -114,21 +113,21 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
         Section("Channels") {
             for (ch in s.channels) {
                 if (admin) EditRow("#", ch.name, { n -> m.act { m.core.renameChannel(ch.id, n) } }, { m.act { if (m.channelId == ch.id) m.open(null); m.core.deleteChannel(ch.id) } })
-                else Label("# ${ch.name}", KokoType.base, c.ink, Modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp).padding(top = 12.dp))
+                else Label("# ${ch.name}", KokoType.base, c.ink, Modifier.heightIn(min = COMPACT).padding(top = 8.dp))
             }
             if (admin) AddRow("new channel") { n -> m.act { m.core.createChannel(s.id, n) } }
         }
         Section("Categories") {
             for (cat in s.categories) {
                 if (admin) EditRow("", cat.name, { n -> m.act { m.core.renameCategory(cat.id, n) } }, { m.act { m.core.deleteCategory(cat.id) } })
-                else Label(cat.name, KokoType.base, c.ink, Modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp).padding(top = 12.dp))
+                else Label(cat.name, KokoType.base, c.ink, Modifier.heightIn(min = COMPACT).padding(top = 8.dp))
             }
             if (s.categories.isEmpty() && !admin) Label("none", KokoType.sm, c.ink3)
             if (admin) AddRow("new category") { n -> m.act { m.core.createCategory(s.id, n) } }
         }
         Section("Members (${s.members.size})") {
             for (mem in orderedMembers(s.members)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clickable(role = Role.Button) { m.memberOf = s.id to mem.username }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { m.memberOf = s.id to mem.username }, verticalAlignment = Alignment.CenterVertically) {
                     Label(mem.username, KokoType.base, userColor(c, mem.username), Modifier.weight(1f))
                     Label(roleLabel(mem.role), KokoType.xs, c.ink3)
                 }
@@ -207,7 +206,7 @@ fun NewMessageSheet(m: Model) {
     }
     Sheet("new message", "dm", close) {
         TextBox(q, { q = it }, "find a username", Modifier.fillMaxWidth().padding(vertical = 8.dp))
-        for (u in found) Row(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clickable(role = Role.Button) { m.startDm(u) }, verticalAlignment = Alignment.CenterVertically) {
+        for (u in found) Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { m.startDm(u) }, verticalAlignment = Alignment.CenterVertically) {
             Label(u, KokoType.base, userColor(c, u))
         }
         if (q.isNotBlank() && found.isEmpty()) Label("no one found", KokoType.sm, c.ink3, Modifier.padding(top = 8.dp))
@@ -222,7 +221,7 @@ fun MembersSheet(m: Model, serverId: Long) {
     val list = remember(s.members) { orderedMembers(s.members) }
     Sheet("members, ${list.size}", "members", { m.membersOf = null }) {
         for (mem in list) {
-            Row(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clickable(role = Role.Button) { m.memberOf = s.id to mem.username }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { m.memberOf = s.id to mem.username }, verticalAlignment = Alignment.CenterVertically) {
                 KText(mem.username, KokoType.base, userColor(c, mem.username), Modifier.weight(1f), maxLines = 1)
                 if (mem.role != uniffi.koko_ffi.FfiRole.MEMBER) KText(roleLabel(mem.role), KokoType.xs, c.ink3)
             }

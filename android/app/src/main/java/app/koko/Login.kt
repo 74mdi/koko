@@ -22,7 +22,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.koko.design.Koko
-import app.koko.design.KokoTokens
 import app.koko.design.KokoType
 
 @Composable
@@ -57,8 +56,8 @@ private fun Input(label: String, value: String, onChange: (String) -> Unit, type
             value, onChange, singleLine = true, visualTransformation = visual,
             keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false),
             textStyle = KokoType.base.copy(color = c.ink), cursorBrush = SolidColor(c.accent),
-            modifier = Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).semantics { contentDescription = label },
-            decorationBox = { inner -> Box(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(shape).background(c.surface).border(1.dp, c.line, shape).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { inner() } },
+            modifier = Modifier.fillMaxWidth().heightIn(min = COMPACT).semantics { contentDescription = label },
+            decorationBox = { inner -> Box(Modifier.fillMaxWidth().heightIn(min = COMPACT).clip(shape).background(c.surface).border(1.dp, c.line, shape).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { inner() } },
         )
     }
 }
@@ -68,7 +67,7 @@ private fun Action(label: String, primary: Boolean, enabled: Boolean, modifier: 
     val c = Koko.colors
     val shape = RoundedCornerShape(Koko.shape.md.dp)
     Box(
-        modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(shape).background(if (primary) c.accent else c.surface2)
+        modifier.heightIn(min = COMPACT).clip(shape).background(if (primary) c.accent else c.surface2)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { KText(label, KokoType.mdMedium, if (!enabled) c.ink3 else if (primary) c.onAccent else c.ink) }

@@ -22,15 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.koko.design.Koko
-import app.koko.design.KokoTokens
 import app.koko.design.KokoType
 
-/** A bottom sheet that fills most of the height: header with an X, scrolling body, check footer. */
+/** A bottom sheet that is only as tall as its content (up to 92% of the screen): header with an X and a scrolling body. */
 @Composable
 fun Sheet(title: String, icon: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val c = Koko.colors
@@ -41,7 +41,7 @@ fun Sheet(title: String, icon: String, onClose: () -> Unit, content: @Composable
     val rise by animateFloatAsState(if (shown) 0f else 1f, uiTween(reduced), label = "sheet")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - rise }.background(c.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.graphicsLayer { translationY = rise * size.height * 0.25f }.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.92f).clip(RoundedCornerShape(Koko.shape.lg.dp, Koko.shape.lg.dp, 0.dp, 0.dp))
+            Modifier.graphicsLayer { translationY = rise * size.height * 0.25f }.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.92f).dp).clip(RoundedCornerShape(Koko.shape.lg.dp, Koko.shape.lg.dp, 0.dp, 0.dp))
                 .background(c.surface).clickable(enabled = false) {},
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -50,10 +50,7 @@ fun Sheet(title: String, icon: String, onClose: () -> Unit, content: @Composable
                 Label(title, KokoType.mdMedium, c.ink, Modifier.weight(1f))
                 IconBtn("close", "close", onClose)
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), content = content)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.End) {
-                IconBtn("check", "done", onClose, tint = c.accent)
-            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp).navigationBarsPadding(), content = content)
         }
     }
 }
@@ -65,12 +62,12 @@ fun TextBox(value: String, onChange: (String) -> Unit, hint: String, modifier: M
     val shape = RoundedCornerShape(Koko.shape.md.dp)
     BasicTextField(
         value, onChange, singleLine = true,
-        modifier = modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(shape).background(c.surface2)
+        modifier = modifier.heightIn(min = COMPACT).clip(shape).background(c.surface2)
             .then(if (error) Modifier.border(2.dp, c.danger, shape) else Modifier).semantics { contentDescription = hint }.padding(horizontal = 12.dp),
         textStyle = KokoType.base.copy(color = c.ink), cursorBrush = SolidColor(c.accent),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (onDone != null) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default, autoCorrectEnabled = false),
-        decorationBox = { inner -> Box(Modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp), contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Label(hint, KokoType.base, c.ink3); inner() } },
+        decorationBox = { inner -> Box(Modifier.heightIn(min = COMPACT), contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Label(hint, KokoType.base, c.ink3); inner() } },
     )
 }
 
@@ -80,7 +77,7 @@ fun TextAction(label: String, onClick: () -> Unit, danger: Boolean = false, enab
     val c = Koko.colors
     val bg = if (primary) c.accent else Color.Transparent
     Box(
-        Modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(bg)
+        Modifier.heightIn(min = COMPACT).clip(RoundedCornerShape(Koko.shape.md.dp)).background(bg)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) { Label(label, KokoType.sm, if (!enabled) c.ink3 else if (primary) c.onAccent else if (danger) c.danger else c.accent) }
