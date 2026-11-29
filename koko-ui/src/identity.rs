@@ -45,6 +45,10 @@ mod tests {
     fn deterministic_and_case_blind() {
         assert_eq!(slot("Koko HQ"), slot("koko hq"));
         assert_eq!(slot("koko hq"), (0, 6)); // same vector as web/src/lib/identity.test.ts
+        // Same vectors as android/app/src/test/java/app/koko/design/IdentityTest.kt.
+        for (n, want) in [("alice", (7, 6)), ("bob", (4, 4)), ("carol", (2, 7)), ("koko", (1, 1)), ("a", (4, 10)), ("zed_99", (3, 2)), ("hamdi", (6, 2)), ("x.y-z", (1, 4))] {
+            assert_eq!(slot(n), want, "{n}");
+        }
         assert!(slot("family").0 < 8 && slot("family").1 < 12);
     }
 }

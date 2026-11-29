@@ -29,6 +29,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    sourceSets["main"].kotlin.srcDir("../../design/generated")
+    sourceSets["main"].res.srcDir("../../design/res")
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
@@ -41,4 +43,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5")
     implementation("org.unifiedpush.android:connector:2.5.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    testImplementation("junit:junit:4.13.2")
 }
