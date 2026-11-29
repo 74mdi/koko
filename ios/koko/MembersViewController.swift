@@ -13,6 +13,7 @@ final class MembersViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        tableView.rowHeight = 40
         tableView.backgroundColor = Theme.palette.bg
         tableView.separatorColor = Theme.palette.line
         reload()

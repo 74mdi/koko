@@ -14,7 +14,7 @@ final class LoginViewController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
         for (f, p) in [(server, "server"), (user, "username"), (pass, "password")] {
             f.placeholder = p
-            f.borderStyle = .roundedRect
+            Theme.field(f)
             f.autocapitalizationType = .none
             f.autocorrectionType = .no
         }
@@ -25,13 +25,13 @@ final class LoginViewController: UIViewController {
         go.addTarget(self, action: #selector(submit), for: .touchUpInside)
         let stack = UIStackView(arrangedSubviews: [server, user, pass, go, status])
         stack.axis = .vertical
-        stack.spacing = 12
+        stack.spacing = 8
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
         ])
         Core.shared.open { [weak self] err in
             if let err = err { self?.status.text = "could not open: \(err)" }
@@ -42,7 +42,8 @@ final class LoginViewController: UIViewController {
         let p = Theme.palette
         view.backgroundColor = p.bg
         status.textColor = p.ink2
-        go.tintColor = p.accent
+        Theme.button(go)
+        for f in [server, user, pass] { f.backgroundColor = p.surface2; f.textColor = p.ink }
         Theme.style(navigationController)
     }
 
