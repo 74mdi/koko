@@ -20,6 +20,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         super.viewDidLoad()
         view.backgroundColor = .black
         table.dataSource = self
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "search", style: .plain, target: self, action: #selector(searchTapped))
         table.backgroundColor = .black
         table.separatorStyle = .none
         table.keyboardDismissMode = .interactive
@@ -68,9 +69,25 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         Core.shared.core?.setForeground(channelId: nil)
     }
 
+    private var query: String?
+
+    @objc private func searchTapped() {
+        let a = UIAlertController(title: "search this channel", message: query == nil ? nil : "showing results for \"\(query!)\"", preferredStyle: .alert)
+        a.addTextField { $0.placeholder = "words"; $0.autocapitalizationType = .none }
+        a.addAction(UIAlertAction(title: "search", style: .default) { _ in
+            let q = (a.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            self.query = q.isEmpty ? nil : q
+            self.reload()
+        })
+        if query != nil { a.addAction(UIAlertAction(title: "clear", style: .destructive) { _ in self.query = nil; self.reload() }) }
+        a.addAction(UIAlertAction(title: "cancel", style: .cancel))
+        present(a, animated: true)
+    }
+
     func reload() {
         guard let core = Core.shared.core else { return }
-        messages = core.cached(channelId: channelId, before: nil, limit: 100).reversed()
+        if let q = query { messages = core.search(query: q, channelId: channelId, serverId: nil, limit: 100).reversed() }
+        else { messages = core.cached(channelId: channelId, before: nil, limit: 100).reversed() }
         table.reloadData()
         if !messages.isEmpty { table.scrollToRow(at: IndexPath(row: messages.count - 1, section: 0), at: .bottom, animated: false) }
         core.markRead(channelId: channelId)
