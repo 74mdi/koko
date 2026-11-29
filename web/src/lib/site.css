@@ -65,3 +65,18 @@ footer a{color:var(--ink2)}
 @media (prefers-reduced-motion:reduce){*{transition-duration:0ms!important;animation-duration:0ms!important}}
 .prose table{display:block;overflow-x:auto}.prose{min-width:0;overflow-wrap:anywhere}.prose pre{overflow-wrap:normal}
 .root{display:contents}
+/* Docs tables on a phone: each row becomes a small card with the column name above each value. */
+@media (max-width:600px){
+  .prose table,.prose tbody,.prose tr,.prose td{display:block;width:100%}
+  .prose thead{display:none}
+  .prose tr{background:var(--surface);border-radius:var(--r-sm);padding:var(--s2) 0;margin-bottom:var(--s2)}
+  .prose td{padding:var(--s1) var(--s3);border-radius:0!important}
+  .prose td::before{content:attr(data-label);display:block;color:var(--ink3);font-size:var(--t-sm)}
+  .prose td:empty{display:none}
+  .prose td:first-child{font-weight:500}
+  .prose td:first-child::before{display:none}
+  .prose td:first-child code{overflow-wrap:anywhere}
+}
+.prose th,.prose td{overflow-wrap:normal;word-break:normal}
+.prose td:first-child{white-space:nowrap}
+@media (max-width:600px){.prose td:first-child{white-space:normal}}
