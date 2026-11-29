@@ -45,6 +45,10 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 
 - Placeholder rows while a channel's first page loads: with the server paused (SIGSTOP) the empty "quiet" channel showed six grey rows, and they cleared to the empty channel once the server resumed. Emulator only.
 
+## Compact mobile layout
+
+The user asked for no empty space and sharp buttons by default on mobile. Sheets are now only as tall as their content (they were fixed at 92% of the screen, and the redundant check footer is gone, the X closes). Rows, fields and chips are 40dp instead of 48dp, which is below the 48dp touch guideline on purpose; icon buttons are 44dp. The default shape is sharp (radius 5dp), a shape saved on an account still wins. iOS fields and buttons are 40pt high with a 5pt corner and rows are 40pt, compiled in CI only.
+
 ## Not verified
 
 - A real TalkBack pass. TalkBack is not on the emulator (no Google services). What I did instead: dumped the accessibility tree with uiautomator on the chat screen. The top bar icon buttons carry descriptions (channels, online state, search this channel, members, appearance) and the send button says "send"; a tap 40px below the clipped bounds still hit the 48dp target. Message rows have no per-row description beyond their text. That is a tree check, not a screen reader session.
