@@ -19,6 +19,14 @@ class UiPrefs(ctx: Context) {
     var notify: Boolean
         get() = p.getBoolean("notify", true)
         set(v) = p.edit().putBoolean("notify", v).apply()
+    /** Check GitHub for a newer release when you sign in or open the app. */
+    var updateCheck: Boolean
+        get() = p.getBoolean("update_check", true)
+        set(v) = p.edit().putBoolean("update_check", v).apply()
+    /** Keep the connection (and so your online dot and notifications) after the app is swiped away. Off means closing the app signs you off. */
+    var stayConnected: Boolean
+        get() = p.getBoolean("stay_connected", false)
+        set(v) = p.edit().putBoolean("stay_connected", v).apply()
     /** Notifications say "New message" and nothing else. */
     var hideText: Boolean
         get() = p.getBoolean("hide_text", false)

@@ -56,6 +56,15 @@ class ConnectionService : Service() {
         try { NotificationManagerCompat.from(this).notify(e.channelId.toInt(), n) } catch (_: SecurityException) {}
     }
 
+    /** Swiped away from recents. Unless the user chose to stay connected, drop the socket so the server shows them offline. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!app.prefs.stayConnected) {
+            stopSelf()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onStartCommand(i: Intent?, f: Int, id: Int) = START_STICKY
 
     override fun onDestroy() {

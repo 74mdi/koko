@@ -66,7 +66,10 @@ class MainActivity : ComponentActivity() {
                     val settingsUp = model.settingsOpen || model.serverSettings != null
                     LaunchedEffect(settingsUp) { if (settingsUp) { focusManager.clearFocus(); androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime()) } }
                     Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = bg, contentColor = Koko.colors.ink) {
-                        Root(model)
+                        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                            if (model.loggedIn) UpdateBar(model)
+                            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Root(model) }
+                        }
                         if (model.loggedIn) {
                             if (model.settingsOpen) AppearanceSheet(model)
                             model.serverSettings?.let { ServerSettingsSheet(model, it) }
