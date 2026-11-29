@@ -25,6 +25,12 @@ class Model(private val app: App) : ViewModel() {
     val messages = mutableStateListOf<FfiMessage>()
     var notice by mutableStateOf<String?>(null)
     var typing by mutableStateOf<String?>(null)
+    var reply by mutableStateOf<FfiMessage?>(null)
+    var editing by mutableStateOf<FfiMessage?>(null)
+    /** Unread count the channel had when it was opened, for the divider. */
+    var openUnread by mutableStateOf(0)
+    /** Unsent text per channel. Kept for the life of the process. */
+    val drafts = HashMap<Long, String>()
 
     init {
         app.subscribe(listener)
@@ -78,7 +84,9 @@ class Model(private val app: App) : ViewModel() {
     }
 
     fun open(channel: Long?) {
+        openUnread = state?.let { st -> (st.servers.flatMap { it.channels } + st.dms).firstOrNull { it.id == channel }?.unread?.toInt() } ?: 0
         channelId = channel
+        reply = null; editing = null
         core.setForeground(channel)
         messages.clear()
         typing = null
@@ -134,7 +142,15 @@ class Model(private val app: App) : ViewModel() {
     fun send(text: String) {
         val id = channelId ?: return
         if (text.isBlank()) return
-        if (text.startsWith("/") && slash(id, text)) return
-        try { core.send(id, text.trim(), null); reload() } catch (e: Exception) { error = clean(e) }
+        if (text.startsWith("/") && editing == null && slash(id, text)) return
+        try {
+            val e = editing
+            if (e != null) core.edit(e.id, text.trim()) else core.send(id, text.trim(), reply?.id?.takeIf { it > 0 })
+            reply = null; editing = null; reload()
+        } catch (e: Exception) { error = clean(e) }
+    }
+
+    fun delete(m: FfiMessage) {
+        try { core.delete(m.id) } catch (e: Exception) { error = clean(e) }
     }
 }
