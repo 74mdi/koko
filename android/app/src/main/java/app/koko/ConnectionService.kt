@@ -32,7 +32,7 @@ class ConnectionService : Service() {
         super.onCreate()
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, App.CH_SVC)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle("Koko")
             .setContentText("Connected for messages")
             .setOngoing(true).setContentIntent(open).setCategory(Notification.CATEGORY_SERVICE).build()
@@ -47,7 +47,7 @@ class ConnectionService : Service() {
         val open = PendingIntent.getActivity(this, e.channelId.toInt(),
             Intent(this, MainActivity::class.java).putExtra("channel", e.channelId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(this, App.CH_MSG)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(if (hide) "New message" else e.author)
             .apply { if (!hide) setContentText(e.content).setStyle(NotificationCompat.BigTextStyle().bigText(e.content)) }
             .setAutoCancel(true).setContentIntent(open)
