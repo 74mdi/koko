@@ -1,0 +1,28 @@
+name: koko
+options:
+  bundleIdPrefix: app.koko
+  deploymentTarget:
+    iOS: "13.0"
+targets:
+  koko:
+    type: application
+    platform: iOS
+    sources: [koko, Generated]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.koko.ios
+        PRODUCT_NAME: koko
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ARCHS: arm64
+        OTHER_LDFLAGS: ["-lkoko_ffi"]
+        LIBRARY_SEARCH_PATHS: ["$(SRCROOT)/lib"]
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        HEADER_SEARCH_PATHS: ["$(SRCROOT)/Generated"]
+        OTHER_SWIFT_FLAGS: ["-Xcc", "-fmodule-map-file=$(SRCROOT)/Generated/kokoffiFFI.modulemap"]
+    info:
+      path: koko/Info.plist
+      properties:
+        CFBundleDisplayName: koko
+        UILaunchStoryboardName: ""
+        UIApplicationSceneManifest: {}
