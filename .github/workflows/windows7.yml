@@ -14,14 +14,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { key: win7 }
       - run: cargo +nightly build --release -p koko-client --target x86_64-win7-windows-msvc -Z build-std=std,panic_abort
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-desktop-windows7, path: target/x86_64-win7-windows-msvc/release/koko-client.exe }
       - name: exe needs nothing newer than Windows 7
         shell: bash
         run: |
           exe=target/x86_64-win7-windows-msvc/release/koko-client.exe
           ls -l "$exe"
+          bad=0
           for name in VCRUNTIME140 api-ms-win-crt MSVCP140 ProcessPrng WaitOnAddress WakeByAddress GetSystemTimePreciseAsFileTime; do
-            if grep -aqi "$name" "$exe"; then echo "$exe mentions $name"; exit 1; fi
+            if grep -aqi "$name" "$exe"; then echo "$exe mentions $name"; bad=1; fi
           done
+          test $bad = 0
           echo "no Visual C++ runtime and no Windows 8 or 10 only imports"
-      - uses: actions/upload-artifact@v4
-        with: { name: koko-desktop-windows7, path: target/x86_64-win7-windows-msvc/release/koko-client.exe }
