@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -48,8 +49,21 @@ class MainActivity : ComponentActivity() {
         intent.getLongExtra("channel", -1L).takeIf { it > 0 }?.let { model.open(it) }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Panel)) {
-                KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) {
-                    Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = Koko.colors.bg, contentColor = Koko.colors.ink) { Root(model) }
+                val night = androidx.compose.foundation.isSystemInDarkTheme()
+                val theme = if (model.theme == "system") (if (night) ThemeName.Dark else ThemeName.Light) else ThemeName.from(model.theme)
+                KokoTheme(theme, ShapeName.from(model.shape), parseAccent(model.accent)) {
+                    val bg = Koko.colors.bg
+                    // Status and navigation bars take the theme background, with icons that stay readable on it.
+                    SideEffect {
+                        window.statusBarColor = bg.toArgb(); window.navigationBarColor = bg.toArgb()
+                        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                            isAppearanceLightStatusBars = theme == ThemeName.Light; isAppearanceLightNavigationBars = theme == ThemeName.Light
+                        }
+                    }
+                    Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = bg, contentColor = Koko.colors.ink) {
+                        Root(model)
+                        if (model.settingsOpen && model.loggedIn) AppearanceSheet(model)
+                    }
                 }
             }
         }
@@ -121,6 +135,7 @@ fun Servers(m: Model) {
     val st = m.state
     Column(Modifier.fillMaxSize()) {
         Header(st?.username ?: "", if (m.online) "online" else "connecting...") {
+            IconBtn("settings", "appearance", { m.settingsOpen = true })
             TextButton({ m.signOut() }) { Text("Sign out") }
         }
         LazyColumn {
