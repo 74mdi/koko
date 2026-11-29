@@ -41,7 +41,8 @@ final class LoginViewController: UIViewController {
     @objc private func submit() {
         status.text = "signing in..."
         Core.shared.signIn(server: server.text ?? "", username: user.text ?? "", password: pass.text ?? "", register: false) { [weak self] err in
-            self?.status.text = err == nil ? "signed in" : "failed: \(err!)"
+            if let err = err { self?.status.text = "failed: \(err)"; return }
+            self?.navigationController?.pushViewController(ChannelListViewController(), animated: true)
         }
     }
 }
