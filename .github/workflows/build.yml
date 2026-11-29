@@ -36,6 +36,15 @@ jobs:
       - if: matrix.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev
       - run: cargo build --release --locked -p koko-client
+      - name: exe needs no Visual C++ runtime
+        if: matrix.name == 'windows'
+        shell: bash
+        run: |
+          exe=target/release/koko-client.exe
+          for dll in VCRUNTIME140 api-ms-win-crt MSVCP140; do
+            if grep -aqi "$dll" "$exe"; then echo "$exe still imports $dll"; exit 1; fi
+          done
+          echo "no Visual C++ runtime imports"
       - uses: actions/upload-artifact@v4
         with: { name: "koko-desktop-${{ matrix.name }}", path: "target/release/${{ matrix.file }}" }
   ffi-android:
