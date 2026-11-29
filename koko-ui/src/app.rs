@@ -7,7 +7,7 @@ use crate::tokens::{layout_for, Layout};
 use koko_client_core::{Core, CoreError, Event, Message, Role, ServerIcon, ServerInfo, State, ICON_FONTS};
 use iced::font::Weight;
 use iced::widget::{button, column, container, mouse_area, row, scrollable, Row, space, stack, text, text_input, tooltip, Column};
-use iced::{Background, Border, Color, Element, Fill, Font, Length, Size, Subscription, Task, Theme};
+use iced::{Background, Border, Color, Element, Fill, Font, Length, Point, Size, Subscription, Task, Theme};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -120,6 +120,43 @@ impl Hash for CoreKey {
     }
 }
 
+const MSG_LIST: &str = "msgs";
+
+fn msg_id(id: i64) -> iced::widget::Id {
+    iced::widget::Id::from(format!("m{id}"))
+}
+
+/// Finds where a message sits in the message list and returns the list offset (distance from the bottom) that puts it near the top.
+struct Locate {
+    target: iced::widget::Id,
+    list: iced::widget::Id,
+    rel: Option<f32>,
+    view: Option<(f32, f32)>,
+}
+
+impl iced::advanced::widget::Operation<Option<f32>> for Locate {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation<Option<f32>>)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&iced::widget::Id>, bounds: iced::Rectangle) {
+        if id == Some(&self.target) {
+            self.rel = Some(bounds.y);
+        }
+    }
+
+    fn scrollable(&mut self, id: Option<&iced::widget::Id>, bounds: iced::Rectangle, content: iced::Rectangle, _: iced::Vector, _: &mut dyn iced::advanced::widget::operation::Scrollable) {
+        if id == Some(&self.list) {
+            self.view = Some((content.y, content.height - bounds.height));
+        }
+    }
+
+    fn finish(&self) -> iced::advanced::widget::operation::Outcome<Option<f32>> {
+        let to = self.rel.zip(self.view).map(|(y, (top, room))| (room - (y - top - SPACE_2)).clamp(0.0, room.max(0.0)));
+        iced::advanced::widget::operation::Outcome::Some(to)
+    }
+}
+
 struct App {
     core: Core,
     tray_on: bool,
@@ -153,6 +190,11 @@ struct App {
     drag: Option<Grip>,
     member_info: Option<Result<koko_client_core::MemberInfo, String>>,
     width: f32,
+    height: f32,
+    /// Where the context menu opens: the pointer position when the message was right-clicked.
+    menu_at: Point,
+    /// Server whose settings a sub-dialog (rename, delete, new category) was opened from; closing it returns there.
+    back_to: Option<i64>,
     ap: Appearance,
     pal: &'static Palette,
     pal_cache: Vec<(Appearance, &'static Palette)>,
@@ -164,6 +206,10 @@ struct App {
     member_menu: Option<String>,
     msg_menu: Option<i64>,
     hl: Tween,
+    /// Smooth scroll to a quoted message: eased distance from the bottom, and the last offset the list reported.
+    jump: Tween,
+    jumping: bool,
+    scroll_off: f32,
     dialog: Option<Dialog>,
     dialog_text: String,
     dm_hits: Vec<String>,
@@ -207,10 +253,14 @@ enum Msg {
     AccentIn(String),
     Synced(Option<(String, String, String)>),
     Resized(Size),
+    /// A click that lands on a dialog's own card; it must not reach the scrim behind it.
+    Keep,
     Core(Event),
     Input(String),
     Send,
     Select(i64),
+    JumpTo(i64),
+    JumpAt(Option<f32>),
     Reply(i64),
     Edit(i64),
     Delete(i64),
@@ -363,6 +413,9 @@ impl App {
             drag: None,
             member_info: None,
             width: 1100.0,
+            height: 720.0,
+            menu_at: Point::ORIGIN,
+            back_to: None,
             accent_in: ap.accent.map(hex).unwrap_or_default(),
             reduce_motion,
             notify: flag(&dir, "notify", true),
@@ -373,6 +426,9 @@ impl App {
             pal_cache: vec![(ap, pal)],
             member_menu: None,
             msg_menu: None,
+            jump: Tween::new(0.0, MS_UI, EASE_OUT),
+            jumping: false,
+            scroll_off: 0.0,
             hl: Tween::new(0.0, if koko_core::env_var_os("KOKO_REDUCED_MOTION").is_some() { 0 } else { MS_UI }, EASE_IN_OUT),
             dialog: None,
             dialog_text: String::new(),
@@ -708,7 +764,11 @@ impl App {
                 }
                 self.accent_in = v;
             }
-            Msg::Resized(s) => self.width = s.width,
+            Msg::Resized(s) => {
+                self.width = s.width;
+                self.height = s.height;
+            }
+            Msg::Keep => {}
             Msg::Core(ev) => return self.on_event(ev),
             Msg::Input(v) => {
                 if let (Some(ch), None, false) = (self.current, self.editing, v.is_empty()) {
@@ -778,7 +838,24 @@ impl App {
                 self.reply = None;
                 self.input.clear();
             }
+            Msg::JumpTo(id) => {
+                if let Some(i) = self.msgs.iter().position(|m| m.id == id) {
+                    let start = self.msgs.len().saturating_sub(self.window);
+                    if i < start {
+                        self.window = self.msgs.len() - i + 3;
+                    }
+                    return iced::advanced::widget::operate(Locate { target: msg_id(id), list: MSG_LIST.into(), rel: None, view: None }).map(Msg::JumpAt);
+                }
+            }
+            Msg::JumpAt(Some(to)) => {
+                self.jump = Tween::new(self.scroll_off, MS_UI, EASE_OUT);
+                self.jump.go(to);
+                self.jumping = true;
+                return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(self.jump.value()) });
+            }
+            Msg::JumpAt(None) => {}
             Msg::Scrolled(y) => {
+                self.scroll_off = y;
                 if y <= 2.0 && !self.loading_older {
                     if let (Some(ch), Some(first)) = (self.current, self.msgs.first().map(|m| m.id)) {
                         if self.msgs.len() >= self.window {
@@ -794,6 +871,7 @@ impl App {
                 self.results.clear();
                 self.dm_hits.clear();
                 let focus = d != Dialog::Appearance && !matches!(d, Dialog::Invite(_));
+                self.back_to = self.settings_origin();
                 self.dialog = Some(d);
                 if focus {
                     return iced::widget::operation::focus("dialog-input");
@@ -818,6 +896,7 @@ impl App {
             }
             Msg::OpenDialogPrefill(d, text) => {
                 self.dialog_text = text;
+                self.back_to = self.settings_origin();
                 self.dialog = Some(d);
                 return iced::widget::operation::focus("dialog-input");
             }
@@ -838,6 +917,7 @@ impl App {
                             self.set_bg = "#3a4a6a".into();
                         }
                     }
+                    self.back_to = None;
                     self.dialog = Some(Dialog::ServerSettings(sid));
                 }
             }
@@ -862,8 +942,11 @@ impl App {
                 let core = self.core.clone();
                 return Task::perform(async move { core.open_dm(&name).await }, Msg::Dm);
             }
-            Msg::DialogCancel => self.dialog = None,
-            Msg::MsgMenu(m) => self.msg_menu = m,
+            Msg::DialogCancel => self.close_dialog(),
+            Msg::MsgMenu(m) => {
+                self.msg_menu = m;
+                self.menu_at = pointer();
+            }
             Msg::CopyText(t) => {
                 self.msg_menu = None;
                 return iced::clipboard::write(t);
@@ -882,7 +965,7 @@ impl App {
                 } else if self.member_menu.is_some() {
                     self.member_menu = None;
                 } else if self.dialog.is_some() {
-                    self.dialog = None;
+                    self.close_dialog();
                 } else if self.notice.is_some() {
                     self.notice = None;
                     self.notice_since = None;
@@ -900,7 +983,7 @@ impl App {
             },
             Msg::DialogOk => {
                 if let Some(Dialog::DeleteChannel(cid)) = self.dialog {
-                    self.dialog = None;
+                    self.close_dialog();
                     let core = self.core.clone();
                     return Task::perform(async move { core.delete_channel(cid).await }, Msg::Done);
                 }
@@ -910,7 +993,8 @@ impl App {
                 }
                 let v = if matches!(self.dialog, Some(Dialog::NewDm)) { v.trim_start_matches('@').to_string() } else { v };
                 let core = self.core.clone();
-                return match self.dialog.take() {
+                let back = self.back_to.take();
+                let task = match self.dialog.take() {
                     Some(Dialog::NewServer) => Task::perform(async move { core.create_server(&v).await.map(|_| ()) }, Msg::Done),
                     Some(Dialog::JoinServer) => Task::perform(async move { core.join_server(&v).await.map(|_| ()) }, Msg::Done),
                     Some(Dialog::NewChannel(sid)) => Task::perform(async move { core.create_channel(sid, &v).await.map(|_| ()) }, Msg::Done),
@@ -920,9 +1004,12 @@ impl App {
                     Some(Dialog::NewDm) => Task::perform(async move { core.open_dm(&v).await }, Msg::Dm),
                     other => {
                         self.dialog = other;
-                        Task::none()
+                        self.back_to = back;
+                        return Task::none();
                     }
                 };
+                self.dialog = back.map(Dialog::ServerSettings);
+                return task;
             }
             Msg::Cmd(r) => self.notice = Some(r.unwrap_or_else(|e| e)),
             Msg::JoinCode(code) => {
@@ -977,6 +1064,12 @@ impl App {
                 }
                 self.typing.retain(|(_, _, t)| t.elapsed() < TYPING_TTL);
                 self.hl.settle();
+                if self.jumping {
+                    let y = self.jump.value();
+                    self.jumping = self.jump.running();
+                    self.jump.settle();
+                    return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(y) });
+                }
             }
             Msg::MemberMenu(m) => {
                 self.member_info = None;
@@ -1091,11 +1184,16 @@ impl App {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Msg::Tick));
         }
         // Frame ticks exist only while the highlight is moving. At rest nothing wakes the UI.
-        if self.hl.running() {
+        if self.hl.running() || self.jumping {
             subs.push(iced::time::every(Duration::from_millis(16)).map(|_| Msg::Tick));
         }
         // listen_with sees every event, including Escape pressed while a text input has focus (which captures it).
         subs.push(iced::event::listen_with(|ev, _status, _window| match ev {
+            iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+                POINTER[0].store(position.x.to_bits(), std::sync::atomic::Ordering::Relaxed);
+                POINTER[1].store(position.y.to_bits(), std::sync::atomic::Ordering::Relaxed);
+                None
+            }
             iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape), .. }) => Some(Msg::Escape),
             // Ctrl+K search, Ctrl+, appearance, Alt+Up / Alt+Down previous and next channel.
             iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. }) => {
@@ -1112,6 +1210,14 @@ impl App {
         }));
         Subscription::batch(subs)
     }
+}
+
+/// Last pointer position, written by the event filter so tracking it never wakes the UI.
+static POINTER: [std::sync::atomic::AtomicU32; 2] = [std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0)];
+
+fn pointer() -> Point {
+    use std::sync::atomic::Ordering::Relaxed;
+    Point::new(f32::from_bits(POINTER[0].load(Relaxed)), f32::from_bits(POINTER[1].load(Relaxed)))
 }
 
 /// Forwards core events into iced. A lagging receiver only means a burst; the UI re-reads the cache.
@@ -1188,6 +1294,19 @@ fn bare_field_style(p: &'static Palette, _st: text_input::Status) -> text_input:
 }
 
 impl App {
+    /// The server whose settings are open right now, so a dialog launched from there can return to it.
+    fn settings_origin(&self) -> Option<i64> {
+        match self.dialog {
+            Some(Dialog::ServerSettings(sid)) => Some(sid),
+            _ => None,
+        }
+    }
+
+    /// Closes the dialog, going back to server settings when it was opened from there.
+    fn close_dialog(&mut self) {
+        self.dialog = self.back_to.take().map(Dialog::ServerSettings);
+    }
+
     fn touch(&self) -> bool {
         self.layout() == Layout::Phone
     }
@@ -1370,7 +1489,27 @@ impl App {
     fn hl_index(&self) -> Option<usize> {
         let cur = self.current?;
         match (self.sel_server, self.server()) {
-            (Some(_), Some(s)) => s.channels.iter().position(|c| c.id == cur),
+            (Some(_), Some(s)) => {
+                // Rows are listed uncategorised first, then each category's header followed by its channels, all one row high.
+                let known = |k: Option<i64>| k.is_some_and(|k| s.categories.iter().any(|x| x.id == k));
+                let mut at = 0;
+                for c in s.channels.iter().filter(|c| !known(c.category)) {
+                    if c.id == cur {
+                        return Some(at);
+                    }
+                    at += 1;
+                }
+                for cat in &s.categories {
+                    at += 1;
+                    for c in s.channels.iter().filter(|c| c.category == Some(cat.id)) {
+                        if c.id == cur {
+                            return Some(at);
+                        }
+                        at += 1;
+                    }
+                }
+                None
+            }
             _ => self.state.as_ref()?.dms.iter().position(|c| c.id == cur),
         }
     }
@@ -1405,7 +1544,7 @@ impl App {
                     rows = rows.push(self.item(HASH, ch.name.clone(), self.current == Some(ch.id), ch.unread, false, Msg::Open(ch.id)));
                 }
                 for cat in &s.categories {
-                    rows = rows.push(container(text(cat.name.to_uppercase()).size(TEXT_SM).color(p.ink3)).padding([SPACE_3, SPACE_3]));
+                    rows = rows.push(container(text(cat.name.to_uppercase()).size(TEXT_SM).color(p.ink3)).height(h).padding([0.0, SPACE_3]).align_y(iced::Center));
                     for ch in s.channels.iter().filter(|c| c.category == Some(cat.id)) {
                         rows = rows.push(self.item(HASH, ch.name.clone(), self.current == Some(ch.id), ch.unread, false, Msg::Open(ch.id)));
                     }
@@ -1472,9 +1611,13 @@ impl App {
             let one: String = r.content.lines().next().unwrap_or("").to_string();
             let snip: String = if one.chars().count() > 70 { format!("{}…", one.chars().take(70).collect::<String>()) } else { one };
             let ac = user_color(p, &r.author);
-            let bar = container(iced::widget::Space::new().width(2).height(Fill)).style(move |_| container::Style { background: Some(ac.into()), ..Default::default() });
-            let q = row![bar, text(r.author.clone()).size(TEXT_SM).color(ac), text(snip).size(TEXT_SM).color(p.ink2)].spacing(SPACE_2).align_y(iced::Center).height(18);
-            let chip = container(q).padding([0.0, SPACE_2]).style(move |_| container::Style { background: Some(p.surface2.into()), border: iced::Border { radius: r_sm().into(), ..Default::default() }, ..Default::default() });
+            let q = row![text(r.author.clone()).size(TEXT_SM).color(ac), text(snip).size(TEXT_SM).color(p.ink2)].spacing(SPACE_2).align_y(iced::Center).height(18);
+            let chip = button(q).on_press(Msg::JumpTo(r.id)).padding([0.0, SPACE_2]).style(move |_, st| button::Style {
+                background: Some(if matches!(st, button::Status::Hovered) { lighten(p.surface2, 0.6) } else { p.surface2 }.into()),
+                text_color: p.ink,
+                border: iced::Border { radius: r_sm().into(), ..Default::default() },
+                ..Default::default()
+            });
             body = body.push(container(chip).padding(iced::Padding { top: 4.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } }));
         }
         if self.selected_msg == Some(m.id) && !m.deleted {
@@ -1505,7 +1648,7 @@ impl App {
             let hover = matches!(s, button::Status::Hovered);
             button::Style { background: tint.or(if hover { Some(lighten(p.surface2, 0.6)) } else { None }).map(Background::Color), text_color: p.ink, border: Border { radius: r_row().into(), ..Default::default() }, ..Default::default() }
         });
-        mouse_area(b).on_right_press(Msg::MsgMenu(Some(m.id))).into()
+        container(mouse_area(b).on_right_press(Msg::MsgMenu(Some(m.id)))).id(msg_id(m.id)).into()
     }
 
     fn conn_pill(&self) -> Element<'_, Msg> {
@@ -1547,7 +1690,7 @@ impl App {
         for o in self.core.outbox(Some(ch)) {
             list = list.push(container(text(o.content).size(TEXT_BASE).color(p.ink2)).padding([2.0, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
         }
-        let scroll = scrollable(list).anchor_bottom().on_scroll(|v| Msg::Scrolled(v.absolute_offset().y)).height(Fill);
+        let scroll = scrollable(list).id(MSG_LIST).anchor_bottom().on_scroll(|v| Msg::Scrolled(v.absolute_offset().y)).height(Fill);
         let typing: Vec<&str> = self.typing.iter().filter(|(c, u, _)| *c == ch && *u != self.me()).map(|(_, u, _)| u.as_str()).collect();
         let hint = match typing.len() {
             0 => String::new(),
@@ -1654,7 +1797,13 @@ impl App {
             shadow: iced::Shadow { color: Color { a: 0.3, ..Color::BLACK }, offset: iced::Vector::new(0.0, 8.0), blur_radius: 24.0 },
             ..Default::default()
         });
-        mouse_area(container(card).center(Fill).style(move |_| fill(p.scrim))).on_press(Msg::MsgMenu(None)).into()
+        // A popup beside the pointer, kept inside the window. The layer under it is invisible and only catches the outside click.
+        let at = self.menu_at;
+        let (mw, mh) = (220.0 + 2.0, 8.0 + 34.0 * 4.0);
+        let x = at.x.min(self.width - mw - SPACE_2).max(SPACE_2);
+        let y = if at.y + mh + SPACE_2 > self.height { (at.y - mh).max(SPACE_2) } else { at.y };
+        let place = container(mouse_area(card).on_press(Msg::Keep)).padding(iced::Padding { top: y, left: x, right: 0.0, bottom: 0.0 });
+        mouse_area(container(place).width(Fill).height(Fill)).on_press(Msg::MsgMenu(None)).on_right_press(Msg::MsgMenu(None)).into()
     }
 
     /// Context menu on desktop and tablet, bottom sheet on phones. Moderation lives here, not inline in the list.
@@ -1810,7 +1959,7 @@ impl App {
             .push(text("Notifications show the sender and the message by default, and only for channels you are not looking at. With hiding on they say \"New message\" and nothing else.").size(TEXT_XS).color(p.ink3))
             .push(field("Start with the computer", onoff(self.autostart, Msg::SetAutostart)));
         let card = container(card).style(move |_| container::Style { background: flat(p.surface), border: Border { radius: r_lg().into(), ..Default::default() }, shadow: iced::Shadow { color: Color { a: 0.35, ..Color::BLACK }, offset: iced::Vector::new(0.0, 16.0), blur_radius: 48.0 }, ..Default::default() });
-        container(card).center(Fill).style(move |_| fill(p.scrim)).into()
+        mouse_area(container(mouse_area(card).on_press(Msg::Keep)).center(Fill).style(move |_| fill(p.scrim))).on_press(Msg::DialogCancel).into()
     }
 
     /// The `@word` being typed at the end of the composer, without the `@`.
@@ -1983,7 +2132,7 @@ impl App {
                 self.pbtn(CHECK, "save", Some(Msg::SaveSettings(sid))),
             ].spacing(SPACE_2).align_y(iced::Center));
         let card = container(card).width(Fill).height(Fill).style(move |_| container::Style { background: flat(p.surface), border: Border { radius: r_lg().into(), ..Default::default() }, ..Default::default() });
-        container(container(card).max_width(860).max_height(700)).center(Fill).padding(SPACE_4).style(move |_| fill(p.scrim)).into()
+        mouse_area(container(mouse_area(container(card).max_width(860).max_height(700)).on_press(Msg::Keep)).center(Fill).padding(SPACE_4).style(move |_| fill(p.scrim))).on_press(Msg::DialogCancel).into()
     }
 
     fn view_dialog<'a>(&'a self, d: &'a Dialog) -> Element<'a, Msg> {
@@ -2043,7 +2192,7 @@ impl App {
             btns = btns.push(self.pbtn(CHECK, "ok", Some(Msg::DialogOk)));
         }
         let card = container(card.push(btns)).style(move |_| container::Style { background: flat(p.surface), border: Border { radius: r_lg().into(), ..Default::default() }, shadow: iced::Shadow { color: Color { a: 0.35, ..Color::BLACK }, offset: iced::Vector::new(0.0, 16.0), blur_radius: 48.0 }, ..Default::default() });
-        container(card).center(Fill).style(move |_| fill(p.scrim)).into()
+        mouse_area(container(mouse_area(card).on_press(Msg::Keep)).center(Fill).style(move |_| fill(p.scrim))).on_press(Msg::DialogCancel).into()
     }
 }
 

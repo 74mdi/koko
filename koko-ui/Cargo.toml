@@ -10,7 +10,7 @@ koko-client-core = { path = "../koko-client-core" }
 koko-core = { path = "../koko-core" }
 koko-platform = { path = "../koko-platform" }
 # tiny-skia is the default renderer; the wgpu feature adds the GPU one.
-iced = { version = "0.14", default-features = false, features = ["tiny-skia", "tokio", "x11", "wayland", "crisp", "svg"] }
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "tokio", "x11", "wayland", "crisp", "svg", "advanced"] }
 tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [features]
