@@ -215,7 +215,7 @@ jobs:
       - name: makepkg and install both PKGBUILDs inside Arch (sources swapped for local copies)
         run: |
           cp bin/koko-client koko-client-linux-x86_64
-          git archive --prefix=koko-4/ -o koko-4.tar.gz HEAD
+          git archive --prefix=koko-4.1/ -o koko-4.1.tar.gz HEAD
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           docker run --rm -v "$PWD:/w" -e VER="$VER" archlinux:latest bash -euxo pipefail -c '
             pacman -Syu --noconfirm base-devel git cargo libxkbcommon wayland libx11
@@ -223,8 +223,8 @@ jobs:
             for p in koko-bin koko; do
               mkdir -p /home/builder/$p
               cp /w/packaging/arch/$p/PKGBUILD /home/builder/$p/
-              cp /w/koko-client-linux-x86_64 /w/koko-4.tar.gz /home/builder/$p/
-              sed -i -E "s#https://github.com/74mdi/koko/releases/download/v4/koko-client-linux-x86_64#file:///home/builder/$p/koko-client-linux-x86_64#; s#https://github.com/74mdi/koko/archive/refs/tags/v4.tar.gz#file:///home/builder/$p/koko-4.tar.gz#; s#^pkgver=.*#pkgver=$VER#" /home/builder/$p/PKGBUILD
+              cp /w/koko-client-linux-x86_64 /w/koko-4.1.tar.gz /home/builder/$p/
+              sed -i -E "s#https://github.com/74mdi/koko/releases/download/v4.1/koko-client-linux-x86_64#file:///home/builder/$p/koko-client-linux-x86_64#; s#https://github.com/74mdi/koko/archive/refs/tags/v4.1.tar.gz#file:///home/builder/$p/koko-4.1.tar.gz#; s#^pkgver=.*#pkgver=$VER#" /home/builder/$p/PKGBUILD
               chown -R builder /home/builder/$p
               su builder -c "cd /home/builder/$p && makepkg -f --nodeps"
               pacman -U --noconfirm $(ls /home/builder/$p/*.pkg.tar.zst | grep -v debug)
