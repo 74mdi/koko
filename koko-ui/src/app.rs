@@ -1223,6 +1223,11 @@ impl App {
 
     fn view(&self) -> Element<'_, Msg> {
         let p = self.pal();
+        // A saved session whose state has not loaded yet. Showing the sign-in form here would be wrong.
+        if self.signed_in && self.state.is_none() {
+            let splash = column![text("koko").size(TEXT_XL).color(p.ink), text("restoring your session").size(TEXT_SM).color(p.ink3)].spacing(SPACE_2).align_x(iced::Center);
+            return container(splash).width(Fill).height(Fill).align_x(iced::Center).align_y(iced::alignment::Vertical::Center).style(move |_| fill(p.bg)).into();
+        }
         if !self.signed_in || self.state.is_none() {
             return container(self.view_login()).width(Fill).height(Fill).style(move |_| fill(p.bg)).into();
         }

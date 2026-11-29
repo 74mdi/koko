@@ -11,6 +11,7 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 - Appearance: theme (system, light, dark, amoled, contrast), accent presets plus custom hex, shape (rounded, sharp, pill). Theme, accent and shape sync to the account.
 - Server settings: rename, glyph icon, channels, categories, members, invite link.
 - Members list: side panel from 840dp, a members button and sheet below that.
+- Older messages load as you scroll up, 50 at a time, back to the first message (clicked through on the emulator with 150 seeded messages).
 - Member info: role, joined, account created, message count.
 - New message with user search.
 - Paper Mono everywhere, same tokens, generated from one file (`design/tokens.json`).
@@ -26,7 +27,6 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 
 ## Not yet on Android
 
-- Older-message paging (only the latest 50 load).
 - Search across messages.
 - Skeleton loading rows.
 - Presence dots in the list (the member info sheet does show online or offline).

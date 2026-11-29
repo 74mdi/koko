@@ -71,6 +71,7 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
     val listState = rememberLazyListState()
     val newest = rows.firstOrNull()?.msg?.let { it.clientId.ifEmpty { it.id.toString() } }
     LaunchedEffect(channelId, newest) { if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
+    LaunchedEffect(listState, channelId) { snapshotFlow { listState.canScrollForward }.collect { if (!it) m.older() } }
     val away by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
