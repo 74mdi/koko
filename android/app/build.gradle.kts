@@ -31,6 +31,7 @@ android {
     buildFeatures { compose = true }
     sourceSets["main"].kotlin.srcDir("../../design/generated")
     sourceSets["main"].res.srcDir("../../design/res")
+    testOptions { unitTests.isIncludeAndroidResources = true }
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
@@ -44,4 +45,8 @@ dependencies {
     implementation("org.unifiedpush.android:connector:2.5.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     testImplementation("junit:junit:4.13.2")
+    // Compose UI tests run on the JVM with Robolectric, so CI needs no emulator. Test-only, never in the APK.
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

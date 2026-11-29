@@ -37,6 +37,10 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 
 - Swipe-style quick reply (the hover button does the same job).
 
+## Tests
+
+24 JVM tests, two of them Compose UI tests on Robolectric (icon button label and click, sheet close). They are small. Screens that need the Rust core (chat, lists) are not covered by UI tests, only by hand on the emulator. CI runs them in the ci workflow.
+
 ## Not verified
 
 - A real TalkBack pass. TalkBack is not on the emulator (no Google services). What I did instead: dumped the accessibility tree with uiautomator on the chat screen. The top bar icon buttons carry descriptions (channels, online state, search this channel, members, appearance) and the send button says "send"; a tap 40px below the clipped bounds still hit the 48dp target. Message rows have no per-row description beyond their text. That is a tree check, not a screen reader session.
