@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.koko.design.*
 import uniffi.koko_ffi.*
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -47,7 +48,9 @@ class MainActivity : ComponentActivity() {
         intent.getLongExtra("channel", -1L).takeIf { it > 0 }?.let { model.open(it) }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Panel)) {
-                Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = Bg) { Root(model) }
+                KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) {
+                    Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = Koko.colors.bg, contentColor = Koko.colors.ink) { Root(model) }
+                }
             }
         }
     }
@@ -59,7 +62,7 @@ fun Root(m: Model) {
     val st = m.state
     val server = st?.servers?.firstOrNull { it.id == m.serverId }
     when {
-        m.channelId != null -> { BackHandler { m.open(null) }; Chat(m) }
+        m.channelId != null -> { BackHandler { m.open(null) }; ChatScreen(m) }
         server != null -> { BackHandler { m.serverId = null }; Channels(m, server) }
         else -> Servers(m)
     }
@@ -142,44 +145,6 @@ fun Channels(m: Model, s: FfiServer) {
                 item { Text(cat.name.uppercase(), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 4.dp)) }
                 items(s.channels.filter { it.category == cat.id }) { c -> Row2("# ${c.name}", c.unread) { m.open(c.id) } }
             }
-        }
-    }
-}
-
-@Composable
-fun Chat(m: Model) {
-    val st = m.state
-    val name = st?.servers?.flatMap { it.channels }?.firstOrNull { it.id == m.channelId }?.name?.let { "# $it" }
-        ?: st?.dms?.firstOrNull { it.id == m.channelId }?.name ?: ""
-    var text by remember { mutableStateOf("") }
-    val list = rememberLazyListState()
-    LaunchedEffect(m.messages.size) { if (m.messages.isNotEmpty()) list.scrollToItem(m.messages.size - 1) }
-    Column(Modifier.fillMaxSize()) {
-        Header(name, m.notice ?: m.error ?: m.typing?.let { "$it is typing..." }) { TextButton({ m.open(null) }) { Text("Back") } }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(m.messages, key = { it.clientId.ifEmpty { it.id.toString() } }) { msg ->
-                Column {
-                    Row {
-                        Text(msg.author, fontWeight = FontWeight.SemiBold, color = Accent, fontSize = 13.sp)
-                        if (msg.id <= 0) Text("  sending", color = Dim, fontSize = 11.sp)
-                    }
-                    val mine = m.state?.username
-                    val mention = mine != null && !msg.deleted && msg.author != mine && msg.content.contains("@$mine")
-                    Text(if (msg.deleted) "message deleted" else msg.content,
-                        color = if (msg.deleted) Dim else Color.White,
-                        modifier = if (mention) Modifier.background(Color(0x337C8CFF), RoundedCornerShape(4.dp)).padding(2.dp) else Modifier)
-                    m.inviteRe.find(msg.content)?.takeIf { !msg.deleted && msg.author != mine }?.let { hit ->
-                        TextButton({ m.join(hit.groupValues[1]) }) { Text("Join server") }
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(text, { text = it; m.channelId?.let { id -> m.core.typing(id) } },
-                Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 4)
-            Spacer(Modifier.width(8.dp))
-            Button({ m.send(text); text = "" }) { Text("Send") }
         }
     }
 }
