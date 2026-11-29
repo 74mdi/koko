@@ -113,15 +113,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let m = messages[indexPath.row]
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        let cell = MessageCell()
         let p = Theme.palette
         cell.backgroundColor = p.bg
-        cell.textLabel?.text = m.author
-        cell.textLabel?.textColor = p.ink2
-        cell.textLabel?.font = .systemFont(ofSize: 12)
-        cell.detailTextLabel?.text = m.deleted ? "(deleted)" : m.content
-        cell.detailTextLabel?.textColor = p.ink
-        cell.detailTextLabel?.numberOfLines = 0
+        cell.author.text = m.author
+        cell.author.textColor = p.ink2
+        cell.body.text = m.deleted ? "(deleted)" : m.content
+        cell.body.textColor = p.ink
+        if let id = m.replyTo, let q = messages.first(where: { $0.id == id }) {
+            cell.showQuote("\(q.author)  \(q.content.split(separator: "\n").first.map(String.init) ?? "")", background: p.surface2, color: p.ink2) { [weak self] in
+                guard let self = self, let at = self.messages.firstIndex(where: { $0.id == id }) else { return }
+                self.table.scrollToRow(at: IndexPath(row: at, section: 0), at: .top, animated: true)
+            }
+        }
         cell.selectionStyle = .none
         return cell
     }
@@ -152,4 +156,57 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         reload()
         return false
     }
+}
+
+/// One message: author, an optional quote chip (background only, tap jumps to the original) and the body.
+final class MessageCell: UITableViewCell {
+    let author = UILabel()
+    let body = UILabel()
+    private let quoteBox = UIView()
+    private let quoteLabel = UILabel()
+    private var onQuote: (() -> Void)?
+
+    init() {
+        super.init(style: .default, reuseIdentifier: nil)
+        author.font = .systemFont(ofSize: 12)
+        body.numberOfLines = 0
+        quoteLabel.font = .systemFont(ofSize: 12)
+        quoteLabel.lineBreakMode = .byTruncatingTail
+        quoteLabel.translatesAutoresizingMaskIntoConstraints = false
+        quoteBox.layer.cornerRadius = 3
+        quoteBox.isHidden = true
+        quoteBox.addSubview(quoteLabel)
+        quoteBox.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(quoteTapped)))
+        NSLayoutConstraint.activate([
+            quoteLabel.topAnchor.constraint(equalTo: quoteBox.topAnchor, constant: 2),
+            quoteLabel.bottomAnchor.constraint(equalTo: quoteBox.bottomAnchor, constant: -2),
+            quoteLabel.leadingAnchor.constraint(equalTo: quoteBox.leadingAnchor, constant: 6),
+            quoteLabel.trailingAnchor.constraint(equalTo: quoteBox.trailingAnchor, constant: -6),
+        ])
+        let stack = UIStackView(arrangedSubviews: [author, quoteBox, body])
+        stack.axis = .vertical
+        stack.alignment = .leading
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            body.widthAnchor.constraint(equalTo: stack.widthAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func showQuote(_ text: String, background: UIColor, color: UIColor, onTap: @escaping () -> Void) {
+        quoteLabel.text = text
+        quoteLabel.textColor = color
+        quoteBox.backgroundColor = background
+        quoteBox.isHidden = false
+        onQuote = onTap
+    }
+
+    @objc private func quoteTapped() { onQuote?() }
 }
