@@ -200,10 +200,24 @@ def compose():
         o.append(f"    const val RADIUS_{re.sub(r'([A-Z])', lambda m: '_' + m.group(1), k).upper()} = {v}")
     for k, v in T["size"].items():
         o.append(f"    const val SIZE_{re.sub(r'([A-Z])', lambda m: '_' + m.group(1), k).upper()} = {v}")
+    for k, v in T["type"]["scale"].items():
+        o.append(f"    const val TEXT_{k.upper()} = {v}")
+    o.append(f"    const val LINE_TIGHT = {T['type']['lineHeight']['tight']}f")
+    o.append(f"    const val LINE_BASE = {T['type']['lineHeight']['base']}f")
+    for k, v in T["android"]["window"].items():
+        o.append(f"    const val WINDOW_{k.upper()} = {v}")
+    o.append(f"    const val GUTTER_MAX_SHARE = {T['android']['gutterMaxShare']}f")
+    o.append(f"    const val STACKED_FONT_SCALE = {T['android']['stackedFontScale']}f")
+    o.append(f"    const val TOUCH_MIN = {T['android']['touch']}")
     for k, v in T["motion"]["duration"].items():
         o.append(f"    const val MS_{k.upper()} = {v}")
     for k, v in T["motion"]["easing"].items():
         o.append(f"    val EASE_{re.sub(r'([A-Z])', lambda m: '_' + m.group(1), k).upper()} = floatArrayOf({', '.join(str(x) + 'f' for x in v)})")
+    o.append("}\n")
+    o.append("class KokoShape(val sm: Int, val md: Int, val lg: Int, val row: Int)\n")
+    o.append("object KokoShapes {")
+    for k, v in T["shapes"].items():
+        o.append(f"    val {k} = KokoShape({v['sm']}, {v['md']}, {v['lg']}, {v['row']})")
     o.append("}\n")
     o.append("/** Path data of the shared 24x24 stroke icons. Build an ImageVector from it with `kokoIcon`. */")
     o.append("object KokoIconPaths {\n    val all: Map<String, String> = mapOf(")
