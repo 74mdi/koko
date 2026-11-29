@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install nightly --profile minimal --component rust-src
+      - run: rustup toolchain install nightly --profile minimal --component rust-src --component llvm-tools
       - uses: Swatinem/rust-cache@v2
         with: { key: win7 }
       - run: cargo +nightly build --release -p koko-client --target x86_64-win7-windows-msvc -Z build-std=std,panic_abort
@@ -21,9 +21,25 @@ jobs:
         run: |
           exe=target/x86_64-win7-windows-msvc/release/koko-client.exe
           ls -l "$exe"
-          bad=0
-          for name in VCRUNTIME140 api-ms-win-crt MSVCP140 ProcessPrng WaitOnAddress WakeByAddress GetSystemTimePreciseAsFileTime; do
-            if grep -aqi "$name" "$exe"; then echo "$exe mentions $name"; bad=1; fi
-          done
-          test $bad = 0
-          echo "no Visual C++ runtime and no Windows 8 or 10 only imports"
+          objdump="$(rustc +nightly --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc/bin/llvm-objdump.exe"
+          # Only the import table matters: std on this target looks WaitOnAddress up at run time and falls back without it.
+          "$objdump" -p "$exe" | grep -E "DLL Name|^ +[0-9a-fA-F]+ +[0-9]+ +[A-Za-z]" > imports.txt || true
+          grep "DLL Name" imports.txt | sort -u
+          if grep -iE "VCRUNTIME|api-ms-win|MSVCP|ProcessPrng|GetSystemTimePreciseAsFileTime|WaitOnAddress|WakeByAddress" imports.txt; then echo "the exe imports something newer than Windows 7"; exit 1; fi
+          echo "imports are Windows 7 safe"
+  installer:
+    needs: exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-windows7, path: bin }
+      - name: build the installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1).Line.Split('"')[1]
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" "/DSourceExe=$PWD\bin\koko-client.exe" "/DOutputName=koko-setup-windows7-x64" packaging\windows\koko.iss
+          Get-Item packaging\windows\out\koko-setup-windows7-x64.exe | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-windows7, path: packaging/windows/out/koko-setup-windows7-x64.exe }
