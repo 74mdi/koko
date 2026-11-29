@@ -1,11 +1,11 @@
 /**
- * Markdown-lite for chat: **bold**, *italic*, `code`, ``` fenced code ```, > quotes, ||spoilers||, links.
+ * Markdown-lite for chat: **bold**, *italic*, ~~strike~~, `code`, ``` fenced code ```, > quotes, ||spoilers||, links.
  * The parser returns a plain tree. render() builds DOM nodes with createElement and textContent only.
  * There is no innerHTML anywhere, so message text can never become markup.
  */
 export type Inline =
   | { k: 'text'; v: string }
-  | { k: 'bold' | 'italic' | 'spoiler'; c: Inline[] }
+  | { k: 'bold' | 'italic' | 'strike' | 'spoiler'; c: Inline[] }
   | { k: 'code'; v: string }
   | { k: 'link'; href: string; v: string };
 
@@ -42,7 +42,7 @@ export function parseInline(s: string, depth = 0): Inline[] {
         continue;
       }
     }
-    const pair: [string, 'bold' | 'spoiler'][] = [['**', 'bold'], ['||', 'spoiler']];
+    const pair: [string, 'bold' | 'strike' | 'spoiler'][] = [['**', 'bold'], ['~~', 'strike'], ['||', 'spoiler']];
     let hit = false;
     for (const [mark, kind] of pair) {
       if (depth < 4 && rest.startsWith(mark)) {
@@ -145,7 +145,7 @@ function inlineNodes(doc: Document, items: Inline[]): Node[] {
         return e;
       }
       default: {
-        const e = doc.createElement(n.k === 'bold' ? 'strong' : 'em');
+        const e = doc.createElement(n.k === 'bold' ? 'strong' : n.k === 'strike' ? 's' : 'em');
         e.append(...inlineNodes(doc, n.c));
         return e;
       }
@@ -177,4 +177,16 @@ export function render(doc: Document, blocks: Block[]): DocumentFragment {
     }
   }
   return f;
+}
+
+/** Right-to-left when the text has letters and every letter is from an RTL script (Arabic, Hebrew, Syriac, Thaana, N'Ko). Same rule as koko-client-core. */
+export function isRtl(text: string): boolean {
+  let letters = 0;
+  for (const ch of text) {
+    if (!/\p{L}/u.test(ch)) continue;
+    const c = ch.codePointAt(0)!;
+    if (!((c >= 0x590 && c <= 0x8ff) || (c >= 0xfb1d && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff))) return false;
+    letters++;
+  }
+  return letters > 0;
 }
