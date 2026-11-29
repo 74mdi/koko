@@ -356,6 +356,14 @@ export class Db {
     return rows.map((r) => r.user_id);
   }
 
+  /** Everyone who shares a server or a DM with `uid`. They are the audience for presence. */
+  peers(uid: number): { id: number; username: string }[] {
+    return this.all<{ id: number; username: string }>(
+      "SELECT u.id, u.username FROM users u WHERE u.id<>?1 AND (EXISTS(SELECT 1 FROM members a JOIN members b ON a.server_id=b.server_id WHERE a.user_id=?1 AND b.user_id=u.id) OR EXISTS(SELECT 1 FROM dm_members a JOIN dm_members b ON a.channel_id=b.channel_id WHERE a.user_id=?1 AND b.user_id=u.id))",
+      uid,
+    );
+  }
+
   canAccess(uid: number, cid: number): boolean {
     return this.get(
       "SELECT 1 AS x FROM channels ch WHERE ch.id=?1 AND ((ch.server_id IS NOT NULL AND EXISTS(SELECT 1 FROM members m WHERE m.server_id=ch.server_id AND m.user_id=?2)) OR (ch.server_id IS NULL AND EXISTS(SELECT 1 FROM dm_members d WHERE d.channel_id=ch.id AND d.user_id=?2)))",

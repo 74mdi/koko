@@ -29,6 +29,19 @@ export class App {
 
   notify(users: number[]): void {
     this.hub.send(users, encodeServer({ t: "StateChanged" }));
+    // Membership changed, so who each of them can see changed too: tell them who is online now.
+    for (const u of users) this.presenceSnapshot(u);
+  }
+
+  /** One Presence frame to `uid` for each peer that has a live socket right now. */
+  presenceSnapshot(uid: number): void {
+    for (const p of this.db.peers(uid)) {
+      if (this.hub.isOnline(p.id)) this.hub.send([uid], encodeServer({ t: "Presence", username: p.username, online: true }));
+    }
+  }
+
+  announce(uid: number, username: string, online: boolean): void {
+    this.hub.send(this.db.peers(uid).map((p) => p.id), encodeServer({ t: "Presence", username, online }));
   }
 
   afterMessage(author: number, users: number[], channel: number, message: number): void {

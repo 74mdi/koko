@@ -36,13 +36,15 @@ export class Hub {
     return id;
   }
 
-  unregister(uid: number, id: number): void {
+  /** True when this was the user's last socket. */
+  unregister(uid: number, id: number): boolean {
     const v = this.conns.get(uid);
-    if (!v) return;
+    if (!v) return false;
     const keep = v.filter((c) => c.id !== id);
     this.total -= v.length - keep.length;
-    if (keep.length === 0) this.conns.delete(uid);
-    else this.conns.set(uid, keep);
+    if (keep.length === 0) { this.conns.delete(uid); return true; }
+    this.conns.set(uid, keep);
+    return false;
   }
 
   isOnline(uid: number): boolean {
