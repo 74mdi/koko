@@ -1,0 +1,76 @@
+package app.koko
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.koko.design.Koko
+import app.koko.design.KokoTokens
+import app.koko.design.KokoType
+
+/** A bottom sheet that fills most of the height: header with an X, scrolling body, check footer. */
+@Composable
+fun Sheet(title: String, icon: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val c = Koko.colors
+    BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize().background(c.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.92f).clip(RoundedCornerShape(Koko.shape.lg.dp, Koko.shape.lg.dp, 0.dp, 0.dp))
+                .background(c.surface).clickable(enabled = false) {},
+        ) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                KIcon(icon, null)
+                Spacer(Modifier.width(8.dp))
+                Label(title, KokoType.mdMedium, c.ink, Modifier.weight(1f))
+                IconBtn("close", "close", onClose)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), content = content)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.End) {
+                IconBtn("check", "done", onClose, tint = c.accent)
+            }
+        }
+    }
+}
+
+/** A one-line text box in the app's style. `error` turns the border red. */
+@Composable
+fun TextBox(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, error: Boolean = false, onDone: (() -> Unit)? = null) {
+    val c = Koko.colors
+    val shape = RoundedCornerShape(Koko.shape.md.dp)
+    BasicTextField(
+        value, onChange, singleLine = true,
+        modifier = modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(shape).background(c.surface2)
+            .then(if (error) Modifier.border(2.dp, c.danger, shape) else Modifier).semantics { contentDescription = hint }.padding(horizontal = 12.dp),
+        textStyle = KokoType.base.copy(color = c.ink), cursorBrush = SolidColor(c.accent),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (onDone != null) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default, autoCorrectEnabled = false),
+        decorationBox = { inner -> Box(Modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp), contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Label(hint, KokoType.base, c.ink3); inner() } },
+    )
+}
+
+/** A small text button. `danger` colors it for destructive actions. */
+@Composable
+fun TextAction(label: String, onClick: () -> Unit, danger: Boolean = false, enabled: Boolean = true, primary: Boolean = false) {
+    val c = Koko.colors
+    val bg = if (primary) c.accent else Color.Transparent
+    Box(
+        Modifier.heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(bg)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { Label(label, KokoType.sm, if (!enabled) c.ink3 else if (primary) c.onAccent else if (danger) c.danger else c.accent) }
+}
