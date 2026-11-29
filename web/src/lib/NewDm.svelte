@@ -16,7 +16,7 @@
     const term = q.trim();
     const mine = ++seq;
     const t = setTimeout(() => {
-      api().searchUsers(term).then((r) => mine === seq && (hits = r.filter((n) => n !== store.me)), () => {});
+      api().searchUsers(term).then((r) => mine === seq && (hits = r), () => {});
     }, 120);
     return () => clearTimeout(t);
   });
@@ -40,7 +40,7 @@
       <label class="fname" for="dmq">Find a user</label>
       <input id="dmq" bind:this={input} bind:value={q} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && hits[0] && open(hits[0])} />
     </div>
-    <div class="pick">{#each hits as n}<button onclick={() => open(n)}>{n}</button>{:else}<p class="note">No users match.</p>{/each}</div>
+    <div class="pick">{#each hits as n}<button onclick={() => open(n)}>{n}{n === store.me ? ' (you)' : ''}</button>{:else}<p class="note">No users match.</p>{/each}</div>
     {#if error}<p class="err" role="alert">{error}</p>{/if}
   </dialog>
 </div>

@@ -243,14 +243,22 @@ private fun Body(msg: FfiMessage, mine: Boolean, known: Set<String>, authorAdmin
     val base = KokoType.base.copy(color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = if (rtl) androidx.compose.ui.text.style.TextDirection.Rtl else androidx.compose.ui.text.style.TextDirection.Content)
     val code = inviteCode(msg.content)?.takeIf { !mine }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Column {
         // Not ClickableText: it swallows long presses, so the actions menu only opened from the time column.
         var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
         androidx.compose.foundation.text.BasicText(
             text, Modifier.fillMaxWidth().pointerInput(text) {
-                detectTapGestures(onLongPress = { onLongPress() }) { pos ->
-                    layout?.let { l -> val at = l.getOffsetForPosition(pos); text.getStringAnnotations("url", at, at).firstOrNull()?.let { openLink(ctx, it.item) } }
-                }
+                fun linkAt(pos: androidx.compose.ui.geometry.Offset) = layout?.let { l -> val at = l.getOffsetForPosition(pos); text.getStringAnnotations("url", at, at).firstOrNull()?.item }
+                detectTapGestures(
+                    onLongPress = { pos ->
+                        val url = linkAt(pos)
+                        if (url == null) onLongPress() else {
+                            clip.setText(androidx.compose.ui.text.AnnotatedString(url))
+                            android.widget.Toast.makeText(ctx, "link copied", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ) { pos -> linkAt(pos)?.let { openLink(ctx, it) } }
             },
             style = base, onTextLayout = { layout = it },
         )
