@@ -18,7 +18,7 @@ if (!res.ok) {
 const rel = await res.json();
 const kinds = [
   ['flatpak', /\.flatpak$/], ['deb', /\.deb$/], ['rpm', /\.rpm$/], ['arch', /PKGBUILD|\.pkg\.tar\./],
-  ['appimage', /\.AppImage$/], ['exe', /setup.*\.exe$/], ['apk', /\.apk$/], ['ipa', /\.ipa$/]
+  ['appimage', /\.AppImage$/], ['exe7', /setup-windows7.*\.exe$/], ['exe', /setup-windows-.*\.exe$/], ['apk', /\.apk$/], ['ipa', /\.ipa$/]
 ];
 const sums = rel.assets.find((a) => /sha256/i.test(a.name));
 const checks = {};
