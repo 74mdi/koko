@@ -1987,7 +1987,7 @@ impl App {
                 border: Border { radius: r_md().into(), width: if on { 2.0 } else { 0.0 }, color: p.ink },
                 ..Default::default()
             });
-            self.tip(b.into(), label)
+            self.tip_at(b.into(), label, tooltip::Position::Top)
         };
         let mut ar = Row::new().spacing(SPACE_2).align_y(iced::Center).push(swatch(None, "theme default"));
         for (n, c) in PRESETS {
