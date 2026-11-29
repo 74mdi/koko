@@ -139,6 +139,22 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
                 }
             }
         }
+        Section(if (s.role == FfiRole.OWNER) "Delete server" else "Leave server") {
+            var open by remember { mutableStateOf(false) }
+            var typed by remember { mutableStateOf("") }
+            if (!open) TextAction(if (s.role == FfiRole.OWNER) "delete this server" else "leave this server", { open = true }, danger = true)
+            else if (s.role == FfiRole.OWNER) {
+                Label("Deletes ${s.name} with every channel and message, for everyone. This cannot be undone. Type its name to confirm.", KokoType.sm, c.ink2, Modifier.padding(bottom = 4.dp))
+                TextBox(typed, { typed = it }, "server name", Modifier.fillMaxWidth())
+                Row {
+                    TextAction("delete", { m.act { m.core.deleteServer(s.id, s.name) } }, enabled = typed == s.name, danger = true)
+                    TextAction("cancel", { open = false; typed = "" })
+                }
+            } else Row {
+                TextAction("leave ${s.name}", { m.act { m.core.leaveServer(s.id) } }, danger = true)
+                TextAction("cancel", { open = false })
+            }
+        }
         if (admin) Section("Invite link") {
             invite?.let { code ->
                 Label(code, KokoType.base, c.ink, Modifier.padding(bottom = 4.dp))

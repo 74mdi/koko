@@ -833,6 +833,8 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -877,6 +879,8 @@ fun uniffi_koko_ffi_checksum_method_kokocore_delete(
 fun uniffi_koko_ffi_checksum_method_kokocore_delete_category(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_delete_channel(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_delete_server(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_edit(
 ): Short
@@ -1025,6 +1029,8 @@ fun uniffi_koko_ffi_fn_method_kokocore_delete(`ptr`: Pointer,`id`: Long,uniffi_o
 fun uniffi_koko_ffi_fn_method_kokocore_delete_category(`ptr`: Pointer,`id`: Long,
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_delete_channel(`ptr`: Pointer,`channelId`: Long,
+): Long
+fun uniffi_koko_ffi_fn_method_kokocore_delete_server(`ptr`: Pointer,`serverId`: Long,`name`: RustBuffer.ByValue,
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_edit(`ptr`: Pointer,`id`: Long,`content`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -1257,6 +1263,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete_channel() != 5813.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete_server() != 59842.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_edit() != 59055.toShort()) {
@@ -2090,6 +2099,8 @@ public interface KokoCoreInterface {
     
     suspend fun `deleteChannel`(`channelId`: kotlin.Long)
     
+    suspend fun `deleteServer`(`serverId`: kotlin.Long, `name`: kotlin.String)
+    
     fun `edit`(`id`: kotlin.Long, `content`: kotlin.String)
     
     fun `isOnline`(): kotlin.Boolean
@@ -2470,6 +2481,28 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
             UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_delete_channel(
                 thisPtr,
                 FfiConverterLong.lower(`channelId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteServer`(`serverId`: kotlin.Long, `name`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_delete_server(
+                thisPtr,
+                FfiConverterLong.lower(`serverId`),FfiConverterString.lower(`name`),
             )
         },
         { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
