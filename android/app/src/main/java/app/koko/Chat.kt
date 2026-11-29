@@ -178,21 +178,21 @@ private fun MessageItem(
             if (menu) ActionsMenu(actions, mine) { menu = false }
             val quoted = msg.replyTo?.let { id -> all.firstOrNull { it.msg.id == id }?.msg }
             if (quoted != null) Box(Modifier.padding(start = if (gutter) ((TIME_W + GAP) * fs + whoW + GAP).dp else 0.dp, top = 4.dp, bottom = 2.dp)) { Quote(quoted) { onQuote(quoted.id) } }
-            val time = if (r.cont) "" else clock.format(java.time.Instant.ofEpochMilli(msg.created))
+            val time = clock.format(java.time.Instant.ofEpochMilli(msg.created))
             val body: @Composable () -> Unit = { Body(msg, mine, known, authorAdmin, onJoin) }
             if (gutter) {
                 Row(Modifier.semantics(mergeDescendants = true) {}) {
-                    Box(Modifier.width((TIME_W * fs).dp).padding(top = 2.dp)) { if (time.isNotEmpty()) Text(time, KokoType.xs, c.ink3, maxLines = 1) }
+                    Box(Modifier.width((TIME_W * fs).dp).padding(top = 2.dp)) { Text(time, KokoType.xs, c.ink3, maxLines = 1) }
                     Spacer(Modifier.width(GAP.dp))
                     Box(Modifier.width(whoW.dp), contentAlignment = Alignment.TopEnd) {
-                        if (!r.cont) Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1)
+                        Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1)
                     }
                     Spacer(Modifier.width(GAP.dp))
                     Box(Modifier.weight(1f)) { body() }
                 }
             } else {
                 Column(Modifier.semantics(mergeDescendants = true) {}) {
-                    if (!r.cont) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(GAP.dp))
                         Text(time, KokoType.xs, c.ink3, maxLines = 1)
@@ -233,21 +233,17 @@ private fun Body(msg: FfiMessage, mine: Boolean, known: Set<String>, authorAdmin
     if (msg.deleted) return Text("message deleted", KokoType.base, c.ink3)
     val ink = if (msg.id <= 0) c.ink2 else c.ink
     val text = remember(msg.content, msg.edited, known, authorAdmin, c) {
-        val ranges = mentionRanges(msg.content, known, authorAdmin)
         buildAnnotatedString {
-            var at = 0
-            for (rg in ranges) {
-                append(msg.content.substring(at, rg.first))
-                withStyle(SpanStyle(color = c.accent)) { append(msg.content.substring(rg.first, rg.last + 1)) }
-                at = rg.last + 1
-            }
-            append(msg.content.substring(at))
+            appendMarkdown(msg.content, known, authorAdmin, c)
             if (msg.edited != null) withStyle(SpanStyle(color = c.ink3, fontSize = KokoType.xs.fontSize)) { append("  edited") }
         }
     }
+    val rtl = remember(msg.content) { uniffi.koko_ffi.isRtl(msg.content) }
+    val base = KokoType.base.copy(color = ink, textAlign = if (rtl) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start, textDirection = if (rtl) androidx.compose.ui.text.style.TextDirection.Rtl else androidx.compose.ui.text.style.TextDirection.Content)
     val code = inviteCode(msg.content)?.takeIf { !mine }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Column {
-        androidx.compose.foundation.text.BasicText(text, style = KokoType.base.copy(color = ink))
+        androidx.compose.foundation.text.ClickableText(text, Modifier.fillMaxWidth(), style = base) { at -> text.getStringAnnotations("url", at, at).firstOrNull()?.let { openLink(ctx, it.item) } }
         if (code != null) InviteChip { onJoin(code) }
     }
 }

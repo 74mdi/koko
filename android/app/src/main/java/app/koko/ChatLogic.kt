@@ -70,7 +70,7 @@ fun pickMention(input: String, name: String): String {
 }
 
 /** One message with what the list needs to draw it. */
-class MsgRow(val msg: FfiMessage, val cont: Boolean, val day: String?, val unreadHere: Boolean)
+class MsgRow(val msg: FfiMessage, val day: String?, val unreadHere: Boolean)
 
 private fun dayOf(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
@@ -81,9 +81,8 @@ fun dayLabel(d: LocalDate, today: LocalDate): String = when (d) {
 }
 
 /**
- * Oldest first. A row continues its predecessor (username shown once) when the same person wrote within five
- * minutes on the same day and it is not a reply. A day label or the unread divider always starts a new group.
- * Unsent messages (id <= 0) never start a new day.
+ * Oldest first. Every row shows its own username. A row gets a day label when the day changes and the unread divider
+ * where the unread run starts. Unsent messages (id <= 0) never start a new day.
  */
 fun buildRows(list: List<FfiMessage>, unread: Int, zone: ZoneId, today: LocalDate): List<MsgRow> {
     val firstUnread = if (unread > 0) maxOf(0, list.size - unread) else -1
@@ -91,8 +90,7 @@ fun buildRows(list: List<FfiMessage>, unread: Int, zone: ZoneId, today: LocalDat
         val prev = list.getOrNull(i - 1)
         val newDay = m.id > 0 && (prev == null || dayOf(prev.created, zone) != dayOf(m.created, zone))
         val divider = i == firstUnread && i > 0
-        val cont = prev != null && !newDay && !divider && prev.author == m.author && !prev.deleted && m.replyTo == null && m.created - prev.created < 300_000
-        MsgRow(m, cont, if (newDay) dayLabel(dayOf(m.created, zone), today) else null, divider)
+        MsgRow(m, if (newDay) dayLabel(dayOf(m.created, zone), today) else null, divider)
     }
 }
 

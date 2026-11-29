@@ -289,6 +289,8 @@ enum Msg {
     SetCategory(i64, Option<i64>),
     Tick,
     MemberMenu(Option<String>),
+    /// A clicked link in a message: an http(s) address opens in the browser, anything else is a member name.
+    Link(String),
     ToggleChannels,
     GripDown(Grip),
     GripMove(iced::Point),
@@ -1078,6 +1080,13 @@ impl App {
                     return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(y) });
                 }
             }
+            Msg::Link(l) => {
+                if l.starts_with("http") {
+                    koko_platform::open::url(&l);
+                    return Task::none();
+                }
+                return self.update_inner(Msg::MemberMenu(Some(l)));
+            }
             Msg::MemberMenu(m) => {
                 self.member_info = None;
                 let ask = m.clone().zip(self.sel_server);
@@ -1602,12 +1611,11 @@ impl App {
         container(column![scrollable(column![head, container(list).padding([0.0, SPACE_2])]).height(Fill), foot]).width(w).height(Fill).style(move |_| fill(p.surface)).into()
     }
 
-    fn message_row<'a>(&'a self, m: &'a Message, prev: Option<&Message>) -> Element<'a, Msg> {
+    fn message_row<'a>(&'a self, m: &'a Message) -> Element<'a, Msg> {
         let p = self.pal();
         let me = self.me();
         let mine = m.author == me;
         let mention = !mine && koko_client_core::mentions(&m.content, &me);
-        let cont = prev.map(|q| q.author == m.author && !q.deleted && m.created - q.created < 300_000 && m.reply_to.is_none()).unwrap_or(false);
         let phone = self.touch();
         let ucol = user_color(p, &m.author);
         let body_text: Element<Msg> = if m.deleted {
@@ -1622,13 +1630,11 @@ impl App {
             }
             t.spacing(SPACE_2).align_y(iced::Center).into()
         };
-        let gutter_time = text(if cont { String::new() } else { hhmm(m.created) }).size(TEXT_XS).color(p.ink3);
-        let gutter_user: Element<Msg> = if cont { space().into() } else { container(text(m.author.clone()).size(TEXT_BASE).font(MEDIUM).color(ucol).wrapping(text::Wrapping::None)).clip(true).align_x(iced::alignment::Horizontal::Right).width(Fill).into() };
+        let gutter_time = text(hhmm(m.created)).size(TEXT_XS).color(p.ink3);
+        let gutter_user: Element<Msg> = container(text(m.author.clone()).size(TEXT_BASE).font(MEDIUM).color(ucol).wrapping(text::Wrapping::None)).clip(true).align_x(iced::alignment::Horizontal::Right).width(Fill).into();
         let line: Element<Msg> = if phone {
             let mut c = Column::new().spacing(0);
-            if !cont {
-                c = c.push(row![text(m.author.clone()).size(TEXT_BASE).font(MEDIUM).color(ucol), gutter_time].spacing(SPACE_2).align_y(iced::Center));
-            }
+            c = c.push(row![text(m.author.clone()).size(TEXT_BASE).font(MEDIUM).color(ucol), gutter_time].spacing(SPACE_2).align_y(iced::Center));
             c.push(body_text).into()
         } else {
             row![container(gutter_time).width(TIME_W), container(gutter_user).width(self.who_w()), body_text].spacing(SPACE_2).align_y(iced::Center).into()
@@ -1710,9 +1716,8 @@ impl App {
         }
         let start = self.msgs.len().saturating_sub(self.window);
         let mut list = Column::new().spacing(0).padding([0.0, SPACE_2]);
-        let shown = &self.msgs[start..];
-        for (i, m) in shown.iter().enumerate() {
-            list = list.push(self.message_row(m, if i > 0 { Some(&shown[i - 1]) } else { None }));
+        for m in &self.msgs[start..] {
+            list = list.push(self.message_row(m));
         }
         for o in self.core.outbox(Some(ch)) {
             list = list.push(container(text(o.content).size(TEXT_BASE).color(p.ink2)).padding([2.0, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
@@ -2094,46 +2099,88 @@ impl App {
     }
 
     /// Message text with `@name` of a known member (or `@everyone` from an admin) drawn in the accent color. Names open the member card.
+    /// The message as styled runs from koko-client-core's markdown. @mentions still turn into links in the plain parts.
     fn message_body<'a>(&'a self, content: &'a str, author: &str) -> Element<'a, Msg> {
+        use koko_client_core::markdown::{self, BlockKind};
         let p = self.pal();
         let known: Vec<String> = self.server().map(|s| s.members.iter().map(|(n, _)| n.to_lowercase()).collect()).unwrap_or_default();
         let author_admin = self.server().map(|s| s.members.iter().any(|(n, r)| n == author && *r != Role::Member)).unwrap_or(false);
         let mut spans: Vec<iced::widget::text::Span<'a, String>> = Vec::new();
-        let mut plain = String::new();
-        let chars: Vec<(usize, char)> = content.char_indices().collect();
-        let mut i = 0;
-        while i < chars.len() {
-            let (at, c) = chars[i];
-            let word_start = i == 0 || chars[i - 1].1.is_whitespace();
-            if c == '@' && word_start {
-                let mut j = i + 1;
-                while j < chars.len() && (chars[j].1.is_ascii_alphanumeric() || matches!(chars[j].1, '_' | '.' | '-')) {
-                    j += 1;
-                }
-                let end = chars.get(j).map(|x| x.0).unwrap_or(content.len());
-                let name = &content[at + 1..end];
-                let lc = name.to_lowercase();
-                let hit = !name.is_empty() && (known.contains(&lc) || (lc == "everyone" && author_admin));
-                if hit {
-                    if !plain.is_empty() {
-                        spans.push(iced::widget::span(std::mem::take(&mut plain)).color(p.ink));
-                    }
-                    let mut sp = iced::widget::span(format!("@{name}")).color(p.accent);
-                    if lc != "everyone" {
-                        sp = sp.link(lc);
-                    }
-                    spans.push(sp);
-                    i = j;
+        let styled = |t: String, s: &markdown::Span, quote: bool| {
+            let mut sp = iced::widget::span(t).color(if quote { p.ink2 } else { p.ink });
+            if s.bold {
+                sp = sp.font(MEDIUM);
+            }
+            if s.italic {
+                sp = sp.font(Font { style: iced::font::Style::Italic, ..if s.bold { MEDIUM } else { FAMILY } }).color(p.ink2);
+            }
+            if s.strike {
+                sp = sp.strikethrough(true);
+            }
+            if s.code {
+                sp = sp.background(Background::Color(p.surface2)).padding(iced::Padding::from([0.0, 3.0]));
+            }
+            if s.spoiler {
+                sp = sp.background(Background::Color(p.surface2)).color(p.ink3);
+            }
+            sp
+        };
+        for (n, block) in markdown::parse(content).into_iter().enumerate() {
+            if n > 0 {
+                spans.push(iced::widget::span("\n"));
+            }
+            let quote = block.kind == BlockKind::Quote;
+            if quote {
+                spans.push(iced::widget::span("\u{258e} ").color(p.ink3));
+            }
+            for s in &block.spans {
+                if let Some(url) = &s.link {
+                    spans.push(styled(s.text.clone(), s, false).color(p.accent).underline(true).link(url.clone()));
                     continue;
                 }
+                if s.code {
+                    spans.push(styled(s.text.clone(), s, quote));
+                    continue;
+                }
+                // @mentions in the plain parts.
+                let mut plain = String::new();
+                let chars: Vec<(usize, char)> = s.text.char_indices().collect();
+                let mut i = 0;
+                while i < chars.len() {
+                    let (at, c) = chars[i];
+                    let word_start = i == 0 || chars[i - 1].1.is_whitespace();
+                    if c == '@' && word_start {
+                        let mut j = i + 1;
+                        while j < chars.len() && (chars[j].1.is_ascii_alphanumeric() || matches!(chars[j].1, '_' | '.' | '-')) {
+                            j += 1;
+                        }
+                        let end = chars.get(j).map(|x| x.0).unwrap_or(s.text.len());
+                        let name = &s.text[at + 1..end];
+                        let lc = name.to_lowercase();
+                        if !name.is_empty() && (known.contains(&lc) || (lc == "everyone" && author_admin)) {
+                            if !plain.is_empty() {
+                                spans.push(styled(std::mem::take(&mut plain), s, quote));
+                            }
+                            let mut sp = iced::widget::span(format!("@{name}")).color(p.accent);
+                            if lc != "everyone" {
+                                sp = sp.link(lc);
+                            }
+                            spans.push(sp);
+                            i = j;
+                            continue;
+                        }
+                    }
+                    plain.push(c);
+                    i += 1;
+                }
+                if !plain.is_empty() {
+                    spans.push(styled(plain, s, quote));
+                }
             }
-            plain.push(c);
-            i += 1;
         }
-        if !plain.is_empty() {
-            spans.push(iced::widget::span(plain).color(p.ink));
-        }
-        iced::widget::rich_text(spans).size(TEXT_BASE).width(Fill).on_link_click(|n: String| Msg::MemberMenu(Some(n))).into()
+        let rtl = markdown::is_rtl(content);
+        let t = iced::widget::rich_text(spans).size(TEXT_BASE).width(Fill).on_link_click(|n: String| Msg::Link(n));
+        if rtl { t.align_x(iced::alignment::Horizontal::Right).into() } else { t.into() }
     }
 
     fn view_server_settings(&self, sid: i64) -> Element<'_, Msg> {

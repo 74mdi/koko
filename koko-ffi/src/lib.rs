@@ -2,6 +2,7 @@
 //! Rules kept on purpose: ids and small records cross the boundary, never whole histories;
 //! one listener receives every event; blocking work stays inside the core's own runtime.
 use koko_client_core as core;
+use koko_client_core::markdown;
 use std::sync::{Arc, Mutex};
 
 uniffi::setup_scaffolding!();
@@ -70,6 +71,53 @@ impl From<core::Message> for FfiMessage {
     fn from(m: core::Message) -> Self {
         FfiMessage { id: m.id, channel_id: m.channel_id, author: m.author, client_id: m.client_id, content: m.content, reply_to: m.reply_to, created: m.created, edited: m.edited, deleted: m.deleted }
     }
+}
+
+/// One run of a message with its style flags, from koko-client-core's markdown. `link` is an http(s) address.
+#[derive(uniffi::Record)]
+pub struct FfiMdSpan {
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub strike: bool,
+    pub code: bool,
+    pub spoiler: bool,
+    pub link: Option<String>,
+}
+
+#[derive(uniffi::Enum)]
+pub enum FfiMdKind {
+    Para,
+    Quote,
+    Pre,
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiMdBlock {
+    pub kind: FfiMdKind,
+    pub spans: Vec<FfiMdSpan>,
+}
+
+/// A message split into paragraphs, quotes and code blocks of styled runs. Never produces markup.
+#[uniffi::export]
+pub fn parse_markdown(text: String) -> Vec<FfiMdBlock> {
+    markdown::parse(&text)
+        .into_iter()
+        .map(|b| FfiMdBlock {
+            kind: match b.kind {
+                markdown::BlockKind::Para => FfiMdKind::Para,
+                markdown::BlockKind::Quote => FfiMdKind::Quote,
+                markdown::BlockKind::Pre => FfiMdKind::Pre,
+            },
+            spans: b.spans.into_iter().map(|s| FfiMdSpan { text: s.text, bold: s.bold, italic: s.italic, strike: s.strike, code: s.code, spoiler: s.spoiler, link: s.link }).collect(),
+        })
+        .collect()
+}
+
+/// True when the text has letters and all of them are from a right-to-left script.
+#[uniffi::export]
+pub fn is_rtl(text: String) -> bool {
+    markdown::is_rtl(&text)
 }
 
 #[derive(uniffi::Record)]
