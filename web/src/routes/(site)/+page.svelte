@@ -8,7 +8,8 @@
   <p class="fine">Koko, from "coucou", a friendly French hello.</p>
   <p>Servers, channels, direct messages and invites. A username is your whole identity: no avatar, no bio, no nickname. One Rust server you can run on a cheap VPS.</p>
   <div class="row">
-    <a class="btn" href="/download">Download</a>
+    <a class="btn" href="/app/" data-sveltekit-reload>Open web app</a>
+    <a class="btn quiet" href="/download">Download</a>
     <a class="btn quiet" href="/docs/self-hosting">Host it yourself</a>
   </div>
   <p class="fine">Version 1 has no end-to-end encryption. The server can read messages. <a href="/docs/privacy">What that means</a>.</p>

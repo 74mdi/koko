@@ -12,6 +12,7 @@
     <a class="brand" href="/">koko</a>
     <nav aria-label="Main">
       <a href="/docs/self-hosting" aria-current={here('/docs')}>Docs</a>
+      <a href="/app/" data-sveltekit-reload>Web app</a>
       <a href="/download" aria-current={here('/download')}>Download</a>
     </nav>
   </div>
