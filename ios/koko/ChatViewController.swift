@@ -133,16 +133,18 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         let m = messages[indexPath.row]
         guard !m.deleted else { return }
+        guard let cell = tableView.cellForRow(at: indexPath) as? MessageCell else { return }
         let mine = m.author == Core.shared.core?.state()?.username
-        let sheet = UIAlertController(title: nil, message: m.content, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "reply", style: .default) { _ in self.replyTo = m.id; Theme.placeholder(self.input, "replying to \(m.author)"); self.input.becomeFirstResponder() })
+        var actions: [(String, () -> Void)] = [
+            ("reply", { self.replyTo = m.id; Theme.placeholder(self.input, "replying to \(m.author)"); self.input.becomeFirstResponder() }),
+            ("copy", { UIPasteboard.general.string = m.content }),
+        ]
         if mine {
-            sheet.addAction(UIAlertAction(title: "edit", style: .default) { _ in self.editId = m.id; self.input.text = m.content; self.input.becomeFirstResponder() })
-            sheet.addAction(UIAlertAction(title: "delete", style: .destructive) { _ in try? Core.shared.core?.delete(id: m.id); self.reload() })
+            actions.append(("edit", { self.editId = m.id; self.input.text = m.content; self.input.becomeFirstResponder() }))
+            actions.append(("delete", { try? Core.shared.core?.delete(id: m.id); self.reload() }))
         }
-        sheet.addAction(UIAlertAction(title: "cancel", style: .cancel))
-        sheet.popoverPresentationController?.sourceView = tableView.cellForRow(at: indexPath)
-        present(sheet, animated: true)
+        tableView.deselectRow(at: indexPath, animated: false)
+        cell.showMenu(actions)
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -209,4 +211,35 @@ final class MessageCell: UITableViewCell {
     }
 
     @objc private func quoteTapped() { onQuote?() }
+
+    /// A small bubble next to the message, the system edit menu, so nothing dims the chat.
+    private var menuActions: [String: () -> Void] = [:]
+    override var canBecomeFirstResponder: Bool { true }
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool { menuActions[NSStringFromSelector(action)] != nil }
+
+    func showMenu(_ actions: [(String, () -> Void)]) {
+        menuActions = [:]
+        var items: [UIMenuItem] = []
+        for (title, run) in actions {
+            let sel: Selector
+            switch title {
+            case "reply": sel = #selector(koReply)
+            case "copy": sel = #selector(koCopy)
+            case "edit": sel = #selector(koEdit)
+            default: sel = #selector(koDelete)
+            }
+            menuActions[NSStringFromSelector(sel)] = run
+            items.append(UIMenuItem(title: title, action: sel))
+        }
+        becomeFirstResponder()
+        let menu = UIMenuController.shared
+        menu.menuItems = items
+        menu.setTargetRect(contentView.bounds, in: contentView)
+        menu.setMenuVisible(true, animated: true)
+    }
+
+    @objc private func koReply() { menuActions[NSStringFromSelector(#selector(koReply))]?() }
+    @objc private func koCopy() { menuActions[NSStringFromSelector(#selector(koCopy))]?() }
+    @objc private func koEdit() { menuActions[NSStringFromSelector(#selector(koEdit))]?() }
+    @objc private func koDelete() { menuActions[NSStringFromSelector(#selector(koDelete))]?() }
 }
