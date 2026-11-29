@@ -50,12 +50,13 @@
 <svelte:window onkeydown={esc} />
 
 <div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <dialog class="settings" open aria-label="Appearance settings">
+  <dialog class="settings" open aria-label="Settings">
     <header>
-      <h2>Appearance</h2>
+      <h2>Settings</h2>
       <button class="ic" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
     </header>
 
+    <h3 class="group">Appearance</h3>
     <div class="field">
       <span class="fname" id="s-theme">Theme</span>
       <div class="seg" role="group" aria-labelledby="s-theme">
@@ -97,8 +98,11 @@
       </div>
     </div>
 
+    <p class="note">Saved on your account so your other devices follow. Only these three choices are stored, never messages.</p>
+
+    <h3 class="group">Notifications</h3>
     <div class="field">
-      <span class="fname" id="s-push">Notifications</span>
+      <span class="fname" id="s-push">Push on this browser</span>
       {#if pstate === 'unsupported'}
         <p class="note">This browser does not support push notifications.</p>
       {:else if pstate === 'denied'}
@@ -111,7 +115,5 @@
         {#if perr}<p class="note" role="alert">{perr}</p>{/if}
       {/if}
     </div>
-
-    <p class="note">Saved on your account so your other devices follow. Only these three choices are stored, never messages.</p>
   </dialog>
 </div>

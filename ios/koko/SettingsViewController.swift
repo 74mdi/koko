@@ -21,13 +21,20 @@ final class SettingsViewController: UITableViewController {
 
     private let accents = KokoThemes.accents
 
-    override func numberOfSections(in tableView: UITableView) -> Int { 3 }
-    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { section == 1 ? "Appearance" : nil }
+    /// Sections: 0 theme, 1 accent, 2 notifications, 3 account.
+    override func numberOfSections(in tableView: UITableView) -> Int { 4 }
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        ["Theme", "Accent color", "Notifications", "Account"][section]
+    }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        section == 0 ? 2 : (section == 1 ? KokoThemes.all.count + accents.count : 1)
+        [KokoThemes.all.count, accents.count, 2, 1][section]
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 ? "Alerts only show while koko is running. There is no push on iOS yet." : nil
+        switch section {
+        case 1: return "Theme and accent are saved on your account so your other devices follow."
+        case 2: return "Alerts only show while koko is running. There is no push on iOS yet."
+        default: return nil
+        }
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -35,32 +42,28 @@ final class SettingsViewController: UITableViewController {
         let p = Theme.palette
         cell.backgroundColor = p.surface
         cell.textLabel?.textColor = p.ink
-        if indexPath.section == 1 {
-            let themes = KokoThemes.all
-            if indexPath.row < themes.count {
-                let t = themes[indexPath.row].name
-                cell.textLabel?.text = "theme: \(t)"
-                cell.accessoryType = t == Theme.name ? .checkmark : .none
-            } else {
-                let a = accents[indexPath.row - themes.count]
-                cell.textLabel?.text = "accent: \(a.name)"
-                cell.textLabel?.textColor = Theme.color(a.hex)
-                cell.accessoryType = (Theme.accentHex ?? "").lowercased() == a.hex ? .checkmark : .none
-            }
-            return cell
-        }
-        if indexPath.section == 2 {
+        switch indexPath.section {
+        case 0:
+            let t = KokoThemes.all[indexPath.row].name
+            cell.textLabel?.text = t
+            cell.accessoryType = t == Theme.name ? .checkmark : .none
+        case 1:
+            let a = accents[indexPath.row]
+            cell.textLabel?.text = a.name
+            cell.textLabel?.textColor = Theme.color(a.hex)
+            cell.accessoryType = (Theme.accentHex ?? "").lowercased() == a.hex ? .checkmark : .none
+        case 3:
             cell.textLabel?.text = "sign out"
             cell.textLabel?.textColor = .systemRed
-            return cell
+        default:
+            let sw = UISwitch()
+            sw.tag = indexPath.row
+            sw.isOn = indexPath.row == 0 ? Alerts.enabled : Alerts.hideText
+            sw.addTarget(self, action: #selector(flip(_:)), for: .valueChanged)
+            cell.textLabel?.text = indexPath.row == 0 ? "Notify me about new messages" : "Hide the text and sender"
+            cell.accessoryView = sw
+            cell.selectionStyle = .none
         }
-        let sw = UISwitch()
-        sw.tag = indexPath.row
-        sw.isOn = indexPath.row == 0 ? Alerts.enabled : Alerts.hideText
-        sw.addTarget(self, action: #selector(flip(_:)), for: .valueChanged)
-        cell.textLabel?.text = indexPath.row == 0 ? "Notifications (this device)" : "Hide the text and sender"
-        cell.accessoryView = sw
-        cell.selectionStyle = .none
         return cell
     }
 
@@ -69,11 +72,10 @@ final class SettingsViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        if indexPath.section == 1 {
-            let themes = KokoThemes.all
+        if indexPath.section <= 1 {
             var theme = Theme.name
             var accent = Theme.accentHex
-            if indexPath.row < themes.count { theme = themes[indexPath.row].name } else { accent = accents[indexPath.row - themes.count].hex }
+            if indexPath.section == 0 { theme = KokoThemes.all[indexPath.row].name } else { accent = accents[indexPath.row].hex }
             Theme.set(theme: theme, accent: accent)
             let t = theme, a = accent ?? ""
             Core.shared.run({ c in
@@ -82,7 +84,7 @@ final class SettingsViewController: UITableViewController {
             }, done: { _ in })
             return
         }
-        guard indexPath.section == 2 else { return }
+        guard indexPath.section == 3 else { return }
         Core.shared.run({ try $0.signOut() }) { [weak self] _ in
             self?.dismiss(animated: true) {
                 UIApplication.shared.keyWindow?.rootViewController = UINavigationController(rootViewController: LoginViewController())

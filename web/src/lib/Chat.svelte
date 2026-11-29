@@ -190,7 +190,7 @@
     {/each}
     <button class="tile" aria-label="Create server" title="Create server" onclick={() => (creating = true)}><Icon name="plus" /></button>
     <div class="grow"></div>
-    <button class="tile" aria-label="Appearance settings" title="Appearance" onclick={() => (settings = true)}><Icon name="settings" /></button>
+    <button class="tile" aria-label="Settings" title="Settings" onclick={() => (settings = true)}><Icon name="settings" /></button>
   </nav>
   <nav class="chans" class:open={drawer} class:closed={!panels.listOpen} aria-label="Channels">
     <h2>{server?.name ?? 'Direct messages'}</h2>
