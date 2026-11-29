@@ -807,6 +807,10 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -823,6 +827,10 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
     fun uniffi_koko_ffi_checksum_method_eventlistener_on_event(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_appearance_get(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_appearance_set(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_cached(
 ): Short
@@ -950,6 +958,10 @@ fun uniffi_koko_ffi_fn_free_kokocore(`ptr`: Pointer,uniffi_out_err: UniffiRustCa
 ): Unit
 fun uniffi_koko_ffi_fn_constructor_kokocore_open(`dataDir`: RustBuffer.ByValue,`persistToken`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Pointer
+fun uniffi_koko_ffi_fn_method_kokocore_appearance_get(`ptr`: Pointer,
+): Long
+fun uniffi_koko_ffi_fn_method_kokocore_appearance_set(`ptr`: Pointer,`theme`: RustBuffer.ByValue,`shape`: RustBuffer.ByValue,`accent`: RustBuffer.ByValue,
+): Long
 fun uniffi_koko_ffi_fn_method_kokocore_cached(`ptr`: Pointer,`channelId`: Long,`before`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_koko_ffi_fn_method_kokocore_create_category(`ptr`: Pointer,`serverId`: Long,`name`: RustBuffer.ByValue,
@@ -1137,6 +1149,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_koko_ffi_checksum_method_eventlistener_on_event() != 11.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_appearance_get() != 62531.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_appearance_set() != 7077.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_cached() != 65512.toShort()) {
@@ -1949,6 +1967,10 @@ public object FfiConverterTypeEventListener: FfiConverter<EventListener, Pointer
 
 public interface KokoCoreInterface {
     
+    suspend fun `appearanceGet`(): FfiAppearance?
+    
+    suspend fun `appearanceSet`(`theme`: kotlin.String, `shape`: kotlin.String, `accent`: kotlin.String)
+    
     fun `cached`(`channelId`: kotlin.Long, `before`: kotlin.Long?, `limit`: kotlin.UInt): List<FfiMessage>
     
     suspend fun `createCategory`(`serverId`: kotlin.Long, `name`: kotlin.String)
@@ -2098,6 +2120,48 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
         return uniffiRustCall() { status ->
             UniffiLib.INSTANCE.uniffi_koko_ffi_fn_clone_kokocore(pointer!!, status)
         }
+    }
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `appearanceGet`() : FfiAppearance? {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_appearance_get(
+                thisPtr,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeFfiAppearance.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `appearanceSet`(`theme`: kotlin.String, `shape`: kotlin.String, `accent`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_appearance_set(
+                thisPtr,
+                FfiConverterString.lower(`theme`),FfiConverterString.lower(`shape`),FfiConverterString.lower(`accent`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
     }
 
     override fun `cached`(`channelId`: kotlin.Long, `before`: kotlin.Long?, `limit`: kotlin.UInt): List<FfiMessage> {
@@ -2643,6 +2707,45 @@ public object FfiConverterTypeKokoCore: FfiConverter<KokoCore, Pointer> {
         // The Rust code always expects pointers written as 8 bytes,
         // and will fail to compile if they don't fit.
         buf.putLong(Pointer.nativeValue(lower(value)))
+    }
+}
+
+
+
+/**
+ * The account's synced look: theme name, shape name and an accent as `#rrggbb` or empty.
+ */
+data class FfiAppearance (
+    var `theme`: kotlin.String, 
+    var `shape`: kotlin.String, 
+    var `accent`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiAppearance: FfiConverterRustBuffer<FfiAppearance> {
+    override fun read(buf: ByteBuffer): FfiAppearance {
+        return FfiAppearance(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiAppearance) = (
+            FfiConverterString.allocationSize(value.`theme`) +
+            FfiConverterString.allocationSize(value.`shape`) +
+            FfiConverterString.allocationSize(value.`accent`)
+    )
+
+    override fun write(value: FfiAppearance, buf: ByteBuffer) {
+            FfiConverterString.write(value.`theme`, buf)
+            FfiConverterString.write(value.`shape`, buf)
+            FfiConverterString.write(value.`accent`, buf)
     }
 }
 
@@ -3467,6 +3570,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiAppearance: FfiConverterRustBuffer<FfiAppearance?> {
+    override fun read(buf: ByteBuffer): FfiAppearance? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiAppearance.read(buf)
+    }
+
+    override fun allocationSize(value: FfiAppearance?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiAppearance.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiAppearance?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiAppearance.write(value, buf)
         }
     }
 }
