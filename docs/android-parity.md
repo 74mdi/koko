@@ -41,9 +41,14 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 
 24 JVM tests, two of them Compose UI tests on Robolectric (icon button label and click, sheet close). They are small. Screens that need the Rust core (chat, lists) are not covered by UI tests, only by hand on the emulator. CI runs them in the ci workflow.
 
+## Seen on a device
+
+- Placeholder rows while a channel's first page loads: with the server paused (SIGSTOP) the empty "quiet" channel showed six grey rows, and they cleared to the empty channel once the server resumed. Emulator only.
+
 ## Not verified
 
 - A real TalkBack pass. TalkBack is not on the emulator (no Google services). What I did instead: dumped the accessibility tree with uiautomator on the chat screen. The top bar icon buttons carry descriptions (channels, online state, search this channel, members, appearance) and the send button says "send"; a tap 40px below the clipped bounds still hit the 48dp target. Message rows have no per-row description beyond their text. That is a tree check, not a screen reader session.
+- An app-specific baseline profile. It needs a Macrobenchmark module that runs the app on an emulator in CI to record the profile, and I could not measure a startup gain here, so I left it out rather than add an unproven module. The release build already merges the baseline profiles that Compose and the other libraries ship (the merged baseline-prof.txt is in the release build output); only koko's own classes are missing from it.
 - Predictive back animation.
 - UnifiedPush end to end, Doze behaviour.
 - Memory and size budgets. The emulator's memory numbers are mostly the emulator itself, so I can't claim the service under 50 MB, the UI under 120 MB, or the APK under 15 MB per ABI from here. The v1 release APK built by CI was 5.3 MB. The v2 number comes from CI.
