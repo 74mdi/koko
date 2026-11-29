@@ -2,7 +2,6 @@ package app.koko
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,11 +45,11 @@ fun accentHex(c: Color): String {
 }
 
 @Composable
-private fun Label(text: String, style: TextStyle = KokoType.sm, color: Color = Koko.colors.ink2, modifier: Modifier = Modifier) =
+internal fun Label(text: String, style: TextStyle = KokoType.sm, color: Color = Koko.colors.ink2, modifier: Modifier = Modifier) =
     BasicText(text, modifier, style.copy(color = color))
 
 @Composable
-private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
+internal fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     val c = Koko.colors
     Box(Modifier.minimumInteractiveComponentSize().semantics { selected = on }.clickable(role = Role.RadioButton, onClick = onClick)) {
         Box(Modifier.clip(RoundedCornerShape(Koko.shape.md.dp)).background(if (on) c.accent else c.surface2).padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -60,7 +59,7 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Swatch(color: Color, desc: String, on: Boolean, onClick: () -> Unit) {
+internal fun Swatch(color: Color, desc: String, on: Boolean, onClick: () -> Unit) {
     val c = Koko.colors
     Box(Modifier.size(KokoTokens.TOUCH_MIN.dp).semantics { contentDescription = desc; selected = on }.clickable(role = Role.RadioButton, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.size(28.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(color).then(if (on) Modifier.border(2.dp, c.ink, RoundedCornerShape(Koko.shape.md.dp)) else Modifier))
@@ -68,7 +67,7 @@ private fun Swatch(color: Color, desc: String, on: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val c = Koko.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp)
@@ -83,7 +82,7 @@ private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun Field(name: String, content: @Composable () -> Unit) {
+internal fun Field(name: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Label(name, KokoType.sm, Koko.colors.ink2, Modifier.padding(bottom = 4.dp))
         content()
@@ -96,74 +95,57 @@ fun AppearanceSheet(m: Model) {
     val c = Koko.colors
     val ctx = LocalContext.current
     val close = { m.settingsOpen = false }
-    BackHandler(onBack = close)
     var hex by remember { mutableStateOf(m.accent) }
     // The OS can switch notifications off behind our back, so read it each time the sheet opens.
     val osAllowed = remember { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
 
-    Box(Modifier.fillMaxSize().background(c.scrim).clickable(onClick = close), contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.92f).clip(RoundedCornerShape(Koko.shape.lg.dp, Koko.shape.lg.dp, 0.dp, 0.dp))
-                .background(c.surface).clickable(enabled = false) {},
-        ) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                KIcon("settings", null)
-                Spacer(Modifier.width(8.dp))
-                Label("appearance", KokoType.mdMedium, c.ink, Modifier.weight(1f))
-                IconBtn("close", "close", close)
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Field("Theme") {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (t in listOf("system", "light", "dark", "amoled", "contrast")) Chip(t, m.theme == t) { m.setAppearance(t = t) }
-                    }
-                }
-                Field("Accent color") {
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        val auto = Koko.colors.accent.takeIf { m.accent.isEmpty() } ?: paletteOf(ThemeName.Dark).accent
-                        Swatch(auto, "theme default", m.accent.isEmpty()) { hex = ""; m.setAppearance(ac = "") }
-                        for ((n, col) in KokoTokens.ACCENTS) Swatch(col, n, m.accent.equals(accentHex(col), true)) { hex = accentHex(col); m.setAppearance(ac = accentHex(col)) }
-                    }
-                    val bad = hex.isNotEmpty() && parseAccent(hex) == null
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BasicTextField(
-                            hex, { v -> hex = v; parseAccent(v)?.let { m.setAppearance(ac = accentHex(it)) } },
-                            Modifier.width(120.dp).heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2)
-                                .then(if (bad) Modifier.border(2.dp, c.danger, RoundedCornerShape(Koko.shape.md.dp)) else Modifier)
-                                .padding(horizontal = 10.dp, vertical = 14.dp),
-                            textStyle = KokoType.sm.copy(color = c.ink), cursorBrush = SolidColor(c.accent), singleLine = true,
-                            decorationBox = { inner -> Box { if (hex.isEmpty()) Label("#rrggbb", KokoType.sm, c.ink3); inner() } },
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Label(if (bad) "use six hex digits" else "custom color", KokoType.xs, if (bad) c.danger else c.ink3)
-                    }
-                }
-                Field("Button and panel shape") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (s in listOf("rounded", "sharp", "pill")) Chip(s, m.shape == s) { m.setAppearance(sh = s) }
-                    }
-                }
-                Label("Theme, accent and shape are saved on your account so your other devices follow, never messages.", KokoType.xs, c.ink3, Modifier.padding(bottom = 24.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-                    KIcon(if (m.notifyOn && osAllowed) "bell" else "bell-off", null)
-                    Spacer(Modifier.width(8.dp))
-                    Label("notifications (this device)", KokoType.mdMedium, c.ink)
-                }
-                Toggle("Notify me about new messages", m.notifyOn) { m.changeNotify(it) }
-                Toggle("Hide the text and sender", m.hideText) { m.changeHideText(it) }
-                if (!osAllowed) Box(Modifier.minimumInteractiveComponentSize().clickable(role = Role.Button) {
-                    ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }) { Label("Blocked in system settings. Tap to open them.", KokoType.sm, c.warn) }
-                Label(
-                    "Notifications are made on this device while Koko is connected, and only when you are not looking at that channel. " +
-                        "By default they show the sender and the message. With the second switch on they say \"New message\" and nothing else.",
-                    KokoType.xs, c.ink3, Modifier.padding(top = 4.dp, bottom = 16.dp),
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.End) {
-                IconBtn("check", "done", close, tint = c.accent)
+    Sheet("appearance", "settings", close) {
+        Field("Theme") {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (t in listOf("system", "light", "dark", "amoled", "contrast")) Chip(t, m.theme == t) { m.setAppearance(t = t) }
             }
         }
+        Field("Accent color") {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                val auto = Koko.colors.accent.takeIf { m.accent.isEmpty() } ?: paletteOf(ThemeName.Dark).accent
+                Swatch(auto, "theme default", m.accent.isEmpty()) { hex = ""; m.setAppearance(ac = "") }
+                for ((n, col) in KokoTokens.ACCENTS) Swatch(col, n, m.accent.equals(accentHex(col), true)) { hex = accentHex(col); m.setAppearance(ac = accentHex(col)) }
+            }
+            val bad = hex.isNotEmpty() && parseAccent(hex) == null
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(
+                    hex, { v -> hex = v; parseAccent(v)?.let { m.setAppearance(ac = accentHex(it)) } },
+                    Modifier.width(120.dp).heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2)
+                        .then(if (bad) Modifier.border(2.dp, c.danger, RoundedCornerShape(Koko.shape.md.dp)) else Modifier)
+                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                    textStyle = KokoType.sm.copy(color = c.ink), cursorBrush = SolidColor(c.accent), singleLine = true,
+                    decorationBox = { inner -> Box { if (hex.isEmpty()) Label("#rrggbb", KokoType.sm, c.ink3); inner() } },
+                )
+                Spacer(Modifier.width(8.dp))
+                Label(if (bad) "use six hex digits" else "custom color", KokoType.xs, if (bad) c.danger else c.ink3)
+            }
+        }
+        Field("Button and panel shape") {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (s in listOf("rounded", "sharp", "pill")) Chip(s, m.shape == s) { m.setAppearance(sh = s) }
+            }
+        }
+        Label("Theme, accent and shape are saved on your account so your other devices follow, never messages.", KokoType.xs, c.ink3, Modifier.padding(bottom = 24.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+            KIcon(if (m.notifyOn && osAllowed) "bell" else "bell-off", null)
+            Spacer(Modifier.width(8.dp))
+            Label("notifications (this device)", KokoType.mdMedium, c.ink)
+        }
+        Toggle("Notify me about new messages", m.notifyOn) { m.changeNotify(it) }
+        Toggle("Hide the text and sender", m.hideText) { m.changeHideText(it) }
+        if (!osAllowed) Box(Modifier.minimumInteractiveComponentSize().clickable(role = Role.Button) {
+            ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }) { Label("Blocked in system settings. Tap to open them.", KokoType.sm, c.warn) }
+        Label(
+            "Notifications are made on this device while Koko is connected, and only when you are not looking at that channel. " +
+                "By default they show the sender and the message. With the second switch on they say \"New message\" and nothing else.",
+            KokoType.xs, c.ink3, Modifier.padding(top = 4.dp, bottom = 16.dp),
+        )
     }
 }
