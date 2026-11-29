@@ -16,6 +16,7 @@ Messages are not end-to-end encrypted. The server stores message text in plain f
 | `koko-core` | Username and message rules shared by every part | works, tested |
 | `koko-db` | SQLite (WAL) storage, Argon2 accounts | works, tested |
 | `koko-server` | axum + tokio server, `/ws` realtime, REST, rate limits, optional CORS, optional push (`--features push`) | works, tested |
+| `koko-server-bun` | Second, alternative server in TypeScript on Bun. Same protocol and database, no Web Push. Rust is canonical. See `koko-server-bun/README.md` | works, same black-box tests as Rust |
 | `koko-client-core` | Client logic: REST, WebSocket, resume, outbox, local cache | works, tested end to end |
 | `koko-ui`, `koko-client` | Desktop client in iced, four themes | works, tested live under Xvfb |
 | `koko-ffi` | UniFFI bindings of the client core, used by Android (Kotlin) and iPhone (Swift) | works, tested |
