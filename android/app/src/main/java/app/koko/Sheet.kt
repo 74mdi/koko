@@ -9,7 +9,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,9 +35,13 @@ import app.koko.design.KokoType
 fun Sheet(title: String, icon: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val c = Koko.colors
     BackHandler(onBack = onClose)
-    Box(Modifier.fillMaxSize().background(c.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
+    val reduced = reduceMotion()
+    var shown by remember { mutableStateOf(reduced) }
+    LaunchedEffect(Unit) { shown = true }
+    val rise by animateFloatAsState(if (shown) 0f else 1f, uiTween(reduced), label = "sheet")
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - rise }.background(c.scrim).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.92f).clip(RoundedCornerShape(Koko.shape.lg.dp, Koko.shape.lg.dp, 0.dp, 0.dp))
+            Modifier.graphicsLayer { translationY = rise * size.height * 0.25f }.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.92f).clip(RoundedCornerShape(Koko.shape.lg.dp, Koko.shape.lg.dp, 0.dp, 0.dp))
                 .background(c.surface).clickable(enabled = false) {},
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

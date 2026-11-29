@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,7 +83,9 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
             LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = PaddingValues(vertical = 4.dp)) {
                 items(rows, key = { it.msg.clientId.ifEmpty { it.msg.id.toString() } }) { r ->
                     val mention = r.msg.author != me && !r.msg.deleted && mentionsMe(r.msg.content, me)
-                    MessageItem(r, rows, me, mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }) { sheet = r.msg }
+                    SwipeToReply(r.msg.deleted.not(), { m.editing = null; m.reply = r.msg }) {
+                        MessageItem(r, rows, me, mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }) { sheet = r.msg }
+                    }
                 }
             }
             if (away) Box(
@@ -325,5 +331,35 @@ private fun Action(icon: String, label: String, onClick: () -> Unit) {
         KIcon(icon, null, tint = Koko.colors.ink, size = 22.dp)
         Spacer(Modifier.height(4.dp))
         Text(label, KokoType.xs, Koko.colors.ink2)
+    }
+}
+
+/** Drag a message right to reply. A short pull past the threshold replies with a tick; TalkBack gets a "reply" action instead. */
+@Composable
+private fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val reduced = reduceMotion()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val limit = with(density) { 72.dp.toPx() }
+    var drag by remember { mutableStateOf(0f) }
+    val shown by androidx.compose.animation.core.animateFloatAsState(drag, if (drag == 0f) uiTween(reduced) else androidx.compose.animation.core.snap(), label = "swipe")
+    Box(
+        Modifier
+            .semantics { if (enabled) customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("reply") { onReply(); true }) }
+            .then(if (!enabled) Modifier else Modifier.pointerInput(Unit) {
+                var crossed = false
+                detectHorizontalDragGestures(
+                    onDragStart = { crossed = false },
+                    onDragEnd = { if (crossed) onReply(); drag = 0f },
+                    onDragCancel = { drag = 0f },
+                ) { _, dx ->
+                    drag = (drag + dx).coerceIn(0f, limit * 1.3f)
+                    if (!crossed && drag >= limit) { crossed = true; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+                    if (crossed && drag < limit) crossed = false
+                }
+            }),
+    ) {
+        if (shown > 0f) Box(Modifier.align(Alignment.CenterStart).padding(start = 12.dp).graphicsLayer { alpha = (shown / limit).coerceIn(0f, 1f) }) { KIcon("reply", null, tint = Koko.colors.accent) }
+        Box(Modifier.graphicsLayer { translationX = shown }) { content() }
     }
 }
