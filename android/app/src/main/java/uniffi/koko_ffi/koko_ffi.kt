@@ -829,6 +829,10 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -844,7 +848,11 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 // when the library is loaded.
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
-    fun uniffi_koko_ffi_checksum_method_eventlistener_on_event(
+    fun uniffi_koko_ffi_checksum_func_is_rtl(
+): Short
+fun uniffi_koko_ffi_checksum_func_parse_markdown(
+): Short
+fun uniffi_koko_ffi_checksum_method_eventlistener_on_event(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_appearance_get(
 ): Short
@@ -1076,6 +1084,10 @@ fun uniffi_koko_ffi_fn_method_kokocore_update_server(`ptr`: Pointer,`serverId`: 
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_user_online(`ptr`: Pointer,`username`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+fun uniffi_koko_ffi_fn_func_is_rtl(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+fun uniffi_koko_ffi_fn_func_parse_markdown(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun ffi_koko_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun ffi_koko_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1202,6 +1214,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_koko_ffi_checksum_func_is_rtl() != 59300.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_func_parse_markdown() != 52085.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_koko_ffi_checksum_method_eventlistener_on_event() != 11.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3170,6 +3188,93 @@ public object FfiConverterTypeFfiIcon: FfiConverterRustBuffer<FfiIcon> {
 
 
 
+data class FfiMdBlock (
+    var `kind`: FfiMdKind, 
+    var `spans`: List<FfiMdSpan>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiMdBlock: FfiConverterRustBuffer<FfiMdBlock> {
+    override fun read(buf: ByteBuffer): FfiMdBlock {
+        return FfiMdBlock(
+            FfiConverterTypeFfiMdKind.read(buf),
+            FfiConverterSequenceTypeFfiMdSpan.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiMdBlock) = (
+            FfiConverterTypeFfiMdKind.allocationSize(value.`kind`) +
+            FfiConverterSequenceTypeFfiMdSpan.allocationSize(value.`spans`)
+    )
+
+    override fun write(value: FfiMdBlock, buf: ByteBuffer) {
+            FfiConverterTypeFfiMdKind.write(value.`kind`, buf)
+            FfiConverterSequenceTypeFfiMdSpan.write(value.`spans`, buf)
+    }
+}
+
+
+
+/**
+ * One run of a message with its style flags, from koko-client-core's markdown. `link` is an http(s) address.
+ */
+data class FfiMdSpan (
+    var `text`: kotlin.String, 
+    var `bold`: kotlin.Boolean, 
+    var `italic`: kotlin.Boolean, 
+    var `strike`: kotlin.Boolean, 
+    var `code`: kotlin.Boolean, 
+    var `spoiler`: kotlin.Boolean, 
+    var `link`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiMdSpan: FfiConverterRustBuffer<FfiMdSpan> {
+    override fun read(buf: ByteBuffer): FfiMdSpan {
+        return FfiMdSpan(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiMdSpan) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterBoolean.allocationSize(value.`bold`) +
+            FfiConverterBoolean.allocationSize(value.`italic`) +
+            FfiConverterBoolean.allocationSize(value.`strike`) +
+            FfiConverterBoolean.allocationSize(value.`code`) +
+            FfiConverterBoolean.allocationSize(value.`spoiler`) +
+            FfiConverterOptionalString.allocationSize(value.`link`)
+    )
+
+    override fun write(value: FfiMdSpan, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterBoolean.write(value.`bold`, buf)
+            FfiConverterBoolean.write(value.`italic`, buf)
+            FfiConverterBoolean.write(value.`strike`, buf)
+            FfiConverterBoolean.write(value.`code`, buf)
+            FfiConverterBoolean.write(value.`spoiler`, buf)
+            FfiConverterOptionalString.write(value.`link`, buf)
+    }
+}
+
+
+
 data class FfiMember (
     var `username`: kotlin.String, 
     var `role`: FfiRole
@@ -3890,6 +3995,37 @@ public object FfiConverterTypeFfiEvent : FfiConverterRustBuffer<FfiEvent>{
 
 
 
+enum class FfiMdKind {
+    
+    PARA,
+    QUOTE,
+    PRE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiMdKind: FfiConverterRustBuffer<FfiMdKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FfiMdKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiMdKind) = 4UL
+
+    override fun write(value: FfiMdKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class FfiRole {
     
     OWNER,
@@ -4200,6 +4336,62 @@ public object FfiConverterSequenceTypeFfiChannel: FfiConverterRustBuffer<List<Ff
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFfiMdBlock: FfiConverterRustBuffer<List<FfiMdBlock>> {
+    override fun read(buf: ByteBuffer): List<FfiMdBlock> {
+        val len = buf.getInt()
+        return List<FfiMdBlock>(len) {
+            FfiConverterTypeFfiMdBlock.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiMdBlock>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiMdBlock.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiMdBlock>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiMdBlock.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiMdSpan: FfiConverterRustBuffer<List<FfiMdSpan>> {
+    override fun read(buf: ByteBuffer): List<FfiMdSpan> {
+        val len = buf.getInt()
+        return List<FfiMdSpan>(len) {
+            FfiConverterTypeFfiMdSpan.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiMdSpan>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiMdSpan.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiMdSpan>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiMdSpan.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFfiMember: FfiConverterRustBuffer<List<FfiMember>> {
     override fun read(buf: ByteBuffer): List<FfiMember> {
         val len = buf.getInt()
@@ -4312,5 +4504,29 @@ public object FfiConverterSequenceTypeFfiServer: FfiConverterRustBuffer<List<Ffi
 
 
 
+
+        /**
+         * True when the text has letters and all of them are from a right-to-left script.
+         */ fun `isRtl`(`text`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_koko_ffi_fn_func_is_rtl(
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A message split into paragraphs, quotes and code blocks of styled runs. Never produces markup.
+         */ fun `parseMarkdown`(`text`: kotlin.String): List<FfiMdBlock> {
+            return FfiConverterSequenceTypeFfiMdBlock.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_koko_ffi_fn_func_parse_markdown(
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
 
 
