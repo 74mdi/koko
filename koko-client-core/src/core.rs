@@ -448,6 +448,12 @@ impl Core {
         self.inner.handle.spawn(f).await.map_err(|e| CoreError::Internal(e.to_string()))?
     }
 
+    /// Runs one of this core's async calls to completion on the calling thread, for hosts that cannot use async (iOS 12).
+    /// Never call it from inside the core's own runtime.
+    pub fn block_on<T>(&self, f: impl Future<Output = T>) -> T {
+        self.inner.handle.block_on(f)
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
         self.inner.events.subscribe()
     }

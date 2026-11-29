@@ -77,13 +77,13 @@ final class SettingsViewController: UITableViewController {
             Theme.set(theme: theme, accent: accent)
             let t = theme, a = accent ?? ""
             Core.shared.run({ c in
-                let cur = await c.appearanceGet()
-                try await c.appearanceSet(theme: t, shape: cur?.shape ?? "rounded", accent: a)
+                let cur = c.appearanceGet()
+                try c.appearanceSet(theme: t, shape: cur?.shape ?? "rounded", accent: a)
             }, done: { _ in })
             return
         }
         guard indexPath.section == 2 else { return }
-        Core.shared.run({ try await $0.signOut() }) { [weak self] _ in
+        Core.shared.run({ try $0.signOut() }) { [weak self] _ in
             self?.dismiss(animated: true) {
                 UIApplication.shared.keyWindow?.rootViewController = UINavigationController(rootViewController: LoginViewController())
             }

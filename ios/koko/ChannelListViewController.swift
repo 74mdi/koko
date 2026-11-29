@@ -18,7 +18,7 @@ final class ChannelListViewController: UITableViewController {
         Alerts.ask()
         // Follow the theme saved on the account, like the other clients.
         Core.shared.run({ c in
-            if let a = await c.appearanceGet() {
+            if let a = c.appearanceGet() {
                 DispatchQueue.main.async { Theme.set(theme: a.theme, accent: a.accent.isEmpty ? nil : a.accent) }
             }
         }, done: { _ in })
@@ -46,20 +46,20 @@ final class ChannelListViewController: UITableViewController {
     @objc private func plus() {
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: "new server", style: .default) { _ in
-            self.ask("new server", "name") { n in Core.shared.run({ _ = try await $0.createServer(name: n) }, done: self.failed) }
+            self.ask("new server", "name") { n in Core.shared.run({ _ = try $0.createServer(name: n) }, done: self.failed) }
         })
         sheet.addAction(UIAlertAction(title: "join with invite code", style: .default) { _ in
-            self.ask("join a server", "invite code") { c in Core.shared.run({ _ = try await $0.joinServer(code: c) }, done: self.failed) }
+            self.ask("join a server", "invite code") { c in Core.shared.run({ _ = try $0.joinServer(code: c) }, done: self.failed) }
         })
         sheet.addAction(UIAlertAction(title: "message someone", style: .default) { _ in
-            self.ask("message someone", "username") { u in Core.shared.run({ _ = try await $0.openDm(username: u) }, done: self.failed) }
+            self.ask("message someone", "username") { u in Core.shared.run({ _ = try $0.openDm(username: u) }, done: self.failed) }
         })
         for s in Core.shared.core?.state()?.servers ?? [] {
             sheet.addAction(UIAlertAction(title: "new channel in \(s.name)", style: .default) { _ in
-                self.ask("new channel", "name") { n in Core.shared.run({ _ = try await $0.createChannel(serverId: s.id, name: n) }, done: self.failed) }
+                self.ask("new channel", "name") { n in Core.shared.run({ _ = try $0.createChannel(serverId: s.id, name: n) }, done: self.failed) }
             })
             sheet.addAction(UIAlertAction(title: "invite link for \(s.name)", style: .default) { _ in
-                Core.shared.run({ c in let code = try await c.createInvite(serverId: s.id); DispatchQueue.main.async { UIPasteboard.general.string = code; self.failed(NSError(domain: "koko", code: 0, userInfo: [NSLocalizedDescriptionKey: "invite code copied: \(code)"])) } }, done: { _ in })
+                Core.shared.run({ c in let code = try c.createInvite(serverId: s.id); DispatchQueue.main.async { UIPasteboard.general.string = code; self.failed(NSError(domain: "koko", code: 0, userInfo: [NSLocalizedDescriptionKey: "invite code copied: \(code)"])) } }, done: { _ in })
             })
         }
         sheet.addAction(UIAlertAction(title: "cancel", style: .cancel))

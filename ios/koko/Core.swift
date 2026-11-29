@@ -42,11 +42,13 @@ enum Alerts {
     }
 }
 
-/// The generated UniFFI binding exposes network calls as Swift async functions.
-/// Screens never use async/await: every call goes through `run`, which answers on the main queue.
+/// The binding is built with koko-ffi's `blocking` feature, so network calls are plain blocking functions and the app
+/// uses no Swift concurrency, which is what lets it run on iOS 12. Every call goes through `run`: it runs the
+/// call on a background queue and answers on the main queue.
 final class Core {
     static let shared = Core()
     private let work = DispatchQueue(label: "koko.core", qos: .userInitiated)
+    private let calls = DispatchQueue(label: "koko.calls", qos: .userInitiated, attributes: .concurrent)
     private let listener = Listener()
     private(set) var core: KokoCore?
 
@@ -66,16 +68,16 @@ final class Core {
         }
     }
 
-    func run(_ call: @escaping (KokoCore) async throws -> Void, done: @escaping (Error?) -> Void) {
+    func run(_ call: @escaping (KokoCore) throws -> Void, done: @escaping (Error?) -> Void) {
         guard let core = core else { return done(NSError(domain: "koko", code: 1)) }
-        Task {
+        calls.async {
             var failure: Error?
-            do { try await call(core) } catch { failure = error }
+            do { try call(core) } catch { failure = error }
             DispatchQueue.main.async { done(failure) }
         }
     }
 
     func signIn(server: String, username: String, password: String, register: Bool, done: @escaping (Error?) -> Void) {
-        run({ try await $0.signIn(server: server, username: username, password: password, register: register) }, done: done)
+        run({ try $0.signIn(server: server, username: username, password: password, register: register) }, done: done)
     }
 }
