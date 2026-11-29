@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS push_subs(id INTEGER PRIMARY KEY, user_id INTEGER NOT
 CREATE INDEX IF NOT EXISTS push_user ON push_subs(user_id);
 CREATE TABLE IF NOT EXISTS push_vapid(id INTEGER PRIMARY KEY CHECK(id=1), priv BLOB NOT NULL, pub TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS appearance(user_id INTEGER PRIMARY KEY REFERENCES users(id), theme TEXT NOT NULL, shape TEXT NOT NULL, accent TEXT NOT NULL, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS webhooks(id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL REFERENCES channels(id), user_id INTEGER NOT NULL REFERENCES users(id), token_hash TEXT NOT NULL, created_by INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS reads(user_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, last_id INTEGER NOT NULL, PRIMARY KEY(user_id,channel_id));
 ";
 
@@ -191,7 +192,8 @@ impl Db {
                 return Err(DbError::Auth);
             }
         };
-        let parsed = PasswordHash::new(&stored).map_err(|e| DbError::Internal(e.to_string()))?;
+        // Webhook bot accounts store a marker that is not a hash, so nobody can sign in as them.
+        let parsed = PasswordHash::new(&stored).map_err(|_| DbError::Auth)?;
         Argon2::default().verify_password(password.as_bytes(), &parsed).map_err(|_| DbError::Auth)?;
         let mut raw = [0u8; 32];
         rand::rngs::OsRng.fill_bytes(&mut raw);
@@ -527,6 +529,47 @@ impl Db {
             d.name = c.query_row("SELECT u.username FROM dm_members x JOIN users u ON u.id=x.user_id WHERE x.channel_id=? AND x.user_id<>?", [d.id, uid], |r| r.get(0)).optional()?.unwrap_or_else(|| username.clone());
         }
         Ok(State { username, servers, dms })
+    }
+
+    // ---- webhooks ----
+    /// Admins and owners add a webhook to a server channel. It posts as a bot account named
+    /// `name`, which joins the server as a plain member. Returns (id, secret); the secret is shown once.
+    pub fn create_webhook(&self, uid: i64, cid: i64, name: &str) -> R<(i64, String)> {
+        let bot = normalize_username(name).map_err(|e| DbError::Invalid(format!("webhook name: {e:?}")))?;
+        let mut c = self.c();
+        let sid = Self::channel_admin(&c, uid, cid)?;
+        let mut raw = [0u8; 24];
+        rand::rngs::OsRng.fill_bytes(&mut raw);
+        let secret = hex(&raw);
+        let tx = c.transaction()?;
+        match tx.execute("INSERT INTO users(username,pass,created) VALUES(?,'!',?)", params![bot, now()]) {
+            Ok(_) => {}
+            Err(rusqlite::Error::SqliteFailure(e, _)) if e.code == rusqlite::ErrorCode::ConstraintViolation => return Err(DbError::Conflict("name taken".into())),
+            Err(e) => return Err(e.into()),
+        }
+        let bot_id = tx.last_insert_rowid();
+        tx.execute("INSERT INTO members(server_id,user_id,role,joined) VALUES(?,?,2,?)", params![sid, bot_id, now()])?;
+        tx.execute("INSERT INTO webhooks(channel_id,user_id,token_hash,created_by) VALUES(?,?,?,?)", params![cid, bot_id, hash_token(&secret), uid])?;
+        let id = tx.last_insert_rowid();
+        tx.commit()?;
+        Ok((id, secret))
+    }
+
+    /// The bot user and channel for a webhook call, or NotFound when the id or secret is wrong.
+    pub fn webhook_target(&self, id: i64, secret: &str) -> R<(i64, i64)> {
+        let row: Option<(i64, i64, String)> = self.c().query_row("SELECT user_id,channel_id,token_hash FROM webhooks WHERE id=?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+        match row {
+            Some((u, ch, h)) if h == hash_token(secret) => Ok((u, ch)),
+            _ => Err(DbError::NotFound),
+        }
+    }
+
+    pub fn delete_webhook(&self, uid: i64, id: i64) -> R<()> {
+        let c = self.c();
+        let cid: i64 = c.query_row("SELECT channel_id FROM webhooks WHERE id=?", [id], |r| r.get(0)).optional()?.ok_or(DbError::NotFound)?;
+        Self::channel_admin(&c, uid, cid)?;
+        c.execute("DELETE FROM webhooks WHERE id=?", [id])?;
+        Ok(())
     }
 
     // ---- messages ----
