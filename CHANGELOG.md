@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Desktop packages: `.deb`, `.rpm` for Fedora, AppImage, Flatpak bundle, Arch PKGBUILDs, and a Windows installer (Start menu entry, optional desktop shortcut, dark wizard images). Linux packages add an app menu entry and icons. CI installs the deb, rpm and Arch packages in clean containers, installs the Windows one on a runner and checks the shortcuts, and installs the Flatpak. The AppImage is unpacked and checked, not run. The PKGBUILDs are not on the AUR (that needs an AUR account).
+- Tray icon on Linux too (StatusNotifierItem, no GTK). Windows and macOS use the same koko icon now. The Linux tray was unit tested only, never seen in a real panel.
+- Version is 0.4.0, matching the v4 tag.
 - A second server in TypeScript on Bun (`koko-server-bun`). Rust stays canonical. Both pass the same 106 black-box tests, and a database file opens in either. No Web Push in the Bun one.
 - The website and web client are on Cloudflare Pages, with an "Open web app" button on the landing page.
 - iPhone: themes and accents (same palettes as the other clients, saved on your account), a members screen with make admin, remove admin and remove from server. Compiled in CI, never run on a device.
