@@ -85,5 +85,7 @@ export class Api {
   serverSettings = (server: number, b: { name?: string; icon?: ServerIcon | null }) => this.call<unknown>('POST', `/api/servers/${server}/settings`, b);
   renameChannel = (id: number, name: string) => this.call<unknown>('POST', `/api/channels/${id}/rename`, { name });
   deleteChannel = (id: number) => this.call<unknown>('POST', `/api/channels/${id}/delete`);
+  leaveServer = (server: number) => this.call<unknown>('POST', `/api/servers/${server}/leave`);
+  deleteServer = (server: number, name: string) => this.call<unknown>('POST', `/api/servers/${server}/delete`, { name });
   kick = (server: number, name: string) => this.call<unknown>('DELETE', `/api/servers/${server}/members/${encodeURIComponent(name)}`);
 }

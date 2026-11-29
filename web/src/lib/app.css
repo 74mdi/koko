@@ -11,6 +11,7 @@ textarea{padding:var(--s3);resize:none;field-sizing:content;max-height:30vh;line
 .btn{border:0;font:inherit;cursor:pointer;justify-content:center}
 .btn:disabled{opacity:.5}
 .err{color:var(--danger);min-height:1.5em;margin:0}
+.btn.danger{color:var(--danger)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .shell{display:grid;grid-template-columns:var(--sz-rail) var(--sz-list) 6px minmax(0,1fr);height:100dvh;overflow:hidden}
 .rail{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s3) var(--s2);background:var(--bg);overflow-y:auto}
