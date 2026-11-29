@@ -1,10 +1,12 @@
 import UIKit
 
-final class ChatViewController: UIViewController, UITableViewDataSource, UITextFieldDelegate {
+final class ChatViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate {
     private let channelId: Int64
     private let table = UITableView()
     private let input = UITextField()
     private var messages: [FfiMessage] = []
+    private var replyTo: Int64?
+    private var editing: Int64?
     private var bottom = NSLayoutConstraint()
 
     init(channelId: Int64, name: String) {
@@ -37,8 +39,20 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITextF
             bottom,
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(event(_:)), name: .kokoEvent, object: nil)
+        table.delegate = self
+        Alerts.looking = channelId
         Core.shared.core?.setForeground(channelId: channelId)
         reload()
+    }
+
+    @objc private func event(_ n: Notification) {
+        guard let e = n.userInfo?["event"] as? FfiEvent else { return }
+        switch e {
+        case let .messagesChanged(id) where id == channelId: reload()
+        case let .outboxChanged(id) where id == channelId: reload()
+        default: break
+        }
     }
 
     @objc private func keyboard(_ n: Notification) {
@@ -50,6 +64,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITextF
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        Alerts.looking = nil
         Core.shared.core?.setForeground(channelId: nil)
     }
 
@@ -77,11 +92,29 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITextF
         return cell
     }
 
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        let m = messages[indexPath.row]
+        guard !m.deleted else { return }
+        let mine = m.author == Core.shared.core?.state()?.username
+        let sheet = UIAlertController(title: nil, message: m.content, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: "reply", style: .default) { _ in self.replyTo = m.id; self.input.placeholder = "replying to \(m.author)"; self.input.becomeFirstResponder() })
+        if mine {
+            sheet.addAction(UIAlertAction(title: "edit", style: .default) { _ in self.editing = m.id; self.input.text = m.content; self.input.becomeFirstResponder() })
+            sheet.addAction(UIAlertAction(title: "delete", style: .destructive) { _ in try? Core.shared.core?.delete(id: m.id); self.reload() })
+        }
+        sheet.addAction(UIAlertAction(title: "cancel", style: .cancel))
+        sheet.popoverPresentationController?.sourceView = tableView.cellForRow(at: indexPath)
+        present(sheet, animated: true)
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         let text = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let core = Core.shared.core else { return false }
         textField.text = ""
-        _ = try? core.send(channelId: channelId, content: text, replyTo: nil)
+        if let id = editing { try? core.edit(id: id, content: text); editing = nil }
+        else { _ = try? core.send(channelId: channelId, content: text, replyTo: replyTo) }
+        replyTo = nil
+        textField.placeholder = "message"
         reload()
         return false
     }
