@@ -66,7 +66,7 @@
     <li>AppImage: <code>chmod +x koko-x86_64.AppImage && ./koko-x86_64.AppImage</code></li>
     <li>Flatpak: <code>flatpak install --user koko-x86_64.flatpak</code></li>
     <li>Arch: save a PKGBUILD as <code>PKGBUILD</code> in an empty folder, run <code>makepkg -si</code>. Not on the AUR.</li>
-    <li>iPhone: needs iOS 13 or newer. The .ipa is not signed, so iOS will not install it as is. Use TrollStore, a jailbreak, or sign it yourself with a sideloader. Built in CI, never run on a device.</li>
+    <li>iPhone: needs iOS 12 or newer. The .ipa is not signed, so iOS will not install it as is. Use TrollStore, a jailbreak, or sign it yourself with a sideloader. Built in CI, never run on a device.</li>
     <li>Windows 7, 8.1, Server 2012 R2: use the Windows 7, 8.1 installer. It is a separate build for old Windows. Windows 10 and newer use the regular installer.</li>
     <li>Windows: run the installer. It adds a Start menu entry and an optional desktop shortcut. Not code signed, so SmartScreen may warn.</li>
   </ul>
