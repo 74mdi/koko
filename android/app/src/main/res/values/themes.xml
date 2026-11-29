@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.Koko" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#111110</item>
-        <item name="android:statusBarColor">#111110</item>
-        <item name="android:navigationBarColor">#111110</item>
+        <item name="android:windowBackground">@color/koko_splash_bg</item>
+        <item name="android:statusBarColor">@color/koko_splash_bg</item>
+        <item name="android:navigationBarColor">@color/koko_splash_bg</item>
     </style>
 </resources>
