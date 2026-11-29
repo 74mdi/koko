@@ -201,7 +201,7 @@
     {/snippet}
     {#if server}
       {#each server.channels.filter((c) => c.category == null || !(server.categories ?? []).some((k) => k.id === c.category)) as c (c.id)}{@render chanRow(c)}{/each}
-      {#each server.categories ?? [] as k (k.id)}
+      {#each [...(server.categories ?? [])].reverse() as k (k.id)}
         <h3 class="cat">{k.name}</h3>
         {#each server.channels.filter((c) => c.category === k.id) as c (c.id)}{@render chanRow(c)}{/each}
       {/each}

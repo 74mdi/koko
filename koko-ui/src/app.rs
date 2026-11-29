@@ -120,6 +120,9 @@ impl Hash for CoreKey {
     }
 }
 
+/// Row height in the small popup menus.
+const CMENU_ROW: f32 = 28.0;
+
 const MSG_LIST: &str = "msgs";
 
 fn msg_id(id: i64) -> iced::widget::Id {
@@ -1506,7 +1509,7 @@ impl App {
                     }
                     at += 1;
                 }
-                for cat in &s.categories {
+                for cat in s.categories.iter().rev() {
                     at += 1;
                     for c in s.channels.iter().filter(|c| c.category == Some(cat.id)) {
                         if c.id == cur {
@@ -1550,7 +1553,7 @@ impl App {
                 for ch in s.channels.iter().filter(|c| !known(c.category)) {
                     rows = rows.push(self.item(HASH, ch.name.clone(), self.current == Some(ch.id), ch.unread, false, Msg::Open(ch.id)));
                 }
-                for cat in &s.categories {
+                for cat in s.categories.iter().rev() {
                     rows = rows.push(container(text(cat.name.to_uppercase()).size(TEXT_SM).color(p.ink3)).height(h).padding([0.0, SPACE_3]).align_y(iced::Center));
                     for ch in s.channels.iter().filter(|c| c.category == Some(cat.id)) {
                         rows = rows.push(self.item(HASH, ch.name.clone(), self.current == Some(ch.id), ch.unread, false, Msg::Open(ch.id)));
@@ -1776,22 +1779,24 @@ impl App {
         let Some(s) = self.server_of_channel(cid) else { return space().into() };
         let cur = s.channels.iter().find(|c| c.id == cid).and_then(|c| c.category);
         let entry = move |label: String, on: bool, pick: Option<i64>| -> Element<'static, Msg> {
-            button(text(label).size(TEXT_BASE).color(if on { p.accent } else { p.ink })).on_press(Msg::SetCategory(cid, pick)).width(Fill).height(34).padding([0.0, SPACE_3]).style(move |_, st| btn_style(p, false, false, r_row(), st)).into()
+            let tint = if on { p.accent } else { p.ink };
+            let mark: Element<'static, Msg> = if on { icon(CHECK, SIZE_ICON, tint).into() } else { space().width(SIZE_ICON).into() };
+            button(container(row![text(label).size(TEXT_SM).color(tint).width(Fill), mark].spacing(SPACE_2).align_y(iced::Center)).height(Fill).align_y(iced::Center)).on_press(Msg::SetCategory(cid, pick)).width(Fill).height(CMENU_ROW).padding([0.0, SPACE_2]).style(move |_, st| btn_style(p, false, false, r_row(), st)).into()
         };
         let known = |k: Option<i64>| k.is_some_and(|k| s.categories.iter().any(|x| x.id == k));
         let mut c = Column::new().spacing(0).padding(SPACE_1).push(entry("no category".into(), !known(cur), None));
-        for k in &s.categories {
+        for k in s.categories.iter().rev() {
             c = c.push(entry(k.name.clone(), cur == Some(k.id), Some(k.id)));
         }
-        let card = container(c).width(200).style(move |_| container::Style {
+        let card = container(c).width(160).style(move |_| container::Style {
             background: flat(p.surface2),
             border: Border { radius: r_md().into(), width: 1.0, color: p.line },
             shadow: iced::Shadow { color: Color { a: 0.3, ..Color::BLACK }, offset: iced::Vector::new(0.0, 8.0), blur_radius: 24.0 },
             ..Default::default()
         });
         let at = self.menu_at;
-        let mh = 8.0 + 34.0 * (s.categories.len() as f32 + 1.0);
-        let x = at.x.min(self.width - 200.0 - SPACE_2).max(SPACE_2);
+        let mh = 2.0 * SPACE_1 + CMENU_ROW * (s.categories.len() as f32 + 1.0);
+        let x = at.x.min(self.width - 160.0 - SPACE_2).max(SPACE_2);
         let y = if at.y + mh + SPACE_2 > self.height { (at.y - mh).max(SPACE_2) } else { at.y };
         let place = container(mouse_area(card).on_press(Msg::Keep)).padding(iced::Padding { top: y, left: x, right: 0.0, bottom: 0.0 });
         mouse_area(container(place).width(Fill).height(Fill)).on_press(Msg::CategoryMenu(None)).on_right_press(Msg::CategoryMenu(None)).into()
@@ -1803,10 +1808,10 @@ impl App {
         let Some(m) = self.msgs.iter().find(|m| m.id == id) else { return space().into() };
         let mine = m.author == self.me();
         let admin = self.server().map(|s| s.role != Role::Member).unwrap_or(false);
-        let h = if self.touch() { SIZE_TOUCH } else { 34.0 };
+        let h = if self.touch() { SIZE_TOUCH } else { CMENU_ROW };
         let entry = move |glyph: &'static [u8], label: &'static str, danger: bool, on: Msg| -> Element<'static, Msg> {
             let tint = if danger { p.danger } else { p.ink };
-            button(row![icon(glyph, SIZE_ICON, tint), text(label).size(TEXT_BASE).color(tint)].spacing(SPACE_3).align_y(iced::Center)).on_press(on).width(Fill).height(h).padding([0.0, SPACE_3]).style(move |_, st| {
+            button(container(row![icon(glyph, SIZE_ICON, tint), text(label).size(TEXT_SM).color(tint)].spacing(SPACE_2).align_y(iced::Center)).height(Fill).align_y(iced::Center)).on_press(on).width(Fill).height(h).padding([0.0, SPACE_2]).style(move |_, st| {
                 let mut b = btn_style(p, false, false, r_row(), st);
                 b.text_color = tint;
                 b
@@ -1825,7 +1830,7 @@ impl App {
         } else {
             c = c.push(text("message deleted").size(TEXT_SM).color(p.ink3));
         }
-        let card = container(c).width(220).style(move |_| container::Style {
+        let card = container(c).width(180).style(move |_| container::Style {
             background: flat(p.surface2),
             border: Border { radius: r_md().into(), width: 1.0, color: p.line },
             shadow: iced::Shadow { color: Color { a: 0.3, ..Color::BLACK }, offset: iced::Vector::new(0.0, 8.0), blur_radius: 24.0 },
@@ -1833,7 +1838,7 @@ impl App {
         });
         // A popup beside the pointer, kept inside the window. The layer under it is invisible and only catches the outside click.
         let at = self.menu_at;
-        let (mw, mh) = (220.0 + 2.0, 8.0 + 34.0 * 4.0);
+        let (mw, mh) = (180.0 + 2.0, 2.0 * SPACE_1 + CMENU_ROW * 4.0);
         let x = at.x.min(self.width - mw - SPACE_2).max(SPACE_2);
         let y = if at.y + mh + SPACE_2 > self.height { (at.y - mh).max(SPACE_2) } else { at.y };
         let place = container(mouse_area(card).on_press(Msg::Keep)).padding(iced::Padding { top: y, left: x, right: 0.0, bottom: 0.0 });
@@ -1850,7 +1855,7 @@ impl App {
         let h = self.row_h().max(if self.touch() { SIZE_TOUCH } else { 36.0 });
         let entry = move |glyph: &'static [u8], label: &'static str, danger: bool, on: Msg| -> Element<'static, Msg> {
             let tint = if danger { p.danger } else { p.ink };
-            button(row![icon(glyph, SIZE_ICON, tint), text(label).size(TEXT_BASE).color(tint)].spacing(SPACE_3).align_y(iced::Center)).on_press(on).width(Fill).height(h).padding([0.0, SPACE_3]).style(move |_, st| {
+            button(container(row![icon(glyph, SIZE_ICON, tint), text(label).size(TEXT_SM).color(tint)].spacing(SPACE_2).align_y(iced::Center)).height(Fill).align_y(iced::Center)).on_press(on).width(Fill).height(h).padding([0.0, SPACE_2]).style(move |_, st| {
                 let mut b = btn_style(p, false, false, r_row(), st);
                 b.text_color = tint;
                 b
@@ -2126,7 +2131,7 @@ impl App {
             fonts = fonts.push(button(text(f).size(TEXT_SM).color(if on { p.on_accent } else { p.ink })).on_press(Msg::SetFont(f)).padding([5.0, 10.0]).style(move |_, st| btn_style(p, false, on, r_sm(), st)));
         }
         let mut cats = Column::new().spacing(2);
-        for k in &s.categories {
+        for k in s.categories.iter().rev() {
             cats = cats.push(row![text(k.name.clone()).size(TEXT_BASE).color(p.ink).width(Fill), self.ibtn(EDIT, "rename", Some(Msg::OpenDialogPrefill(Dialog::RenameCategory(k.id), k.name.clone()))), self.ibtn(TRASH, "delete category (channels are kept)", Some(Msg::DeleteCategory(k.id)))].spacing(SPACE_2).align_y(iced::Center));
         }
         let mut chans = Column::new().spacing(2);
