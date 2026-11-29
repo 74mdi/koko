@@ -7,6 +7,7 @@ COPY koko-protocol koko-protocol
 COPY koko-core koko-core
 COPY koko-db koko-db
 COPY koko-server koko-server
+COPY vendor vendor
 # The workspace lists every member; the server image only needs these four, so trim the list.
 RUN sed -i 's/^members = .*/members = ["koko-protocol", "koko-core", "koko-db", "koko-server"]/' Cargo.toml \
  && cargo build --release -p koko-server
