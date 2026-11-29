@@ -12,6 +12,8 @@ cargo build --release -p koko-server
 
 The binary is `target/release/koko-server`.
 
+There is also an alternative server written in TypeScript for Bun, in `koko-server-bun`. It speaks the same protocol and uses the same database file, but it has no Web Push and the Rust server is the canonical one. Unless you want TypeScript, use the Rust binary.
+
 ## Run
 
 ```
