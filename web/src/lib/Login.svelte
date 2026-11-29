@@ -6,6 +6,17 @@
   let password = $state('');
   let busy = $state(false);
   let local = $state('');
+  let changing = $state(false);
+  let url = $state('');
+  function saveServer() {
+    try {
+      store.setServer(url);
+      changing = false;
+      local = '';
+    } catch (e) {
+      local = e instanceof Error ? e.message : 'Enter an http or https address.';
+    }
+  }
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     local = '';
@@ -30,6 +41,11 @@
     <button type="button" class="switch" onclick={() => { mode = mode === 'login' ? 'register' : 'login'; local = ''; store.error = ''; }}>
       {mode === 'login' ? 'New here?' : 'Have an account?'} <span>{mode === 'login' ? 'Create an account' : 'Sign in'}</span>
     </button>
-    <p class="fine">Server: {store.base}. No end-to-end encryption in version 1.</p>
+    {#if changing}
+      <label>Server address
+        <span class="server"><input name="server" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://your-server.example" bind:value={url} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveServer(); } }} /><button type="button" class="btn" onclick={saveServer}>Use</button></span>
+      </label>
+    {/if}
+    <p class="fine">Server: {store.base}. <button type="button" class="switch" onclick={() => { changing = !changing; url = store.base; }}><span>{changing ? 'Cancel' : 'Change'}</span></button> No end-to-end encryption in version 1.</p>
   </form>
 </main>

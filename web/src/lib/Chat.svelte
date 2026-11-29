@@ -17,6 +17,7 @@
 
   let draft = $state('');
   let editing = $state<number | null>(null);
+  let replyTo = $state<number | null>(null);
   let drawer = $state(false);
   let settings = $state(false);
   let creating = $state(false);
@@ -65,6 +66,7 @@
     if (id === null || id === draftFor) return;
     draftFor = id;
     editing = null;
+    replyTo = null;
     draft = '';
     store.getDraft(id).then((d) => {
       if (draftFor === id && !draft) draft = d ?? '';
@@ -101,6 +103,18 @@
     }
   }
 
+  const byId = $derived(new Map(msgs.map((x) => [x.id, x])));
+  const replying = $derived(replyTo === null ? null : (byId.get(replyTo) ?? null));
+  let flash = $state<number | null>(null);
+  /** Scrolls the original into view, easing unless the user asked for less motion. */
+  function jump(id: number) {
+    const el = list?.querySelector<HTMLElement>('#m' + id);
+    if (!el) return;
+    stick = false;
+    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    flash = id;
+    setTimeout(() => flash === id && (flash = null), 1400);
+  }
   let cmdNote = $state('');
   async function joinInvite(code: string) {
     try {
@@ -128,9 +142,10 @@
       }
     }
     if (editing !== null) store.edit(editing, draft.trim());
-    else store.send(store.channelId, draft.trim());
+    else store.send(store.channelId, draft.trim(), replyTo);
     draft = '';
     editing = null;
+    replyTo = null;
     stick = true;
     clearTimeout(saveTimer);
     store.setDraft(store.channelId, '');
@@ -153,6 +168,7 @@
       (e.currentTarget as HTMLTextAreaElement).form?.requestSubmit();
     } else if (e.key === 'Escape') {
       editing = null;
+      replyTo = null;
       draft = '';
     }
   }
@@ -210,7 +226,7 @@
     </header>
     <ol class="msgs" bind:this={list} {onscroll} aria-live="polite" aria-relevant="additions" aria-label="Message list">
       {#each msgs as m, i (m.id)}
-        <Row {m} grouped={i > 0 && msgs[i - 1].author === m.author && m.created - msgs[i - 1].created < 300000} mine={m.author === store.me} mention={m.author !== store.me && mentions(m.content)} onjoin={joinInvite} members={server?.members ?? []} onmention={(n) => (cardFor = n)} onedit={() => { editing = m.id; draft = m.content; }} ondelete={() => store.remove(m.id)} />
+        <Row {m} id={m.id} flash={flash === m.id} quote={m.reply_to === null ? null : (byId.get(m.reply_to) ?? null)} onquote={() => m.reply_to !== null && jump(m.reply_to)} onreply={() => { replyTo = m.id; editing = null; area?.focus(); }} grouped={i > 0 && msgs[i - 1].author === m.author && m.created - msgs[i - 1].created < 300000} mine={m.author === store.me} mention={m.author !== store.me && mentions(m.content)} onjoin={joinInvite} members={server?.members ?? []} onmention={(n) => (cardFor = n)} onedit={() => { editing = m.id; replyTo = null; draft = m.content; }} ondelete={() => store.remove(m.id)} />
       {/each}
       {#each mine as p (p.client_id)}
         <Row m={{ author: store.me, content: p.content, created: p.created, edited: null, deleted: false }} grouped={false} mine={false} mention={false} dim />
@@ -223,6 +239,9 @@
       <div class="pop" role="listbox" aria-label="Mention suggestions">
         {#each cands as n, i}<button type="button" role="option" aria-selected={i === pick} onmousedown={(e) => { e.preventDefault(); complete(n); }}>@{n}</button>{/each}
       </div>
+    {/if}
+    {#if replying}
+      <div class="replying"><span>Replying to <b class={'c' + slot(replying.author).color}>{replying.author}</b> <span class="snip">{replying.content}</span></span><button type="button" class="ic" aria-label="Cancel reply" title="Cancel reply" onclick={() => (replyTo = null)}><Icon name="close" /></button></div>
     {/if}
     <form class="composer" onsubmit={submit}>
       <label class="sr" for="msg">Message</label>
