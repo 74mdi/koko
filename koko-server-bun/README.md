@@ -14,6 +14,14 @@ KOKO_BIND=127.0.0.1:8080 KOKO_DB=koko.db bun src/main.ts
 
 Configuration is the same environment variables as the Rust server: `KOKO_BIND`, `KOKO_DB`, `KOKO_TRUST_PROXY`, `KOKO_CORS_ORIGIN`.
 
+## One-line install (Debian)
+
+```
+curl -fsSL https://kokoz.pages.dev/install.sh | sudo bash
+```
+
+Installs Bun to `/opt/koko`, runs the latest release as a systemd service called `koko` (user `koko`, database in `/var/lib/koko`, settings in `/etc/koko.env`) and prints the server link. Run it again to update. The script is `web/static/install.sh`.
+
 ## What differs from the Rust server
 
 - No Web Push. UnifiedPush works. `/api/push/key` answers 404 like a Rust build without the `push` feature, and `webpush` endpoints are stored and ignored.

@@ -1,3 +1,7 @@
+<script lang="ts">
+  import InstallCmd from "$lib/InstallCmd.svelte";
+</script>
+
 <svelte:head>
   <title>Koko, a small chat app</title>
   <meta name="description" content="Koko is a lightweight Discord-style chat app. Servers, channels and direct messages. A username is your whole identity. You can host it yourself." />
@@ -13,6 +17,13 @@
     <a class="btn quiet" href="/docs/self-hosting">Host it yourself</a>
   </div>
   <p class="fine">Version 1 has no end-to-end encryption. The server can read messages. <a href="/docs/privacy">What that means</a>.</p>
+</section>
+
+<section class="host">
+  <h2>Run your own server</h2>
+  <p>One line on a Debian machine installs Bun, sets up a service that survives reboots, and prints your server link. Run it again to update.</p>
+  <InstallCmd />
+  <p class="fine">Debian only for now. It runs the Bun server; the Rust server is the canonical one. <a href="/docs/self-hosting">Self-hosting guide</a>. <a href="/install.sh">Read the script first</a>.</p>
 </section>
 
 <section>
