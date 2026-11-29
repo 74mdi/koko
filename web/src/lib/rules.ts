@@ -25,3 +25,14 @@ export const usernameMessage: Record<UsernameError, string> = {
 
 export const passwordOk = (p: string) => new TextEncoder().encode(p).length >= PASSWORD_MIN && new TextEncoder().encode(p).length <= PASSWORD_MAX;
 export const messageOk = (s: string) => s.trim().length > 0 && new TextEncoder().encode(s).length <= MESSAGE_MAX_BYTES;
+
+/** True when an https page would be asked to talk to a plain http server, which browsers refuse (except for localhost). */
+export function mixedContent(pageProtocol: string, server: string): boolean {
+  if (pageProtocol !== 'https:') return false;
+  try {
+    const u = new URL(server);
+    return u.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  } catch {
+    return false;
+  }
+}

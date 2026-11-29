@@ -14,7 +14,8 @@ export default {
         'style-src-attr': ['unsafe-hashes', 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='],
         'img-src': ['self', 'data:'],
         'font-src': ['self'],
-        'connect-src': ['self', 'https:', 'wss:', 'http://127.0.0.1:*', 'ws://127.0.0.1:*', 'http://localhost:*', 'ws://localhost:*'],
+        // http: and ws: are here because the server address is the user's to choose, including a LAN box. Browsers still block plain http from an https page, see mixedContent().
+        'connect-src': ['self', 'https:', 'wss:', 'http:', 'ws:'],
         'object-src': ['none'],
         'base-uri': ['none'],
         'frame-ancestors': ['none'],
