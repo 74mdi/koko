@@ -46,7 +46,7 @@ private const val TIME_W = 38f
 private const val GAP = 8f
 
 @Composable
-fun ChatScreen(m: Model) {
+fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
     val c = Koko.colors
     val st = m.state
     val me = st?.username ?: ""
@@ -69,7 +69,7 @@ fun ChatScreen(m: Model) {
     val away by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        TopBar(name, m.online, onMenu = { m.open(null) }, onSettings = { m.settingsOpen = true })
+        TopBar(name, m.online, onMenu = onMenu, onSettings = { m.settingsOpen = true })
         (m.notice ?: m.error)?.let { Notice(it) { m.notice = null; m.error = null } }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val fs = LocalDensity.current.fontScale
@@ -99,10 +99,10 @@ fun ChatScreen(m: Model) {
 }
 
 @Composable
-private fun TopBar(title: String, online: Boolean, onMenu: () -> Unit, onSettings: () -> Unit) {
+private fun TopBar(title: String, online: Boolean, onMenu: (() -> Unit)?, onSettings: () -> Unit) {
     val c = Koko.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn("menu", "channels", onMenu)
+        if (onMenu != null) IconBtn("menu", "channels", onMenu) else Spacer(Modifier.width(12.dp))
         Text(title, KokoType.mdMedium, c.ink, Modifier.weight(1f), maxLines = 1)
         val state = if (online) "online" else "offline, messages send when you are back"
         Box(Modifier.size(KokoTokens.TOUCH_MIN.dp).semantics { contentDescription = state }, contentAlignment = Alignment.Center) {
