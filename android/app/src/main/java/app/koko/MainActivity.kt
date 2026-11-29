@@ -62,6 +62,9 @@ class MainActivity : ComponentActivity() {
                             isAppearanceLightStatusBars = theme == ThemeName.Light; isAppearanceLightNavigationBars = theme == ThemeName.Light
                         }
                     }
+                    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                    val settingsUp = model.settingsOpen || model.serverSettings != null
+                    LaunchedEffect(settingsUp) { if (settingsUp) { focusManager.clearFocus(); androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime()) } }
                     Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = bg, contentColor = Koko.colors.ink) {
                         Root(model)
                         if (model.loggedIn) {

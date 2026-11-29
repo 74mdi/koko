@@ -43,6 +43,8 @@ class Model(private val app: App) : ViewModel() {
     var newMessageOpen by mutableStateOf(false)
     var reply by mutableStateOf<FfiMessage?>(null)
     var editing by mutableStateOf<FfiMessage?>(null)
+    /** Bumped to ask the composer to take focus (and so raise the keyboard) again. */
+    var refocus by mutableStateOf(0)
     /** Unread count the channel had when it was opened, for the divider. */
     var openUnread by mutableStateOf(0)
     /** Unsent text per channel. Kept for the life of the process. */

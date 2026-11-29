@@ -57,6 +57,22 @@ fun Shell(m: Model) {
     val drawer = rememberDrawerState(if (m.channelId == null) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     LaunchedEffect(m.channelId) { if (m.channelId == null) drawer.open() else drawer.close() }
+    // Opening the drawer drops the keyboard; closing it brings the keyboard back if it was up.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    val imeUp = WindowInsets.isImeVisible
+    val imeNow by rememberUpdatedState(imeUp)
+    var restore by remember { mutableStateOf(false) }
+    LaunchedEffect(drawer.targetValue) {
+        if (drawer.targetValue == DrawerValue.Open) {
+            restore = imeNow
+            focusManager.clearFocus(); (view.context as? android.app.Activity)?.window?.let { w -> androidx.core.view.WindowCompat.getInsetsController(w, view).hide(androidx.core.view.WindowInsetsCompat.Type.ime()) }
+        } else if (restore) {
+            restore = false
+            if (m.channelId != null) m.refocus++
+        }
+    }
     BackHandler(m.channelId != null && drawer.isClosed) { m.open(null) }
     ModalNavigationDrawer(
         drawerContent = {
