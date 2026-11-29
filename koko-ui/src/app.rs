@@ -106,6 +106,8 @@ enum Dialog {
     ServerSettings(i64),
     RenameChannel(i64),
     DeleteChannel(i64),
+    LeaveServer(i64),
+    DeleteServer(i64),
     NewCategory(i64),
     RenameCategory(i64),
 }
@@ -1002,6 +1004,22 @@ impl App {
                     self.close_dialog();
                     let core = self.core.clone();
                     return Task::perform(async move { core.delete_channel(cid).await }, Msg::Done);
+                }
+                if let Some(Dialog::LeaveServer(sid)) = self.dialog {
+                    self.dialog = None;
+                    self.back_to = None;
+                    let core = self.core.clone();
+                    return Task::perform(async move { core.leave_server(sid).await }, Msg::Done);
+                }
+                if let Some(Dialog::DeleteServer(sid)) = self.dialog {
+                    let name = self.state.as_ref().and_then(|st| st.servers.iter().find(|s| s.id == sid)).map(|s| s.name.clone()).unwrap_or_default();
+                    if self.dialog_text != name {
+                        return Task::none();
+                    }
+                    self.dialog = None;
+                    self.back_to = None;
+                    let core = self.core.clone();
+                    return Task::perform(async move { core.delete_server(sid, &name).await }, Msg::Done);
                 }
                 let v = self.dialog_text.trim().to_string();
                 if v.is_empty() {
@@ -2242,6 +2260,11 @@ impl App {
             .push(row![
                 button(row![icon(INVITE, SIZE_ICON, p.ink), text("invite link").size(TEXT_BASE)].spacing(SPACE_2)).on_press(Msg::NewInvite(sid)).padding([8.0, 12.0]).style(move |_, st| btn_style(p, false, false, r_md(), st)),
                 button(text("reset icon").size(TEXT_BASE)).on_press(Msg::ClearIcon(sid)).padding([8.0, 12.0]).style(move |_, st| btn_style(p, false, false, r_md(), st)),
+                if s.role == Role::Owner {
+                    button(text("delete server").size(TEXT_BASE).color(p.danger)).on_press(Msg::OpenDialog(Dialog::DeleteServer(sid))).padding([8.0, 12.0]).style(move |_, st| btn_style(p, false, false, r_md(), st))
+                } else {
+                    button(text("leave server").size(TEXT_BASE).color(p.danger)).on_press(Msg::OpenDialog(Dialog::LeaveServer(sid))).padding([8.0, 12.0]).style(move |_, st| btn_style(p, false, false, r_md(), st))
+                },
                 space().width(Fill),
                 self.ibtn(CLOSE, "close", Some(Msg::DialogCancel)),
                 self.pbtn(CHECK, "save", Some(Msg::SaveSettings(sid))),
@@ -2265,6 +2288,8 @@ impl App {
             Dialog::ServerSettings(_) => ("server settings", "", SETTINGS),
             Dialog::RenameChannel(_) => ("rename channel", "channel name", EDIT),
             Dialog::DeleteChannel(_) => ("delete channel", "", TRASH),
+            Dialog::LeaveServer(_) => ("leave server", "", KICK),
+            Dialog::DeleteServer(_) => ("delete server", "type the server name", TRASH),
             Dialog::NewCategory(_) => ("new category", "category name", PLUS),
             Dialog::RenameCategory(_) => ("rename category", "category name", EDIT),
             Dialog::NewDm => ("new message", "username", AT),
@@ -2277,6 +2302,15 @@ impl App {
             Dialog::DeleteChannel(cid) => {
                 let name = self.state.as_ref().and_then(|st| st.servers.iter().flat_map(|s| s.channels.iter()).find(|c| c.id == *cid)).map(|c| c.name.clone()).unwrap_or_default();
                 card = card.push(text(format!("delete #{name} and all its messages? This cannot be undone.")).size(TEXT_BASE).color(p.ink2));
+            }
+            Dialog::LeaveServer(sid) => {
+                let name = self.state.as_ref().and_then(|st| st.servers.iter().find(|s| s.id == *sid)).map(|s| s.name.clone()).unwrap_or_default();
+                card = card.push(text(format!("leave {name}? You can rejoin with a new invite.")).size(TEXT_BASE).color(p.ink2));
+            }
+            Dialog::DeleteServer(sid) => {
+                let name = self.state.as_ref().and_then(|st| st.servers.iter().find(|s| s.id == *sid)).map(|s| s.name.clone()).unwrap_or_default();
+                card = card.push(text(format!("delete {name} with every channel and message, for everyone? This cannot be undone. Type its name to confirm.")).size(TEXT_BASE).color(p.ink2));
+                card = card.push(text_input(hint, &self.dialog_text).id("dialog-input").on_input(Msg::DialogIn).on_submit(Msg::DialogOk).padding(11).size(TEXT_BASE).style(move |_, st| field_style(p, st)));
             }
             Dialog::Invite(code) => {
                 card = card.push(text(code.clone()).size(TEXT_XL).font(MEDIUM).color(p.accent)).push(text("anyone with this code can join").size(TEXT_SM).color(p.ink2));
