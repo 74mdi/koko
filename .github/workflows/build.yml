@@ -51,6 +51,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p koko-client
+        env:
+          # The tag is the version the updater compares against. Untagged builds never check for updates.
+          KOKO_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - name: binary needs glibc 2.31 or older
         if: matrix.name == 'linux'
         run: |
