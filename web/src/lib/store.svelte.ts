@@ -39,6 +39,13 @@ class Store {
   messages = $state<Record<number, Message[]>>({});
   pending = $state<Pending[]>([]);
   typing = $state<Record<number, Record<string, number>>>({});
+  /** Who the server last said has a live socket. Cleared whenever this tab loses its own connection. */
+  present = $state<Record<string, boolean>>({});
+
+  /** Your own dot follows your own socket, everyone else's follows the server. */
+  isOnline(name: string): boolean {
+    return name === this.me ? this.link === 'online' : !!this.present[name];
+  }
   error = $state('');
   hasMore = $state<Record<number, boolean>>({});
   private api!: Api;
@@ -134,6 +141,7 @@ class Store {
       onFrame: (m) => this.frame(m),
       onState: (s) => {
         this.link = s;
+        if (s !== 'online') this.present = {};
         if (s === 'auth') this.signedOut(true);
       },
       lastSeen: () => this.seen
@@ -317,6 +325,9 @@ class Store {
         t[m.username] = Date.now() + 4000;
         break;
       }
+      case 'Presence':
+        this.present[m.username] = m.online;
+        break;
       case 'ReadUpTo':
         this.markRead(m.channel_id);
         break;

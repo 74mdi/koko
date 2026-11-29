@@ -15,6 +15,7 @@ describe('golden frames (same bytes as koko-protocol golden_frames in Rust)', ()
     expect(decodeServer(bytes('a4506f6e67'))).toEqual({ t: 'Pong' });
     expect(decodeServer(bytes('81a757656c636f6d6592a161c2'))).toEqual({ t: 'Welcome', username: 'a', gap: false });
     expect(decodeServer(bytes('81a6547970696e679201a161'))).toEqual({ t: 'Typing', channel_id: 1, username: 'a' });
+    expect(decodeServer(bytes('81a850726573656e636592a161c3'))).toEqual({ t: 'Presence', username: 'a', online: true });
   });
 });
 
