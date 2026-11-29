@@ -295,9 +295,9 @@ private fun Composer(m: Model, name: String, members: List<String>, iAmAdmin: Bo
         Row(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.line, shape), verticalAlignment = Alignment.Bottom) {
             BasicTextField(
                 tfv,
-                { tfv = it; m.drafts[channelId] = it.text
+                { val changed = it.text != tfv.text; tfv = it; m.drafts[channelId] = it.text
                   val now = System.currentTimeMillis()
-                  if (it.text.isNotEmpty() && m.editing == null && now - lastTyping > 2500) { lastTyping = now; m.core.typing(channelId) } },
+                  if (changed && it.text.isNotEmpty() && m.editing == null && now - lastTyping > 2500) { lastTyping = now; m.core.typing(channelId) } },
                 Modifier.weight(1f).focusRequester(focus).padding(horizontal = 12.dp, vertical = 14.dp).onPreviewKeyEvent {
                     if (it.key == Key.Enter && !it.isShiftPressed) { if (it.type == KeyEventType.KeyDown) send(); true } else false
                 },

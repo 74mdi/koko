@@ -63,11 +63,20 @@ class Model(private val app: App) : ViewModel() {
                 is FfiEvent.Disconnected -> online = false
                 is FfiEvent.SignedOut -> { store.clear(); loggedIn = false; state = null; error = event.reason }
                 is FfiEvent.StateChanged -> refresh()
-                is FfiEvent.MessagesChanged -> if (event.channelId == channelId) reload()
-                is FfiEvent.Typing -> if (event.channelId == channelId) typing = event.username
+                is FfiEvent.MessagesChanged -> if (event.channelId == channelId) { typingJob?.cancel(); typing = null; reload() }
+                is FfiEvent.Typing -> if (event.channelId == channelId) showTyping(event.username)
                 else -> {}
             }
         }
+    }
+
+    private var typingJob: kotlinx.coroutines.Job? = null
+
+    /** The server only says "typing" and never "stopped", so the line clears itself 3 seconds after the last signal. */
+    private fun showTyping(who: String) {
+        typing = who
+        typingJob?.cancel()
+        typingJob = viewModelScope.launch { kotlinx.coroutines.delay(3000); typing = null }
     }
 
     /** The generated errors print as "reason=...", show only the reason. */
