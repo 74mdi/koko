@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A second server in TypeScript on Bun (`koko-server-bun`). Rust stays canonical. Both pass the same 106 black-box tests, and a database file opens in either. No Web Push in the Bun one.
+- The website and web client are on Cloudflare Pages, with an "Open web app" button on the landing page.
 - iPhone: themes and accents (same palettes as the other clients, saved on your account), a members screen with make admin, remove admin and remove from server. Compiled in CI, never run on a device.
 - Android: placeholder rows while a channel's first page loads (seen on an emulator with the server paused), Compose UI tests in CI.
 
