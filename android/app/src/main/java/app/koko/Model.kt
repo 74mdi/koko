@@ -120,6 +120,12 @@ class Model(private val app: App) : ViewModel() {
                     core.kick(sv.id, parts[1]); notice = "Kicked ${parts[1]}"
                 } catch (e: Exception) { error = clean(e) }
             }
+            "/webhook" -> viewModelScope.launch {
+                try {
+                    if (parts.size < 2) throw IllegalArgumentException("usage: /webhook name")
+                    notice = "Webhook URL, shown once: " + core.createWebhook(id, parts[1])
+                } catch (e: Exception) { error = clean(e) }
+            }
             else -> return false
         }
         return true
