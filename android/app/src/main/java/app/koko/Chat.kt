@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -179,7 +180,7 @@ private fun MessageItem(
             val quoted = msg.replyTo?.let { id -> all.firstOrNull { it.msg.id == id }?.msg }
             if (quoted != null) Box(Modifier.padding(start = if (gutter) ((TIME_W + GAP) * fs + whoW + GAP).dp else 0.dp, top = 4.dp, bottom = 2.dp)) { Quote(quoted) { onQuote(quoted.id) } }
             val time = clock.format(java.time.Instant.ofEpochMilli(msg.created))
-            val body: @Composable () -> Unit = { Body(msg, mine, known, authorAdmin, onJoin) }
+            val body: @Composable () -> Unit = { Body(msg, mine, known, authorAdmin, onJoin) { menu = true } }
             if (gutter) {
                 Row(Modifier.semantics(mergeDescendants = true) {}) {
                     Box(Modifier.width((TIME_W * fs).dp).padding(top = 2.dp)) { Text(time, KokoType.xs, c.ink3, maxLines = 1) }
@@ -228,7 +229,7 @@ private fun Quote(q: FfiMessage, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Body(msg: FfiMessage, mine: Boolean, known: Set<String>, authorAdmin: Boolean, onJoin: (String) -> Unit) {
+private fun Body(msg: FfiMessage, mine: Boolean, known: Set<String>, authorAdmin: Boolean, onJoin: (String) -> Unit, onLongPress: () -> Unit) {
     val c = Koko.colors
     if (msg.deleted) return Text("message deleted", KokoType.base, c.ink3)
     val ink = if (msg.id <= 0) c.ink2 else c.ink
@@ -239,11 +240,20 @@ private fun Body(msg: FfiMessage, mine: Boolean, known: Set<String>, authorAdmin
         }
     }
     val rtl = remember(msg.content) { uniffi.koko_ffi.isRtl(msg.content) }
-    val base = KokoType.base.copy(color = ink, textAlign = if (rtl) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start, textDirection = if (rtl) androidx.compose.ui.text.style.TextDirection.Rtl else androidx.compose.ui.text.style.TextDirection.Content)
+    val base = KokoType.base.copy(color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = if (rtl) androidx.compose.ui.text.style.TextDirection.Rtl else androidx.compose.ui.text.style.TextDirection.Content)
     val code = inviteCode(msg.content)?.takeIf { !mine }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column {
-        androidx.compose.foundation.text.ClickableText(text, Modifier.fillMaxWidth(), style = base) { at -> text.getStringAnnotations("url", at, at).firstOrNull()?.let { openLink(ctx, it.item) } }
+        // Not ClickableText: it swallows long presses, so the actions menu only opened from the time column.
+        var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+        androidx.compose.foundation.text.BasicText(
+            text, Modifier.fillMaxWidth().pointerInput(text) {
+                detectTapGestures(onLongPress = { onLongPress() }) { pos ->
+                    layout?.let { l -> val at = l.getOffsetForPosition(pos); text.getStringAnnotations("url", at, at).firstOrNull()?.let { openLink(ctx, it.item) } }
+                }
+            },
+            style = base, onTextLayout = { layout = it },
+        )
         if (code != null) InviteChip { onJoin(code) }
     }
 }
