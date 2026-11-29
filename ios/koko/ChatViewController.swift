@@ -5,6 +5,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITextF
     private let table = UITableView()
     private let input = UITextField()
     private var messages: [FfiMessage] = []
+    private var bottom = NSLayoutConstraint()
 
     init(channelId: Int64, name: String) {
         self.channelId = channelId
@@ -25,7 +26,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITextF
         input.returnKeyType = .send
         input.delegate = self
         for v in [table, input] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
-        let kb = view.keyboardLayoutGuide
+        bottom = input.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6)
         NSLayoutConstraint.activate([
             table.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             table.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -33,10 +34,18 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITextF
             table.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -6),
             input.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             input.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-            input.bottomAnchor.constraint(equalTo: kb.topAnchor, constant: -6),
+            bottom,
         ])
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         Core.shared.core?.setForeground(channelId: channelId)
         reload()
+    }
+
+    @objc private func keyboard(_ n: Notification) {
+        guard let end = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
+        let overlap = max(0, view.bounds.height - view.convert(end, from: nil).minY - view.safeAreaInsets.bottom)
+        bottom.constant = -6 - overlap
+        view.layoutIfNeeded()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
