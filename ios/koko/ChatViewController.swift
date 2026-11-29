@@ -20,7 +20,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         super.viewDidLoad()
         view.backgroundColor = .black
         table.dataSource = self
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "search", style: .plain, target: self, action: #selector(searchTapped))
+        navigationItem.rightBarButtonItems = [UIBarButtonItem(title: "search", style: .plain, target: self, action: #selector(searchTapped)), UIBarButtonItem(title: "members", style: .plain, target: self, action: #selector(membersTapped))]
         table.backgroundColor = .black
         table.separatorStyle = .none
         table.keyboardDismissMode = .interactive
@@ -70,6 +70,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     private var query: String?
+
+    @objc private func membersTapped() {
+        guard let server = Core.shared.core?.state()?.servers.first(where: { $0.channels.contains { $0.id == channelId } }) else { return }
+        navigationController?.pushViewController(MembersViewController(serverId: server.id), animated: true)
+    }
 
     @objc private func searchTapped() {
         let a = UIAlertController(title: "search this channel", message: query == nil ? nil : "showing results for \"\(query!)\"", preferredStyle: .alert)
