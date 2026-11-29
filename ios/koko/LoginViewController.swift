@@ -10,7 +10,8 @@ final class LoginViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "koko"
-        view.backgroundColor = .black
+        applyTheme()
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
         for (f, p) in [(server, "server"), (user, "username"), (pass, "password")] {
             f.placeholder = p
             f.borderStyle = .roundedRect
@@ -19,7 +20,6 @@ final class LoginViewController: UIViewController {
         }
         server.keyboardType = .URL
         pass.isSecureTextEntry = true
-        status.textColor = .lightGray
         status.numberOfLines = 0
         go.setTitle("sign in", for: .normal)
         go.addTarget(self, action: #selector(submit), for: .touchUpInside)
@@ -36,6 +36,19 @@ final class LoginViewController: UIViewController {
         Core.shared.open { [weak self] err in
             if let err = err { self?.status.text = "could not open: \(err)" }
         }
+    }
+
+    @objc private func applyTheme() {
+        let p = Theme.palette
+        view.backgroundColor = p.bg
+        status.textColor = p.ink2
+        go.tintColor = p.accent
+        Theme.style(navigationController)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        applyTheme()
     }
 
     @objc private func submit() {

@@ -13,7 +13,8 @@ final class MembersViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        tableView.backgroundColor = .black
+        tableView.backgroundColor = Theme.palette.bg
+        tableView.separatorColor = Theme.palette.line
         reload()
     }
 
@@ -36,9 +37,10 @@ final class MembersViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let m = members[indexPath.row]
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
-        cell.backgroundColor = .black
+        cell.backgroundColor = Theme.palette.bg
+        cell.detailTextLabel?.textColor = Theme.palette.ink2
         cell.textLabel?.text = m.username
-        cell.textLabel?.textColor = .white
+        cell.textLabel?.textColor = Theme.palette.ink
         cell.detailTextLabel?.text = label(m.role)
         return cell
     }

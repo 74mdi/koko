@@ -18,12 +18,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
         table.dataSource = self
         navigationItem.rightBarButtonItems = [UIBarButtonItem(title: "search", style: .plain, target: self, action: #selector(searchTapped)), UIBarButtonItem(title: "members", style: .plain, target: self, action: #selector(membersTapped))]
-        table.backgroundColor = .black
         table.separatorStyle = .none
         table.keyboardDismissMode = .interactive
+        applyTheme()
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
         input.placeholder = "message"
         input.borderStyle = .roundedRect
         input.returnKeyType = .send
@@ -71,6 +71,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     private var query: String?
 
+    @objc private func applyTheme() {
+        let p = Theme.palette
+        view.backgroundColor = p.bg
+        table.backgroundColor = p.bg
+        input.backgroundColor = p.surface2
+        input.textColor = p.ink
+        Theme.style(navigationController)
+        table.reloadData()
+    }
+
     @objc private func membersTapped() {
         guard let server = Core.shared.core?.state()?.servers.first(where: { $0.channels.contains { $0.id == channelId } }) else { return }
         navigationController?.pushViewController(MembersViewController(serverId: server.id), animated: true)
@@ -103,12 +113,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let m = messages[indexPath.row]
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
-        cell.backgroundColor = .black
+        let p = Theme.palette
+        cell.backgroundColor = p.bg
         cell.textLabel?.text = m.author
-        cell.textLabel?.textColor = .lightGray
+        cell.textLabel?.textColor = p.ink2
         cell.textLabel?.font = .systemFont(ofSize: 12)
         cell.detailTextLabel?.text = m.deleted ? "(deleted)" : m.content
-        cell.detailTextLabel?.textColor = .white
+        cell.detailTextLabel?.textColor = p.ink
         cell.detailTextLabel?.numberOfLines = 0
         cell.selectionStyle = .none
         return cell
