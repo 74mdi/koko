@@ -2,6 +2,9 @@
 #ifndef AppVersion
   #define AppVersion "0.4.0"
 #endif
+#ifndef OutputName
+  #define OutputName "koko-setup-windows-x64"
+#endif
 #ifndef SourceExe
   #define SourceExe "..\..\target\release\koko-client.exe"
 #endif
@@ -23,7 +26,7 @@ WizardSmallImageFile=wizard-small.bmp
 WizardStyle=modern
 LicenseFile=..\..\LICENSE
 OutputDir=out
-OutputBaseFilename=koko-setup-windows-x64
+OutputBaseFilename={#OutputName}
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
