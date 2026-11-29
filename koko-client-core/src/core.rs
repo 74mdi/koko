@@ -711,6 +711,15 @@ impl Core {
         self.api_post(format!("/api/channels/{channel_id}/category"), serde_json::json!({ "category": category })).await.map(|_| ())
     }
 
+    /// Adds a webhook to a server channel (admins and owners). Returns the full URL to POST
+    /// `{"content": "..."}` to. The secret in it is shown only now.
+    pub async fn create_webhook(&self, channel_id: i64, name: &str) -> Result<String, CoreError> {
+        let server = self.session_info().ok_or(CoreError::NotSignedIn)?.server;
+        let v = self.api_post(format!("/api/channels/{channel_id}/webhooks"), serde_json::json!({ "name": name })).await?;
+        let path = v["path"].as_str().ok_or_else(|| CoreError::Internal("bad reply".into()))?;
+        Ok(format!("{}{path}", server.trim_end_matches('/')))
+    }
+
     pub async fn create_invite(&self, server_id: i64) -> Result<String, CoreError> {
         let v = self.api_post(format!("/api/servers/{server_id}/invites"), serde_json::json!({})).await?;
         v["code"].as_str().map(String::from).ok_or_else(|| CoreError::Internal("bad reply".into()))
