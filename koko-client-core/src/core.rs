@@ -263,7 +263,10 @@ impl Inner {
                     self.mark_read(ch);
                 } else {
                     let direct = self.with_channel(ch, |c, dm| {
-                        c.unread += 1;
+                        // A state refresh that raced this frame may already count the message, and its last_id says so.
+                        if message.id > c.last_id {
+                            c.unread += 1;
+                        }
                         c.last_id = c.last_id.max(message.id);
                         dm
                     });

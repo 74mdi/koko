@@ -70,9 +70,6 @@ fn message_flows_with_unread_mention_notify_and_read_sync() {
     let mut w = world(&rt);
     rt.block_on(async {
         assert_eq!(w.alice.session_info().unwrap().username, "alice", "usernames are lowercased");
-        // Connecting triggers a state refresh. A message that lands while one is in flight is counted by both the refresh and
-        // the live frame (a known, self-healing race), so let the refreshes finish before counting unread.
-        tokio::time::sleep(Duration::from_millis(500)).await;
         let id = w.alice.send(w.ch, "hello @bob", None).unwrap();
         let Event::Notify { mention, direct, author, .. } = wait(&mut w.rb, "bob notify", |e| matches!(e, Event::Notify { .. })).await else { unreachable!() };
         assert!(mention && !direct);
