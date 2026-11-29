@@ -5,6 +5,7 @@ use crate::icons::*;
 use crate::identity::{mix, slot, user_color, GLYPHS};
 use crate::tokens::{layout_for, Layout};
 use koko_client_core::{Core, CoreError, Event, Message, Role, ServerIcon, ServerInfo, State, ICON_FONTS};
+use koko_client_core::update;
 use iced::font::Weight;
 use iced::widget::{button, column, container, mouse_area, row, scrollable, Row, space, stack, text, text_input, tooltip, Column};
 use iced::{Background, Border, Color, Element, Fill, Font, Length, Point, Size, Subscription, Task, Theme};
@@ -71,6 +72,10 @@ fn tray_create() -> bool {
 }
 
 pub fn run() -> iced::Result {
+    // A download staged by the updater is installed before anything opens.
+    if koko_client_core::update::apply_pending(&data_dir()) {
+        return Ok(());
+    }
     iced::application(App::boot, App::update, App::view)
         .title("Koko")
         .subscription(App::subscription)
@@ -85,6 +90,18 @@ pub fn run() -> iced::Result {
         .window_size(Size::new(1100.0, 720.0))
         .exit_on_close_request(false)
         .run()
+}
+
+/// Where the update check stands, shown in settings.
+#[derive(Debug, Clone, PartialEq)]
+enum Upd {
+    Idle,
+    Checking,
+    Current,
+    Available(update::Found),
+    Downloading,
+    Staged(String),
+    Failed(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -210,6 +227,8 @@ struct App {
     notify: bool,
     hide_text: bool,
     autostart: bool,
+    updates: bool,
+    upd: Upd,
     member_menu: Option<String>,
     msg_menu: Option<i64>,
     hl: Tween,
@@ -256,6 +275,11 @@ enum Msg {
     SetNotify(bool),
     SetHideText(bool),
     SetAutostart(bool),
+    SetUpdates(bool),
+    UpdateCheck,
+    UpdateFound(Result<Option<update::Found>, String>),
+    UpdateGet,
+    UpdateStaged(Result<String, String>),
     SetAccent(Option<[u8; 3]>),
     AccentIn(String),
     Synced(Option<(String, String, String)>),
@@ -433,6 +457,8 @@ impl App {
             notify: flag(&dir, "notify", true),
             hide_text: flag(&dir, "hide_text", false),
             autostart: koko_platform::autostart::is_enabled(),
+            updates: flag(&dir, "updates", true),
+            upd: Upd::Idle,
             ap,
             pal,
             pal_cache: vec![(ap, pal)],
@@ -455,7 +481,13 @@ impl App {
             notice_since: None,
         };
         let mut app = app;
-        let t = Task::batch([app.first_channel(), app.sync_pull(), Task::done(Msg::TrayInit)]);
+        let mut t = Task::batch([app.first_channel(), app.sync_pull(), Task::done(Msg::TrayInit)]);
+        if update::current().is_some() && app.updates {
+            match update::staged(&dir) {
+                Some(v) => app.upd = Upd::Staged(v),
+                None => t = Task::batch([t, Task::done(Msg::UpdateCheck)]),
+            }
+        }
         (app, t)
     }
 
@@ -753,6 +785,33 @@ impl App {
                 Ok(()) => self.autostart = on,
                 Err(e) => self.notice = Some(format!("Could not change start with computer: {e}")),
             },
+            Msg::SetUpdates(on) => {
+                self.updates = on;
+                save_flag("updates", on);
+                if on && self.upd == Upd::Idle {
+                    return Task::done(Msg::UpdateCheck);
+                }
+            }
+            Msg::UpdateCheck => {
+                if self.updates && matches!(self.upd, Upd::Idle | Upd::Current | Upd::Failed(_) | Upd::Available(_)) {
+                    self.upd = Upd::Checking;
+                    return Task::perform(update::check_async(), Msg::UpdateFound);
+                }
+            }
+            Msg::UpdateFound(r) => match r {
+                Ok(Some(f)) => {
+                    self.notice = Some(format!("koko {} is out. Open settings to update.", f.version));
+                    self.upd = Upd::Available(f);
+                }
+                Ok(None) => self.upd = Upd::Current,
+                Err(e) => self.upd = Upd::Failed(e),
+            },
+            Msg::UpdateGet => {
+                if let Upd::Available(f) = std::mem::replace(&mut self.upd, Upd::Downloading) {
+                    return Task::perform(update::download_async(data_dir(), f), Msg::UpdateStaged);
+                }
+            }
+            Msg::UpdateStaged(r) => self.upd = r.map(Upd::Staged).unwrap_or_else(Upd::Failed),
             Msg::SetShape(sh) => return self.set_appearance(Appearance { shape: sh, ..self.ap }),
             Msg::SetAccent(a) => {
                 self.accent_in = a.map(hex).unwrap_or_default();
@@ -1216,6 +1275,9 @@ impl App {
         }
         #[cfg(target_os = "linux")]
         subs.push(Subscription::run(crate::tray::events).map(Msg::Tray));
+        if self.updates && update::current().is_some() {
+            subs.push(iced::time::every(Duration::from_secs(24 * 60 * 60)).map(|_| Msg::UpdateCheck));
+        }
         if !self.typing.is_empty() || (self.notice.is_some() && self.signed_in) {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Msg::Tick));
         }
@@ -2049,6 +2111,25 @@ impl App {
             .push(text("Notifications show the sender and the message by default, and only for channels you are not looking at. With hiding on they say \"New message\" and nothing else.").size(TEXT_XS).color(p.ink3))
             .push(group("System", true))
             .push(field("Start with the computer", onoff(self.autostart, Msg::SetAutostart)));
+        let card = if update::current().is_none() {
+            card
+        } else {
+            let (line, act): (String, Option<Element<'static, Msg>>) = match &self.upd {
+                _ if !self.updates => ("Checking is off.".into(), None),
+                Upd::Idle | Upd::Checking => ("Checking...".into(), None),
+                Upd::Current => ("koko is up to date.".into(), None),
+                Upd::Failed(e) => (format!("Could not check: {e}"), None),
+                Upd::Downloading => ("Downloading...".into(), None),
+                Upd::Staged(v) => (format!("{v} is downloaded and installs the next time koko starts."), None),
+                Upd::Available(f) if f.file.is_some() => (format!("{} is available.", f.version), Some(button(text("download, install on next start").size(TEXT_BASE)).on_press(Msg::UpdateGet).padding([8.0, 12.0]).style(move |_, st| btn_style(p, false, false, r_md(), st)).into())),
+                Upd::Available(f) => (format!("{} is available. This install updates through its package manager or the download page.", f.version), Some(button(text("open the release page").size(TEXT_BASE)).on_press(Msg::Link(f.page.clone())).padding([8.0, 12.0]).style(move |_, st| btn_style(p, false, false, r_md(), st)).into())),
+            };
+            let mut card = card.push(group("Updates", true)).push(field("Check for updates", onoff(self.updates, Msg::SetUpdates))).push(text(line).size(TEXT_BASE).color(p.ink));
+            if let Some(a) = act {
+                card = card.push(a);
+            }
+            card.push(text("Releases are not code-signed. koko checks each download against the SHA256SUMS published with the release before it installs anything. Checks run when koko starts and once a day.").size(TEXT_XS).color(p.ink3))
+        };
         let card = container(scrollable(card)).max_height(660).style(move |_| container::Style { background: flat(p.surface), border: Border { radius: r_lg().into(), ..Default::default() }, shadow: iced::Shadow { color: Color { a: 0.35, ..Color::BLACK }, offset: iced::Vector::new(0.0, 16.0), blur_radius: 48.0 }, ..Default::default() });
         mouse_area(container(mouse_area(card).on_press(Msg::Keep)).center(Fill).style(move |_| fill(p.scrim))).on_press(Msg::DialogCancel).into()
     }

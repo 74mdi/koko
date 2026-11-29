@@ -4,6 +4,7 @@
 mod cache;
 mod core;
 pub mod markdown;
+pub mod update;
 mod rest;
 
 pub use crate::core::{mentions, Core, CoreError, Event, EventStream, MemberInfo, Recv, SessionInfo};

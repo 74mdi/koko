@@ -14,6 +14,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { key: win7 }
       - run: cargo +nightly build --release -p koko-client --target x86_64-win7-windows-msvc -Z build-std=std,panic_abort
+        env:
+          KOKO_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - uses: actions/upload-artifact@v4
         with: { name: koko-desktop-windows7, path: target/x86_64-win7-windows-msvc/release/koko-client.exe }
       - name: exe needs nothing newer than Windows 7
