@@ -113,12 +113,175 @@ jobs:
           ls -l koko-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with: { name: koko-ipa-unsigned, path: koko-unsigned.ipa }
+  pkg-deb:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: build .deb
+        run: |
+          chmod +x bin/koko-client
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          packaging/linux/deb.sh bin/koko-client "$VER" "koko_${VER}_amd64.deb"
+          dpkg-deb -I "koko_${VER}_amd64.deb"; dpkg-deb -c "koko_${VER}_amd64.deb"
+      - name: install it, check the menu entry, then remove it
+        run: |
+          sudo apt-get update && sudo apt-get install -y desktop-file-utils
+          sudo apt-get install -y ./koko_*_amd64.deb
+          test -x /usr/bin/koko
+          desktop-file-validate /usr/share/applications/chat.koko.koko.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/chat.koko.koko.png
+          if ldd /usr/bin/koko | grep 'not found'; then exit 1; fi
+          sudo apt-get remove -y koko
+          test ! -e /usr/bin/koko
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-deb, path: "koko_*_amd64.deb" }
+  pkg-rpm:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: build and install the .rpm inside Fedora
+        run: |
+          chmod +x bin/koko-client
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          docker run --rm -v "$PWD:/w" -e VER="$VER" fedora:latest bash -euxo pipefail -c '
+            dnf install -y rpm-build desktop-file-utils
+            rpmbuild -bb --define "_topdir /tmp/rpmb" --define "kokobin /w/bin/koko-client" --define "kokover $VER" --define "kokodir /w/packaging/linux" /w/packaging/linux/rpm/koko.spec
+            rpm=$(ls /tmp/rpmb/RPMS/x86_64/koko-*.rpm)
+            rpm -qpl "$rpm"
+            dnf install -y "$rpm"
+            test -x /usr/bin/koko
+            desktop-file-validate /usr/share/applications/chat.koko.koko.desktop
+            rpm -q koko
+            dnf remove -y koko
+            test ! -e /usr/bin/koko
+            cp "$rpm" /w/
+          '
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-rpm, path: "koko-*.rpm" }
+  pkg-appimage:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: build the AppImage
+        run: |
+          chmod +x bin/koko-client
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool && sudo mv appimagetool /usr/local/bin/appimagetool
+          packaging/linux/appimage.sh bin/koko-client "$VER" koko-x86_64.AppImage
+          ls -l koko-x86_64.AppImage
+      - name: unpack it and check what is inside
+        run: |
+          chmod +x koko-x86_64.AppImage
+          ./koko-x86_64.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/usr/bin/koko
+          test -f squashfs-root/chat.koko.koko.desktop
+          sudo apt-get install -y desktop-file-utils
+          desktop-file-validate squashfs-root/chat.koko.koko.desktop
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-appimage, path: koko-x86_64.AppImage }
+  pkg-flatpak:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: install flatpak tooling
+        run: |
+          sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: build the bundle
+        run: |
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          cp bin/koko-client koko-client && chmod +x koko-client
+          sed -i "s/stage.sh koko-client \/app \/app [0-9.]*/stage.sh koko-client \/app \/app $VER/" packaging/flatpak/chat.koko.koko.yml
+          flatpak-builder --user --force-clean --install-deps-from=flathub --repo=repo build-dir packaging/flatpak/chat.koko.koko.yml
+          flatpak build-bundle repo koko-x86_64.flatpak chat.koko.koko
+          ls -l koko-x86_64.flatpak
+      - name: install the bundle and look inside
+        run: |
+          flatpak --user install -y koko-x86_64.flatpak
+          flatpak info --user chat.koko.koko
+          flatpak run --user --command=ls chat.koko.koko /app/bin
+          flatpak run --user --command=ls chat.koko.koko /app/share/applications
+          flatpak uninstall --user -y chat.koko.koko
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-flatpak, path: koko-x86_64.flatpak }
+  pkg-arch:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: makepkg and install both PKGBUILDs inside Arch (sources swapped for local copies)
+        run: |
+          cp bin/koko-client koko-client-linux-x86_64
+          git archive --prefix=koko-4/ -o koko-4.tar.gz HEAD
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          docker run --rm -v "$PWD:/w" -e VER="$VER" archlinux:latest bash -euxo pipefail -c '
+            pacman -Syu --noconfirm base-devel git cargo libxkbcommon wayland libx11
+            useradd -m builder
+            for p in koko-bin koko; do
+              mkdir -p /home/builder/$p
+              cp /w/packaging/arch/$p/PKGBUILD /home/builder/$p/
+              cp /w/koko-client-linux-x86_64 /w/koko-4.tar.gz /home/builder/$p/
+              sed -i -E "s#https://github.com/74mdi/koko/releases/download/v4/koko-client-linux-x86_64#file:///home/builder/$p/koko-client-linux-x86_64#; s#https://github.com/74mdi/koko/archive/refs/tags/v4.tar.gz#file:///home/builder/$p/koko-4.tar.gz#; s#^pkgver=.*#pkgver=$VER#" /home/builder/$p/PKGBUILD
+              chown -R builder /home/builder/$p
+              su builder -c "cd /home/builder/$p && makepkg -f --nodeps"
+              pacman -U --noconfirm /home/builder/$p/*.pkg.tar.zst
+              test -x /usr/bin/koko
+              pacman -Ql $p | grep -E "bin/koko|applications"
+              pacman -R --noconfirm $p
+              test ! -e /usr/bin/koko
+            done
+          '
+  pkg-windows:
+    needs: desktop
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-windows, path: bin }
+      - name: build the installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1).Line.Split('"')[1]
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" "/DSourceExe=$PWD\bin\koko-client.exe" packaging\windows\koko.iss
+          Get-Item packaging\windows\out\koko-setup-windows-x64.exe | Select-Object Name, Length
+      - name: silent install, check the shortcuts, uninstall
+        shell: pwsh
+        run: |
+          $setup = "$PWD\packaging\windows\out\koko-setup-windows-x64.exe"
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\koko"
+          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\koko.lnk"
+          $desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'koko.lnk'
+          foreach ($p in @("$app\koko.exe", "$app\koko.ico", $menu, $desk)) { if (-not (Test-Path $p)) { Get-Content install.log -Tail 40; throw "missing $p" } else { "ok $p" } }
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          foreach ($p in @("$app\koko.exe", $menu, $desk)) { if (Test-Path $p) { throw "still there after uninstall: $p" } }
+          "uninstall clean"
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-windows, path: packaging/windows/out/koko-setup-windows-x64.exe }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [server, desktop, android-apk, ios-ipa]
+    needs: [server, desktop, android-apk, ios-ipa, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: dist }
       - name: gather files
@@ -129,6 +292,11 @@ jobs:
           cp dist/koko-desktop-macos/koko-client out/koko-client-macos
           cp dist/koko-desktop-windows/koko-client.exe out/koko-client-windows.exe
           cp dist/koko-ipa-unsigned/koko-unsigned.ipa out/koko-unsigned.ipa
+          cp dist/koko-pkg-deb/*.deb dist/koko-pkg-rpm/*.rpm out/
+          cp dist/koko-pkg-appimage/koko-x86_64.AppImage dist/koko-pkg-flatpak/koko-x86_64.flatpak out/
+          cp dist/koko-pkg-windows/koko-setup-windows-x64.exe out/
+          cp packaging/arch/koko-bin/PKGBUILD out/PKGBUILD-koko-bin
+          cp packaging/arch/koko/PKGBUILD out/PKGBUILD-koko
           find dist/koko-apk -name '*.apk' -exec cp {} out/ \;
           cd out && sha256sum * > SHA256SUMS && ls -l
       - uses: softprops/action-gh-release@v2
