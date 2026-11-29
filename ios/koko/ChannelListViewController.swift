@@ -44,6 +44,24 @@ final class ChannelListViewController: UITableViewController {
         present(a, animated: true)
     }
 
+    private func confirmLeave(_ s: FfiServer) {
+        let a = UIAlertController(title: "leave \(s.name)?", message: "You can rejoin with a new invite.", preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "leave", style: .destructive) { _ in Core.shared.run({ try $0.leaveServer(serverId: s.id) }, done: self.failed) })
+        a.addAction(UIAlertAction(title: "cancel", style: .cancel))
+        present(a, animated: true)
+    }
+
+    private func confirmDelete(_ s: FfiServer) {
+        let a = UIAlertController(title: "delete \(s.name)?", message: "Every channel and message goes, for everyone. This cannot be undone. Type its name to confirm.", preferredStyle: .alert)
+        a.addTextField { $0.placeholder = "server name"; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
+        a.addAction(UIAlertAction(title: "delete", style: .destructive) { _ in
+            guard a.textFields?.first?.text == s.name else { return }
+            Core.shared.run({ try $0.deleteServer(serverId: s.id, name: s.name) }, done: self.failed)
+        })
+        a.addAction(UIAlertAction(title: "cancel", style: .cancel))
+        present(a, animated: true)
+    }
+
     @objc private func plus() {
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: "new server", style: .default) { _ in
@@ -61,6 +79,9 @@ final class ChannelListViewController: UITableViewController {
             })
             sheet.addAction(UIAlertAction(title: "invite link for \(s.name)", style: .default) { _ in
                 Core.shared.run({ c in let code = try c.createInvite(serverId: s.id); DispatchQueue.main.async { UIPasteboard.general.string = code; self.failed(NSError(domain: "koko", code: 0, userInfo: [NSLocalizedDescriptionKey: "invite code copied: \(code)"])) } }, done: { _ in })
+            })
+            sheet.addAction(UIAlertAction(title: s.role == .owner ? "delete \(s.name)" : "leave \(s.name)", style: .destructive) { _ in
+                s.role == .owner ? self.confirmDelete(s) : self.confirmLeave(s)
             })
         }
         sheet.addAction(UIAlertAction(title: "cancel", style: .cancel))
