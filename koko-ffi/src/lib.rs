@@ -102,6 +102,26 @@ pub struct FfiAppearance {
     pub accent: String,
 }
 
+/// A server's rail icon: one letter, a font name (sans, serif, mono, cursive) and `#rrggbb` colors.
+#[derive(uniffi::Record, Clone)]
+pub struct FfiIcon {
+    pub letter: String,
+    pub font: String,
+    pub fg: String,
+    pub bg: String,
+}
+
+/// What the server knows about one member.
+#[derive(uniffi::Record)]
+pub struct FfiMemberInfo {
+    pub username: String,
+    pub role: FfiRole,
+    pub joined: i64,
+    pub account_created: i64,
+    pub messages: i64,
+    pub online: bool,
+}
+
 #[derive(uniffi::Record)]
 pub struct FfiCategory {
     pub id: i64,
@@ -116,6 +136,7 @@ pub struct FfiServer {
     pub channels: Vec<FfiChannel>,
     pub members: Vec<FfiMember>,
     pub categories: Vec<FfiCategory>,
+    pub icon: Option<FfiIcon>,
 }
 
 #[derive(uniffi::Record)]
@@ -139,6 +160,7 @@ impl From<core::State> for FfiState {
                     channels: v.channels.into_iter().map(Into::into).collect(),
                     members: v.members.into_iter().map(|(username, role)| FfiMember { username, role: role.into() }).collect(),
                     categories: v.categories.into_iter().map(|c| FfiCategory { id: c.id, name: c.name }).collect(),
+                    icon: v.icon.map(|i| FfiIcon { letter: i.letter, font: i.font, fg: i.fg, bg: i.bg }),
                 })
                 .collect(),
             dms: s.dms.into_iter().map(Into::into).collect(),
@@ -311,6 +333,43 @@ impl KokoCore {
 
     pub fn search(&self, query: String, channel_id: Option<i64>, server_id: Option<i64>, limit: u32) -> Vec<FfiMessage> {
         self.core.search(&query, channel_id, server_id, limit as usize).into_iter().map(Into::into).collect()
+    }
+
+    /// Renames the server and sets its icon. Admins only; the server rejects anyone else.
+    pub async fn update_server(&self, server_id: i64, name: Option<String>, icon: Option<FfiIcon>) -> Result<(), FfiError> {
+        let icon = icon.map(|i| Some(core::ServerIcon { letter: i.letter, font: i.font, fg: i.fg, bg: i.bg }));
+        Ok(self.core.update_server(server_id, name, icon).await?)
+    }
+
+    pub async fn clear_server_icon(&self, server_id: i64) -> Result<(), FfiError> {
+        Ok(self.core.update_server(server_id, None, Some(None)).await?)
+    }
+
+    pub async fn rename_channel(&self, channel_id: i64, name: String) -> Result<(), FfiError> {
+        Ok(self.core.rename_channel(channel_id, &name).await?)
+    }
+
+    pub async fn delete_channel(&self, channel_id: i64) -> Result<(), FfiError> {
+        Ok(self.core.delete_channel(channel_id).await?)
+    }
+
+    pub async fn rename_category(&self, id: i64, name: String) -> Result<(), FfiError> {
+        Ok(self.core.rename_category(id, &name).await?)
+    }
+
+    pub async fn delete_category(&self, id: i64) -> Result<(), FfiError> {
+        Ok(self.core.delete_category(id).await?)
+    }
+
+    pub async fn member_info(&self, server_id: i64, username: String) -> Result<FfiMemberInfo, FfiError> {
+        let i = self.core.member_info(server_id, &username).await?;
+        let role = match i.role.as_str() { "owner" => FfiRole::Owner, "admin" => FfiRole::Admin, _ => FfiRole::Member };
+        Ok(FfiMemberInfo { username: i.username, role, joined: i.joined, account_created: i.account_created, messages: i.messages, online: i.online })
+    }
+
+    /// Usernames starting with the text, for the new message search. Empty when offline.
+    pub async fn search_users(&self, query: String) -> Vec<String> {
+        self.core.search_users(&query).await
     }
 
     pub async fn create_server(&self, name: String) -> Result<i64, FfiError> {
