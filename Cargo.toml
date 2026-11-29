@@ -14,3 +14,7 @@ codegen-units = 1
 strip = true
 panic = "abort"
 opt-level = "s"
+
+# Full-frame repaint instead of buffer-age damage redraws, see vendor/iced_tiny_skia.
+[patch.crates-io]
+iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
