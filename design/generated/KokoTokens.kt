@@ -118,6 +118,7 @@ object KokoTokens {
     const val SIZE_LIST = 232
     const val SIZE_MEMBERS = 216
     const val SIZE_ROW_HEIGHT = 36
+    val ACCENTS: List<Pair<String, Color>> = listOf("blue" to Color(0xFF8FB4E8), "green" to Color(0xFF8FD0A0), "amber" to Color(0xFFE6C274), "rose" to Color(0xFFD897B8), "violet" to Color(0xFFB897D8), "teal" to Color(0xFF97D8D8))
     const val TEXT_XS = 11
     const val TEXT_SM = 12
     const val TEXT_BASE = 13
