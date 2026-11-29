@@ -21,7 +21,7 @@
 
 <section class="host">
   <h2>Run your own server</h2>
-  <p>One line on a Debian machine installs Bun, sets up a service that survives reboots, and prints your server link. Run it again to update.</p>
+  <p>One line on a Debian machine installs Bun, sets up a service that survives reboots, and prints your server link. It then updates itself every night and rolls back if the new version does not start; set KOKO_AUTOUPDATE=0 to turn that off.</p>
   <InstallCmd />
   <p class="fine">Debian only for now. It runs the Bun server; the Rust server is the canonical one. <a href="/docs/self-hosting">Self-hosting guide</a>. <a href="/install.sh">Read the script first</a>.</p>
 </section>
