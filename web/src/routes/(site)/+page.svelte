@@ -17,15 +17,13 @@
 
 <section>
   <h2>Screenshots</h2>
-  <p class="fine">Real renders at 4K: the Linux desktop client, and the Android app on an emulator.</p>
+  <p class="fine">Real renders: the Linux desktop client, and the Android app on an emulator set to a Galaxy S24 Ultra screen (1440 x 3120, 505 dpi), system bars cropped.</p>
   <div class="shots">
     <img src="/screenshots/desktop-chat.webp" width="3840" height="2160" alt="The desktop client showing the general channel of a demo server" />
-    <img src="/screenshots/desktop-settings.webp" width="3840" height="2160" alt="The desktop appearance dialog with themes, accent colors and shapes" loading="lazy" />
   </div>
   <div class="shots phones">
-    <img src="/screenshots/android-chat.webp" width="2160" height="3552" alt="The Android app showing a channel" loading="lazy" />
-    <img src="/screenshots/android-channels.webp" width="2160" height="3552" alt="The Android app channel list" loading="lazy" />
-    <img src="/screenshots/android-appearance.webp" width="2160" height="3552" alt="The Android appearance sheet" loading="lazy" />
+    <img src="/screenshots/android-chat.webp" width="1440" height="2890" alt="The Android app showing a channel" loading="lazy" />
+    <img src="/screenshots/android-appearance.webp" width="1440" height="2890" alt="The Android appearance sheet" loading="lazy" />
   </div>
 </section>
 
