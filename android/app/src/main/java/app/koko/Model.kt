@@ -48,6 +48,9 @@ class Model(private val app: App) : ViewModel() {
         }
     }
 
+    /** The generated errors print as "reason=...", show only the reason. */
+    private fun clean(e: Exception): String? = e.message?.removePrefix("reason=")
+
     private fun refresh() { state = core.state(); online = core.isOnline() }
 
     private fun reload() {
@@ -64,7 +67,7 @@ class Model(private val app: App) : ViewModel() {
                 core.signIn(server.trim(), user.trim(), pass, register)
                 core.sessionToken()?.let { store.save(server.trim(), user.trim(), it) }
                 loggedIn = true; refresh(); ConnectionService.start(app); Push.register(app)
-            } catch (e: Exception) { error = e.message ?: "sign in failed" }
+            } catch (e: Exception) { error = clean(e) ?: "sign in failed" }
             busy = false
         }
     }
@@ -82,7 +85,7 @@ class Model(private val app: App) : ViewModel() {
         if (channel != null) {
             reload()
             viewModelScope.launch {
-                try { core.page(channel, null, 50u); reload() } catch (e: Exception) { error = e.message }
+                try { core.page(channel, null, 50u); reload() } catch (e: Exception) { error = clean(e) }
             }
         }
     }
@@ -90,7 +93,7 @@ class Model(private val app: App) : ViewModel() {
     val inviteRe = Regex("""invite code ([A-Za-z0-9]+)""")
 
     fun join(code: String) = viewModelScope.launch {
-        try { core.joinServer(code); refresh() } catch (e: Exception) { error = e.message }
+        try { core.joinServer(code); refresh() } catch (e: Exception) { error = clean(e) }
     }
 
     /** /invite shows a code, /invite name DMs it, /kick name removes a member. Same grammar as desktop. */
@@ -108,14 +111,14 @@ class Model(private val app: App) : ViewModel() {
                         core.send(dm, "Join ${sv.name} with invite code $code", null)
                         notice = "Invite sent to ${parts[1]}"
                     }
-                } catch (e: Exception) { error = e.message }
+                } catch (e: Exception) { error = clean(e) }
             }
             "/kick" -> viewModelScope.launch {
                 try {
                     val sv = server ?: throw IllegalStateException("not in a server channel")
                     if (parts.size < 2) throw IllegalArgumentException("usage: /kick name")
                     core.kick(sv.id, parts[1]); notice = "Kicked ${parts[1]}"
-                } catch (e: Exception) { error = e.message }
+                } catch (e: Exception) { error = clean(e) }
             }
             else -> return false
         }
@@ -126,6 +129,6 @@ class Model(private val app: App) : ViewModel() {
         val id = channelId ?: return
         if (text.isBlank()) return
         if (text.startsWith("/") && slash(id, text)) return
-        try { core.send(id, text.trim(), null); reload() } catch (e: Exception) { error = e.message }
+        try { core.send(id, text.trim(), null); reload() } catch (e: Exception) { error = clean(e) }
     }
 }
