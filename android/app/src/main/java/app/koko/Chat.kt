@@ -69,7 +69,7 @@ fun ChatScreen(m: Model) {
     val away by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        TopBar(name, m.online) { m.open(null) }
+        TopBar(name, m.online, onMenu = { m.open(null) }, onSettings = { m.settingsOpen = true })
         (m.notice ?: m.error)?.let { Notice(it) { m.notice = null; m.error = null } }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val fs = LocalDensity.current.fontScale
@@ -99,7 +99,7 @@ fun ChatScreen(m: Model) {
 }
 
 @Composable
-private fun TopBar(title: String, online: Boolean, onMenu: () -> Unit) {
+private fun TopBar(title: String, online: Boolean, onMenu: () -> Unit, onSettings: () -> Unit) {
     val c = Koko.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn("menu", "channels", onMenu)
@@ -108,6 +108,7 @@ private fun TopBar(title: String, online: Boolean, onMenu: () -> Unit) {
         Box(Modifier.size(KokoTokens.TOUCH_MIN.dp).semantics { contentDescription = state }, contentAlignment = Alignment.Center) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (online) c.ok else c.warn))
         }
+        IconBtn("settings", "appearance", onSettings)
     }
 }
 

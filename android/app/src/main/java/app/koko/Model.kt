@@ -10,6 +10,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import uniffi.koko_ffi.*
 
+private val themes = setOf("system", "light", "dark", "amoled", "contrast")
+private val shapes = setOf("rounded", "sharp", "pill")
+
 class Model(private val app: App) : ViewModel() {
     private val store = app.store
     val core: KokoCore = app.core
@@ -25,6 +28,12 @@ class Model(private val app: App) : ViewModel() {
     val messages = mutableStateListOf<FfiMessage>()
     var notice by mutableStateOf<String?>(null)
     var typing by mutableStateOf<String?>(null)
+    var theme by mutableStateOf(app.prefs.theme)
+    var shape by mutableStateOf(app.prefs.shape)
+    var accent by mutableStateOf(app.prefs.accent)
+    var notifyOn by mutableStateOf(app.prefs.notify)
+    var hideText by mutableStateOf(app.prefs.hideText)
+    var settingsOpen by mutableStateOf(false)
     var reply by mutableStateOf<FfiMessage?>(null)
     var editing by mutableStateOf<FfiMessage?>(null)
     /** Unread count the channel had when it was opened, for the divider. */
@@ -34,7 +43,7 @@ class Model(private val app: App) : ViewModel() {
 
     init {
         app.subscribe(listener)
-        if (store.load() != null) { loggedIn = true; refresh(); ConnectionService.start(app); Push.register(app) }
+        if (store.load() != null) { loggedIn = true; syncAppearance(); refresh(); ConnectionService.start(app); Push.register(app) }
     }
 
     override fun onCleared() { app.unsubscribe(listener) }
@@ -72,7 +81,7 @@ class Model(private val app: App) : ViewModel() {
             try {
                 core.signIn(server.trim(), user.trim(), pass, register)
                 core.sessionToken()?.let { store.save(server.trim(), user.trim(), it) }
-                loggedIn = true; refresh(); ConnectionService.start(app); Push.register(app)
+                loggedIn = true; syncAppearance(); refresh(); ConnectionService.start(app); Push.register(app)
             } catch (e: Exception) { error = clean(e) ?: "sign in failed" }
             busy = false
         }
@@ -149,6 +158,27 @@ class Model(private val app: App) : ViewModel() {
             reply = null; editing = null; reload()
         } catch (e: Exception) { error = clean(e) }
     }
+
+    private fun applyAppearance(t: String, sh: String, ac: String) {
+        theme = t; shape = sh; accent = ac
+        app.prefs.theme = t; app.prefs.shape = sh; app.prefs.accent = ac
+    }
+
+    /** A change made here: apply, remember on the device, and send it to the account so other devices follow. */
+    fun setAppearance(t: String = theme, sh: String = shape, ac: String = accent) {
+        applyAppearance(t, sh, ac)
+        viewModelScope.launch { try { core.appearanceSet(t, sh, ac) } catch (_: Exception) {} }
+    }
+
+    /** The account's value wins. With none stored yet, publish this device's. */
+    private fun syncAppearance() = viewModelScope.launch {
+        val a = try { core.appearanceGet() } catch (_: Exception) { return@launch }
+        if (a != null) applyAppearance(a.theme.takeIf { it in themes } ?: "system", a.shape.takeIf { it in shapes } ?: "sharp", a.accent)
+        else if (theme != "system" || shape != "sharp" || accent.isNotEmpty()) try { core.appearanceSet(theme, shape, accent) } catch (_: Exception) {}
+    }
+
+    fun changeNotify(on: Boolean) { notifyOn = on; app.prefs.notify = on }
+    fun changeHideText(on: Boolean) { hideText = on; app.prefs.hideText = on }
 
     fun delete(m: FfiMessage) {
         try { core.delete(m.id) } catch (e: Exception) { error = clean(e) }
