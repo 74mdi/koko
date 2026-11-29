@@ -6,14 +6,14 @@ A small Discord-style chat app. Servers, channels, direct messages, invites and 
 
 ## Screenshots
 
-4K renders. Desktop client (Linux), a channel and the appearance dialog:
+Desktop client (Linux, 3840 x 2160), a channel and the appearance dialog:
 
 ![Desktop chat](docs/screenshots/desktop-chat.webp)
 ![Desktop appearance dialog](docs/screenshots/desktop-settings.webp)
 
-Android app on an emulator, a channel, the channel list and the appearance sheet:
+Android app on an emulator set to a Galaxy S24 Ultra screen (1440 x 3120, 505 dpi), system bars cropped, a channel and the appearance sheet:
 
-<img src="docs/screenshots/android-chat.webp" alt="Android channel" width="260"> <img src="docs/screenshots/android-channels.webp" alt="Android channel list" width="260"> <img src="docs/screenshots/android-appearance.webp" alt="Android appearance sheet" width="260">
+<img src="docs/screenshots/android-chat.webp" alt="Android channel" width="260"> <img src="docs/screenshots/android-appearance.webp" alt="Android appearance sheet" width="260">
 
 ## No end-to-end encryption
 
@@ -37,7 +37,7 @@ Messages are not end-to-end encrypted. The server stores message text in plain f
 | `design/` | One design system (tokens, icons, Paper Mono) for every client | generated outputs checked by `gen.py --check` |
 | `web/` | SvelteKit site, docs and web client. You build and host it yourself. | see its own README |
 
-Not done: push on iPhone, themes and member management on iPhone, a tray icon on Linux. The tray on Windows and macOS only compiles, I haven't run it there. The page "Clients" in `web/docs/clients.md` says what each client can and can't do, and `docs/android-parity.md` lists the Android gaps one by one.
+Not done: push on iPhone, themes and member management on iPhone. The tray icon on all three desktop systems only compiles in CI, I haven't seen it run. The page "Clients" in `web/docs/clients.md` says what each client can and can't do, and `docs/android-parity.md` lists the Android gaps one by one.
 
 ## Build and run
 
