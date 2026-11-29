@@ -94,6 +94,14 @@ pub struct FfiMember {
     pub role: FfiRole,
 }
 
+/// The account's synced look: theme name, shape name and an accent as `#rrggbb` or empty.
+#[derive(uniffi::Record)]
+pub struct FfiAppearance {
+    pub theme: String,
+    pub shape: String,
+    pub accent: String,
+}
+
 #[derive(uniffi::Record)]
 pub struct FfiCategory {
     pub id: i64,
@@ -347,6 +355,14 @@ impl KokoCore {
 
     pub async fn kick(&self, server_id: i64, username: String) -> Result<(), FfiError> {
         Ok(self.core.kick(server_id, &username).await?)
+    }
+
+    pub async fn appearance_get(&self) -> Option<FfiAppearance> {
+        self.core.appearance_get().await.map(|(theme, shape, accent)| FfiAppearance { theme, shape, accent })
+    }
+
+    pub async fn appearance_set(&self, theme: String, shape: String, accent: String) -> Result<(), FfiError> {
+        Ok(self.core.appearance_set(&theme, &shape, &accent).await?)
     }
 }
 
