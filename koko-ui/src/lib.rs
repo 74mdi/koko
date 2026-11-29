@@ -1,5 +1,7 @@
 //! Koko desktop UI: an iced view over `koko-client-core`. All chat logic lives in the core.
 mod app;
+#[cfg(any(windows, target_os = "macos"))]
+mod tray;
 pub mod anim;
 pub mod appearance;
 pub mod icons;

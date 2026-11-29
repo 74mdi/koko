@@ -48,6 +48,25 @@ fn data_dir() -> PathBuf {
     dir
 }
 
+/// What the tray asks for. Only Windows and macOS ever send these.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+pub(crate) enum Action {
+    Open,
+    Quit,
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn tray_create() -> bool {
+    crate::tray::create()
+}
+
+/// Linux has no tray, see tray.rs.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn tray_create() -> bool {
+    false
+}
+
 pub fn run() -> iced::Result {
     iced::application(App::boot, App::update, App::view)
         .title("Koko")
@@ -57,6 +76,7 @@ pub fn run() -> iced::Result {
         .font(FONT_MEDIUM)
         .default_font(FAMILY)
         .window_size(Size::new(1100.0, 720.0))
+        .exit_on_close_request(false)
         .run()
 }
 
@@ -95,6 +115,7 @@ impl Hash for CoreKey {
 
 struct App {
     core: Core,
+    tray_on: bool,
     signed_in: bool,
     // sign-in form
     server_in: String,
@@ -151,6 +172,10 @@ struct App {
 
 #[derive(Debug, Clone)]
 enum Msg {
+    TrayInit,
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+    Tray(Action),
+    CloseRequested(iced::window::Id),
     ServerIn(String),
     UserIn(String),
     PassIn(String),
@@ -303,6 +328,7 @@ impl App {
         let pal: &'static Palette = Box::leak(Box::new(ap.palette()));
         let info = core.session_info();
         let app = App {
+            tray_on: false,
             signed_in: info.is_some(),
             server_in: info.map(|i| i.server).unwrap_or_else(|| "http://127.0.0.1:8080".into()),
             state: core.state(),
@@ -354,7 +380,7 @@ impl App {
             notice_since: None,
         };
         let mut app = app;
-        let t = Task::batch([app.first_channel(), app.sync_pull()]);
+        let t = Task::batch([app.first_channel(), app.sync_pull(), Task::done(Msg::TrayInit)]);
         (app, t)
     }
 
@@ -525,6 +551,20 @@ impl App {
     }
 
     fn update_inner(&mut self, msg: Msg) -> Task<Msg> {
+        // Window and tray plumbing. These return early because they produce their own tasks.
+        match msg {
+            Msg::TrayInit => {
+                self.tray_on = tray_create();
+                return Task::none();
+            }
+            Msg::Tray(Action::Open) => {
+                return iced::window::oldest().and_then(|id| Task::batch([iced::window::set_mode(id, iced::window::Mode::Windowed), iced::window::gain_focus(id)]));
+            }
+            Msg::Tray(Action::Quit) => return iced::exit(),
+            // With a tray, closing the window hides it. Without one, closing quits, as before.
+            Msg::CloseRequested(id) => return if self.tray_on { iced::window::set_mode(id, iced::window::Mode::Hidden) } else { iced::window::close(id) },
+            _ => {}
+        }
         match msg {
             Msg::ServerIn(v) => self.server_in = v,
             Msg::UserIn(v) => self.user_in = v,
@@ -821,6 +861,8 @@ impl App {
                 self.notice = None;
                 self.notice_since = None;
             }
+            // Answered at the top of this function.
+            Msg::TrayInit | Msg::Tray(_) | Msg::CloseRequested(_) => {}
             // Esc closes the topmost layer: member card, then dialog, then the error toast.
             Msg::Escape => {
                 if self.msg_menu.is_some() {
@@ -1026,7 +1068,11 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Msg> {
-        let mut subs = vec![iced::window::resize_events().map(|(_, s)| Msg::Resized(s)), Subscription::run_with(CoreKey(self.core.clone()), core_events).map(Msg::Core)];
+        let mut subs = vec![iced::window::close_requests().map(Msg::CloseRequested), iced::window::resize_events().map(|(_, s)| Msg::Resized(s)), Subscription::run_with(CoreKey(self.core.clone()), core_events).map(Msg::Core)];
+        #[cfg(any(windows, target_os = "macos"))]
+        if self.tray_on {
+            subs.push(Subscription::run(crate::tray::events).map(Msg::Tray));
+        }
         if !self.typing.is_empty() || (self.notice.is_some() && self.signed_in) {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Msg::Tick));
         }
