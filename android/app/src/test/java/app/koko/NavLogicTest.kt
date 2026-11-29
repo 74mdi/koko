@@ -15,11 +15,11 @@ class NavLogicTest {
         assertEquals(Panes.DESKTOP, Panes.of(1200f))
     }
 
-    @Test fun sectionsPutUncategorisedFirst() {
+    @Test fun sectionsPutUncategorisedFirstThenNewestCategory() {
         val s = FfiServer(1, "s", FfiRole.OWNER, listOf(ch(1, 7), ch(2), ch(3, 7), ch(4, 8)), emptyList(), listOf(FfiCategory(7, "a"), FfiCategory(8, "b")), null)
         val out = sections(s)
-        assertEquals(listOf(null, "a", "b"), out.map { it.title })
-        assertEquals(listOf(listOf(2L), listOf(1L, 3L), listOf(4L)), out.map { sec -> sec.channels.map { it.id } })
+        assertEquals(listOf(null, "b", "a"), out.map { it.title })
+        assertEquals(listOf(listOf(2L), listOf(4L), listOf(1L, 3L)), out.map { sec -> sec.channels.map { it.id } })
     }
 
     @Test fun membersAreOrderedByRoleThenName() {
