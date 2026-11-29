@@ -8,7 +8,7 @@ Runs in any modern browser, and can be added to the home screen on a phone. You 
 
 ## Desktop (Linux, Windows, macOS)
 
-![Desktop client](/screenshots/desktop-chat.png)
+![Desktop client](/screenshots/desktop-chat.webp)
 
 One program, `koko-client`, built with iced. Four themes, accent colors, three shapes. Notifications use what the system has: `notify-send` on Linux, `osascript` on macOS, a PowerShell balloon on Windows. In the appearance dialog you can turn notifications off for this computer, hide the sender and text, and start koko when you log in.
 
@@ -16,7 +16,7 @@ Packages for Linux (.deb, .rpm, AppImage, Flatpak, Arch PKGBUILDs) and a Windows
 
 ## Android
 
-![Android appearance dialog](/screenshots/android-appearance.png)
+![Android channel](/screenshots/android-chat.webp)
 
 A native app (Kotlin and Compose) on top of the same Rust core. Android 8 and up. It keeps a small foreground service open so messages arrive without Google services. If you run a UnifiedPush distributor you can use that too. There is no Firebase and no Google dependency.
 

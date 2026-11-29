@@ -6,16 +6,14 @@ A small Discord-style chat app. Servers, channels, direct messages, invites and 
 
 ## Screenshots
 
-Desktop client (Linux), a channel and the appearance dialog:
+4K renders. Desktop client (Linux), a channel and the appearance dialog:
 
-![Desktop chat](docs/screenshots/desktop-chat.png)
-![Desktop appearance dialog](docs/screenshots/desktop-settings.png)
+![Desktop chat](docs/screenshots/desktop-chat.webp)
+![Desktop appearance dialog](docs/screenshots/desktop-settings.webp)
 
-Android app on an emulator (appearance dialog) and the website:
+Android app on an emulator, a channel, the channel list and the appearance sheet:
 
-<img src="docs/screenshots/android-appearance.png" alt="Android appearance dialog" width="270">
-
-![Website home](docs/screenshots/web-home.png)
+<img src="docs/screenshots/android-chat.webp" alt="Android channel" width="260"> <img src="docs/screenshots/android-channels.webp" alt="Android channel list" width="260"> <img src="docs/screenshots/android-appearance.webp" alt="Android appearance sheet" width="260">
 
 ## No end-to-end encryption
 
