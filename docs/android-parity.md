@@ -1,0 +1,44 @@
+# Android and desktop, side by side
+
+Checked against the Android debug build on a 720x1280 emulator and the desktop client. "Same" means I saw it work on both. "Not yet" means it is missing and I'm not pretending otherwise.
+
+## Same on both
+
+- Sign in and register, restore session on launch.
+- Servers, categories, channels, direct messages. Unread badges per channel and per server.
+- Chat: date separators, unread divider, replies with a quote chip, edit, delete, join-from-invite buttons, @mentions highlighted, typing line, offline queue that sends when you're back.
+- Username colors, admin mark, same palette and the same name-to-color rule (golden vectors tested on both sides).
+- Appearance: theme (system, light, dark, amoled, contrast), accent presets plus custom hex, shape (rounded, sharp, pill). Theme, accent and shape sync to the account.
+- Server settings: rename, glyph icon, channels, categories, members, invite link.
+- Member info: role, joined, account created, message count.
+- New message with user search.
+- Paper Mono everywhere, same tokens, generated from one file (`design/tokens.json`).
+
+## Different on purpose
+
+| Thing | Android | Desktop | Why |
+| --- | --- | --- | --- |
+| Time in the chat | local time | UTC | Phones are read where you are. Desktop showing UTC looks like a bug there and is on the list. |
+| Navigation | modal drawer under 600dp, rail and list from 600dp, member panel from 840dp | always the wide layout | Screen size. |
+| Message actions | long-press sheet, swipe right to reply | hover buttons | Touch versus mouse. |
+| Notifications | made on the device by the foreground service, with a "hide text and sender" switch | desktop notifications | Android has no push provider here: no Google, no FCM. Push is the service plus UnifiedPush. |
+
+## Not yet on Android
+
+- Older-message paging (only the latest 50 load).
+- Search across messages.
+- A members button below 840dp (members are reachable through server settings).
+- Skeleton loading rows.
+- Presence dots in the list (the member info sheet does show online or offline).
+
+## Not yet on desktop
+
+- Swipe-style quick reply (the hover button does the same job).
+- Account-level notification text hiding (Android has the switch, desktop doesn't yet).
+
+## Not verified
+
+- A real TalkBack pass.
+- Predictive back animation.
+- UnifiedPush end to end, Doze behaviour, the `/kick` flow on a device.
+- Memory and size budgets. The emulator's memory numbers are mostly the emulator itself, so I can't claim the service under 50 MB, the UI under 120 MB, or the APK under 15 MB per ABI from here. The v1 release APK built by CI was 5.3 MB. The v2 number comes from CI.
