@@ -48,4 +48,13 @@ The browser tests in `web/e2e` need Playwright and a system Chrome, and a server
 
 ## Android
 
-There is no Android app in this repository yet, so there is no APK to build. What exists: `koko-ffi`, the Rust client core exposed to Kotlin with UniFFI, and a generated Kotlin binding in `android/core-bindings` that has not been regenerated since the rename to Koko and has not been compiled with Gradle. Until the Android app lands, the web client works in a phone browser and can be installed to the home screen.
+    cargo install cargo-ndk
+    cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release -p koko-ffi
+    cargo run -p koko-ffi --features bindgen --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.so --language kotlin --out-dir android/core-bindings/generated
+    cd android && ./gradlew assembleRelease
+
+You need the Android SDK and NDK, and JDK 17. The workflow in `.github/workflows/build.yml` does exactly this.
+
+## iPhone
+
+This needs a Mac. The workflow builds `libkoko_ffi.a` for `aarch64-apple-ios`, makes the Swift bindings with `uniffi-bindgen`, then runs XcodeGen and `xcodebuild` in `ios/` with code signing off, and zips the app into an unsigned `.ipa`. Read `.github/workflows/build.yml`, the `ios-ipa` job, for the exact steps.
