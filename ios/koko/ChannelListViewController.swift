@@ -1,7 +1,7 @@
 import UIKit
 
 final class ChannelListViewController: UITableViewController {
-    private struct Row { let id: Int64; let title: String; let unread: Int64 }
+    private struct Row { let id: Int64; let title: String; let unread: Int64; var category: Int64? = nil; var cats: [FfiCategory] = [] }
     private var rows: [[Row]] = []
     private var titles: [String] = []
 
@@ -22,6 +22,7 @@ final class ChannelListViewController: UITableViewController {
                 DispatchQueue.main.async { Theme.set(theme: a.theme, accent: a.accent.isEmpty ? nil : a.accent) }
             }
         }, done: { _ in })
+        tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:))))
         reload()
     }
 
@@ -91,12 +92,38 @@ final class ChannelListViewController: UITableViewController {
         (view as? UITableViewHeaderFooterView)?.contentView.backgroundColor = Theme.palette.surface
     }
 
+    /// Per server: channels without a category first, then one section per category, newest category first.
     func reload() {
         guard let st = Core.shared.core?.state() else { return }
-        titles = st.servers.map { $0.name } + ["direct messages"]
-        rows = st.servers.map { s in s.channels.map { Row(id: $0.id, title: "# " + $0.name, unread: $0.unread) } }
+        titles = []
+        rows = []
+        for sv in st.servers {
+            let make = { (c: FfiChannel) in Row(id: c.id, title: "# " + c.name, unread: c.unread, category: c.category, cats: sv.categories) }
+            let loose = sv.channels.filter { c in !sv.categories.contains { $0.id == c.category } }
+            titles.append(sv.name)
+            rows.append(loose.map(make))
+            for cat in sv.categories.reversed() {
+                titles.append("\(sv.name) / \(cat.name)")
+                rows.append(sv.channels.filter { $0.category == cat.id }.map(make))
+            }
+        }
+        titles.append("direct messages")
         rows.append(st.dms.map { Row(id: $0.id, title: $0.name, unread: $0.unread) })
         tableView.reloadData()
+    }
+
+    /// Long-press a channel to move it into a category (admins; the server says no otherwise).
+    @objc private func pressed(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, let ip = tableView.indexPathForRow(at: g.location(in: tableView)) else { return }
+        let r = rows[ip.section][ip.row]
+        guard !r.cats.isEmpty else { return }
+        let sheet = UIAlertController(title: r.title, message: "move to", preferredStyle: .actionSheet)
+        let move = { (cat: Int64?) in Core.shared.run({ try $0.setChannelCategory(channelId: r.id, category: cat) }, done: self.failed) }
+        if r.category != nil && r.cats.contains(where: { $0.id == r.category }) { sheet.addAction(UIAlertAction(title: "no category", style: .default) { _ in move(nil) }) }
+        for cat in r.cats.reversed() where cat.id != r.category { sheet.addAction(UIAlertAction(title: cat.name, style: .default) { _ in move(cat.id) }) }
+        sheet.addAction(UIAlertAction(title: "cancel", style: .cancel))
+        sheet.popoverPresentationController?.sourceView = tableView.cellForRow(at: ip)
+        present(sheet, animated: true)
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { rows.count }
