@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
                             model.membersOf?.let { MembersSheet(model, it) }
                             model.memberOf?.let { MemberSheet(model, it.first, it.second) }
                             if (model.newMessageOpen) NewMessageSheet(model)
+                            if (model.addServerOpen) AddServerSheet(model)
                         }
                     }
                 }

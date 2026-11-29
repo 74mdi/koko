@@ -44,6 +44,7 @@ class Model(private val app: App) : ViewModel() {
     var membersOf by mutableStateOf<Long?>(null)
     var memberOf by mutableStateOf<Pair<Long, String>?>(null)
     var newMessageOpen by mutableStateOf(false)
+    var addServerOpen by mutableStateOf(false)
     var reply by mutableStateOf<FfiMessage?>(null)
     var editing by mutableStateOf<FfiMessage?>(null)
     private var presenceTick by mutableStateOf(0)
@@ -236,6 +237,11 @@ class Model(private val app: App) : ViewModel() {
     }
 
     suspend fun searchUsers(q: String): List<String> = core.searchUsers(q)
+
+    /** Opens the server the user just made or joined. */
+    private fun landOn(id: Long) { serverId = id; dmMode = false; addServerOpen = false }
+    fun createServer(name: String) = act { landOn(core.createServer(name)) }
+    fun joinWithCode(code: String) = act { landOn(core.joinServer(code)) }
 
     fun startDm(name: String) = act { open(core.openDm(name)); dmMode = true; newMessageOpen = false }
 
