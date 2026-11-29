@@ -7,7 +7,7 @@ targets:
   koko:
     type: application
     platform: iOS
-    sources: [koko, Generated]
+    sources: [koko, Generated, ../../design/generated/KokoTokens.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.koko.ios

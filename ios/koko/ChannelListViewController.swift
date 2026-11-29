@@ -9,11 +9,18 @@ final class ChannelListViewController: UITableViewController {
         super.viewDidLoad()
         title = "koko"
         navigationItem.hidesBackButton = true
-        tableView.backgroundColor = .black
+        applyTheme()
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
         navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(plus))
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "settings", style: .plain, target: self, action: #selector(settings))
         NotificationCenter.default.addObserver(self, selector: #selector(event(_:)), name: .kokoEvent, object: nil)
         Alerts.ask()
+        // Follow the theme saved on the account, like the other clients.
+        Core.shared.run({ c in
+            if let a = await c.appearanceGet() {
+                DispatchQueue.main.async { Theme.set(theme: a.theme, accent: a.accent.isEmpty ? nil : a.accent) }
+            }
+        }, done: { _ in })
         reload()
     }
 
@@ -71,6 +78,18 @@ final class ChannelListViewController: UITableViewController {
         }
     }
 
+    @objc private func applyTheme() {
+        tableView.backgroundColor = Theme.palette.bg
+        tableView.separatorColor = Theme.palette.line
+        Theme.style(navigationController)
+        tableView.reloadData()
+    }
+
+    override func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.palette.ink2
+        (view as? UITableViewHeaderFooterView)?.contentView.backgroundColor = Theme.palette.surface
+    }
+
     func reload() {
         guard let st = Core.shared.core?.state() else { return }
         titles = st.servers.map { $0.name } + ["direct messages"]
@@ -88,8 +107,9 @@ final class ChannelListViewController: UITableViewController {
         let r = rows[indexPath.section][indexPath.row]
         cell.textLabel?.text = r.title
         cell.detailTextLabel?.text = r.unread > 0 ? String(r.unread) : nil
-        cell.backgroundColor = .black
-        cell.textLabel?.textColor = .white
+        cell.backgroundColor = Theme.palette.bg
+        cell.textLabel?.textColor = Theme.palette.ink
+        cell.detailTextLabel?.textColor = Theme.palette.accent
         return cell
     }
 
