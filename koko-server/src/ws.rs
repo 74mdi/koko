@@ -10,10 +10,27 @@ use std::time::Duration;
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const PING_EVERY: Duration = Duration::from_secs(25);
+const OFFLINE_GRACE: Duration = Duration::from_secs(4);
 const DEAD_AFTER: Duration = Duration::from_secs(70);
 
 pub async fn upgrade(State(st): State<Arc<AppState>>, ws: WebSocketUpgrade) -> Response {
     ws.max_message_size(16 * 1024).max_frame_size(16 * 1024).on_upgrade(move |s| session(st, s))
+}
+
+/// One Presence frame for each peer that has a live socket right now.
+async fn send_snapshot<S>(st: &Arc<AppState>, uid: i64, tx: &mut S) -> bool
+where
+    S: futures_util::Sink<Ws> + Unpin,
+{
+    let peers = st.db.peers(uid);
+    let ids: Vec<i64> = peers.iter().map(|p| p.0).collect();
+    let on = st.hub.online_of(&ids);
+    for (id, name) in peers {
+        if on.contains(&id) && tx.send(Ws::Binary(encode(&ServerMsg::Presence { username: name, online: true }))).await.is_err() {
+            return false;
+        }
+    }
+    true
 }
 
 fn err(code: &str, message: &str) -> Ws {
@@ -59,6 +76,7 @@ async fn session(st: Arc<AppState>, socket: WebSocket) {
         return;
     };
     // Register before reading missed messages so nothing falls between the two. Clients dedupe by id.
+    let was_online = st.hub.is_online(uid);
     let Some((conn, mut out)) = st.hub.register(uid) else {
         let _ = tx.send(err("busy", "server full")).await;
         return;
@@ -68,6 +86,14 @@ async fn session(st: Arc<AppState>, socket: WebSocket) {
         Err(_) => (vec![], true),
     };
     let mut ok = tx.send(Ws::Binary(encode(&ServerMsg::Welcome { username: username.clone(), gap }))).await.is_ok();
+    if ok {
+        ok = send_snapshot(&st, uid, &mut tx).await;
+        if !was_online {
+            let ids: Vec<i64> = st.db.peers(uid).into_iter().map(|p| p.0).collect();
+            st.hub.send(&ids, encode(&ServerMsg::Presence { username: username.clone(), online: true }), None);
+        }
+    }
+    let state_changed = encode(&ServerMsg::StateChanged);
     if ok && !gap {
         for m in missed {
             if tx.send(Ws::Binary(encode(&ServerMsg::New { message: m }))).await.is_err() {
@@ -95,7 +121,11 @@ async fn session(st: Arc<AppState>, socket: WebSocket) {
             }
             frame = out.recv() => {
                 match frame {
-                    Some(f) => if tx.send(Ws::Binary((*f).clone())).await.is_err() { break },
+                    Some(f) => {
+                        if tx.send(Ws::Binary((*f).clone())).await.is_err() { break }
+                        // Membership changed: who this user can see changed too, so tell them who is online now.
+                        if *f == state_changed && !send_snapshot(&st, uid, &mut tx).await { break }
+                    }
                     None => break,
                 }
             }
@@ -105,7 +135,17 @@ async fn session(st: Arc<AppState>, socket: WebSocket) {
             }
         }
     }
-    st.hub.unregister(uid, conn);
+    if st.hub.unregister(uid, conn) {
+        // A short grace so a reconnect after a network blip does not flash offline then online.
+        let st = st.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(OFFLINE_GRACE).await;
+            if !st.hub.is_online(uid) {
+                let ids: Vec<i64> = st.db.peers(uid).into_iter().map(|p| p.0).collect();
+                st.hub.send(&ids, encode(&ServerMsg::Presence { username, online: false }), None);
+            }
+        });
+    }
 }
 
 /// Returns a frame for this connection only; broadcasts go through the hub.

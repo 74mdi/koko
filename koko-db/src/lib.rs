@@ -489,6 +489,16 @@ impl Db {
         s.query_map([cid], |r| r.get(0)).map(|it| it.flatten().collect()).unwrap_or_default()
     }
 
+    /// Everyone who shares a server or a DM with `uid`, with usernames. They are the audience for presence.
+    pub fn peers(&self, uid: i64) -> Vec<(i64, String)> {
+        let c = self.c();
+        let q = "SELECT u.id, u.username FROM users u WHERE u.id<>?1 AND (\
+            EXISTS(SELECT 1 FROM members a JOIN members b ON a.server_id=b.server_id WHERE a.user_id=?1 AND b.user_id=u.id) OR \
+            EXISTS(SELECT 1 FROM dm_members a JOIN dm_members b ON a.channel_id=b.channel_id WHERE a.user_id=?1 AND b.user_id=u.id))";
+        let mut s = match c.prepare(q) { Ok(s) => s, Err(_) => return vec![] };
+        s.query_map([uid], |r| Ok((r.get(0)?, r.get(1)?))).map(|it| it.flatten().collect()).unwrap_or_default()
+    }
+
     fn can_see(c: &Connection, uid: i64, cid: i64) -> bool {
         c.query_row(
             "SELECT 1 FROM channels ch WHERE ch.id=?1 AND ((ch.server_id IS NOT NULL AND EXISTS(SELECT 1 FROM members m WHERE m.server_id=ch.server_id AND m.user_id=?2)) OR (ch.server_id IS NULL AND EXISTS(SELECT 1 FROM dm_members d WHERE d.channel_id=ch.id AND d.user_id=?2)))",
