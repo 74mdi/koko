@@ -14,10 +14,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-unknown-linux-musl }
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p koko-server --features push
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      # Static musl, so the server runs on any x86_64 Linux whatever its glibc, or none (Alpine).
+      - run: cargo build --release --locked -p koko-server --features push --target x86_64-unknown-linux-musl
+      - name: the server is a static binary
+        run: |
+          bin=target/x86_64-unknown-linux-musl/release/koko-server
+          file "$bin" | tee /dev/stderr | grep -q "statically linked"
+          ! ldd "$bin"
       - uses: actions/upload-artifact@v4
-        with: { name: koko-server-linux, path: target/release/koko-server }
+        with: { name: koko-server-linux, path: target/x86_64-unknown-linux-musl/release/koko-server }
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -27,15 +35,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.ref_type == 'tag' && '[{"os":"ubuntu-latest","name":"linux","file":"koko-client"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"},{"os":"macos-latest","name":"macos","file":"koko-client"}]' || '[{"os":"ubuntu-latest","name":"linux","file":"koko-client"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"}]') }}
+        include: ${{ fromJSON(github.ref_type == 'tag' && '[{"os":"ubuntu-latest","name":"linux","file":"koko-client","container":"debian:11"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"},{"os":"macos-latest","name":"macos","file":"koko-client"}]' || '[{"os":"ubuntu-latest","name":"linux","file":"koko-client","container":"debian:11"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"}]') }}
     runs-on: ${{ matrix.os }}
+    # Linux builds in Debian 11 (glibc 2.31), so the binary also runs on older distros. A runner image would link its own, much newer glibc.
+    container: ${{ matrix.container }}
     steps:
+      - if: matrix.name == 'linux'
+        run: apt-get update && apt-get install -y build-essential curl ca-certificates git libxkbcommon-dev libwayland-dev libx11-dev
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev
       - run: cargo build --release --locked -p koko-client
+      - name: binary needs glibc 2.31 or older
+        if: matrix.name == 'linux'
+        run: |
+          newest=$(objdump -T target/release/koko-client | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          echo "newest glibc symbol: $newest"
+          test "$(printf '%s\n2.31\n' "$newest" | sort -V | tail -1)" = "2.31"
       - name: exe needs no Visual C++ runtime
         if: matrix.name == 'windows'
         shell: bash
@@ -216,7 +232,7 @@ jobs:
       - name: makepkg and install both PKGBUILDs inside Arch (sources swapped for local copies)
         run: |
           cp bin/koko-client koko-client-linux-x86_64
-          git archive --prefix=koko-4.2/ -o koko-4.2.tar.gz HEAD
+          git archive --prefix=koko-4.2.1/ -o koko-4.2.1.tar.gz HEAD
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           docker run --rm -v "$PWD:/w" -e VER="$VER" archlinux:latest bash -euxo pipefail -c '
             pacman -Syu --noconfirm base-devel git cargo libxkbcommon wayland libx11
@@ -224,8 +240,8 @@ jobs:
             for p in koko-bin koko; do
               mkdir -p /home/builder/$p
               cp /w/packaging/arch/$p/PKGBUILD /home/builder/$p/
-              cp /w/koko-client-linux-x86_64 /w/koko-4.2.tar.gz /home/builder/$p/
-              sed -i -E "s#https://github.com/74mdi/koko/releases/download/v4.2/koko-client-linux-x86_64#file:///home/builder/$p/koko-client-linux-x86_64#; s#https://github.com/74mdi/koko/archive/refs/tags/v4.2.tar.gz#file:///home/builder/$p/koko-4.2.tar.gz#; s#^pkgver=.*#pkgver=$VER#" /home/builder/$p/PKGBUILD
+              cp /w/koko-client-linux-x86_64 /w/koko-4.2.1.tar.gz /home/builder/$p/
+              sed -i -E "s#https://github.com/74mdi/koko/releases/download/v4.2.1/koko-client-linux-x86_64#file:///home/builder/$p/koko-client-linux-x86_64#; s#https://github.com/74mdi/koko/archive/refs/tags/v4.2.1.tar.gz#file:///home/builder/$p/koko-4.2.1.tar.gz#; s#^pkgver=.*#pkgver=$VER#" /home/builder/$p/PKGBUILD
               chown -R builder /home/builder/$p
               su builder -c "cd /home/builder/$p && makepkg -f --nodeps"
               pacman -U --noconfirm $(ls /home/builder/$p/*.pkg.tar.zst | grep -v debug)

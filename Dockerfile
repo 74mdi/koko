@@ -1,5 +1,5 @@
 # Build: docker build -t koko-server .   Run: docker run -p 8080:8080 -v koko-data:/data koko-server
-FROM rust:1-slim AS build
+FROM rust:1-slim-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
