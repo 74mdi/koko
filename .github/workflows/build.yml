@@ -242,7 +242,7 @@ jobs:
               sed -i -E "s#https://github.com/74mdi/koko/releases/download/v4/koko-client-linux-x86_64#file:///home/builder/$p/koko-client-linux-x86_64#; s#https://github.com/74mdi/koko/archive/refs/tags/v4.tar.gz#file:///home/builder/$p/koko-4.tar.gz#; s#^pkgver=.*#pkgver=$VER#" /home/builder/$p/PKGBUILD
               chown -R builder /home/builder/$p
               su builder -c "cd /home/builder/$p && makepkg -f --nodeps"
-              pacman -U --noconfirm /home/builder/$p/*.pkg.tar.zst
+              pacman -U --noconfirm $(ls /home/builder/$p/*.pkg.tar.zst | grep -v debug)
               test -x /usr/bin/koko
               pacman -Ql $p | grep -E "bin/koko|applications"
               pacman -R --noconfirm $p
