@@ -51,8 +51,8 @@ internal fun Label(text: String, style: TextStyle = KokoType.sm, color: Color = 
 @Composable
 internal fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     val c = Koko.colors
-    Box(Modifier.minimumInteractiveComponentSize().semantics { selected = on }.clickable(role = Role.RadioButton, onClick = onClick)) {
-        Box(Modifier.clip(RoundedCornerShape(Koko.shape.md.dp)).background(if (on) c.accent else c.surface2).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Box(Modifier.heightIn(min = COMPACT).semantics { selected = on }.clickable(role = Role.RadioButton, onClick = onClick)) {
+        Box(Modifier.clip(RoundedCornerShape(Koko.shape.md.dp)).background(if (on) c.accent else c.surface2).padding(horizontal = 12.dp, vertical = 10.dp)) {
             Label(label, KokoType.sm, if (on) c.onAccent else c.ink)
         }
     }
@@ -61,8 +61,8 @@ internal fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 internal fun Swatch(color: Color, desc: String, on: Boolean, onClick: () -> Unit) {
     val c = Koko.colors
-    Box(Modifier.size(KokoTokens.TOUCH_MIN.dp).semantics { contentDescription = desc; selected = on }.clickable(role = Role.RadioButton, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(28.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(color).then(if (on) Modifier.border(2.dp, c.ink, RoundedCornerShape(Koko.shape.md.dp)) else Modifier))
+    Box(Modifier.size(COMPACT).semantics { contentDescription = desc; selected = on }.clickable(role = Role.RadioButton, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(color).then(if (on) Modifier.border(2.dp, c.ink, RoundedCornerShape(Koko.shape.md.dp)) else Modifier))
     }
 }
 
@@ -70,7 +70,7 @@ internal fun Swatch(color: Color, desc: String, on: Boolean, onClick: () -> Unit
 internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val c = Koko.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp)
+        Modifier.fillMaxWidth().heightIn(min = COMPACT)
             .clickable(role = Role.Switch) { onChange(!on) }.semantics { contentDescription = label; selected = on },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -83,8 +83,8 @@ internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 internal fun Field(name: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Label(name, KokoType.sm, Koko.colors.ink2, Modifier.padding(bottom = 4.dp))
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Label(name, KokoType.sm, Koko.colors.ink2, Modifier.padding(bottom = 2.dp))
         content()
     }
 }
@@ -115,9 +115,9 @@ fun AppearanceSheet(m: Model) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(
                     hex, { v -> hex = v; parseAccent(v)?.let { m.setAppearance(ac = accentHex(it)) } },
-                    Modifier.width(120.dp).heightIn(min = KokoTokens.TOUCH_MIN.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2)
+                    Modifier.width(120.dp).heightIn(min = COMPACT).clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2)
                         .then(if (bad) Modifier.border(2.dp, c.danger, RoundedCornerShape(Koko.shape.md.dp)) else Modifier)
-                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                     textStyle = KokoType.sm.copy(color = c.ink), cursorBrush = SolidColor(c.accent), singleLine = true,
                     decorationBox = { inner -> Box { if (hex.isEmpty()) Label("#rrggbb", KokoType.sm, c.ink3); inner() } },
                 )
@@ -130,22 +130,22 @@ fun AppearanceSheet(m: Model) {
                 for (s in listOf("rounded", "sharp", "pill")) Chip(s, m.shape == s) { m.setAppearance(sh = s) }
             }
         }
-        Label("Theme, accent and shape are saved on your account so your other devices follow, never messages.", KokoType.xs, c.ink3, Modifier.padding(bottom = 24.dp))
+        Label("Theme, accent and shape are saved on your account so your other devices follow, never messages.", KokoType.xs, c.ink3, Modifier.padding(bottom = 4.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
             KIcon(if (m.notifyOn && osAllowed) "bell" else "bell-off", null)
             Spacer(Modifier.width(8.dp))
             Label("notifications (this device)", KokoType.mdMedium, c.ink)
         }
         Toggle("Notify me about new messages", m.notifyOn) { m.changeNotify(it) }
         Toggle("Hide the text and sender", m.hideText) { m.changeHideText(it) }
-        if (!osAllowed) Box(Modifier.minimumInteractiveComponentSize().clickable(role = Role.Button) {
+        if (!osAllowed) Box(Modifier.heightIn(min = COMPACT).clickable(role = Role.Button) {
             ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }) { Label("Blocked in system settings. Tap to open them.", KokoType.sm, c.warn) }
         Label(
             "Notifications are made on this device while Koko is connected, and only when you are not looking at that channel. " +
                 "By default they show the sender and the message. With the second switch on they say \"New message\" and nothing else.",
-            KokoType.xs, c.ink3, Modifier.padding(top = 4.dp, bottom = 16.dp),
+            KokoType.xs, c.ink3, Modifier.padding(top = 2.dp, bottom = 4.dp),
         )
     }
 }

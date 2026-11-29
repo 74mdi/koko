@@ -93,8 +93,8 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
             }
             if (rows.isEmpty() && m.loadingFirst) Skeleton()
             if (away) Box(
-                Modifier.align(Alignment.BottomEnd).padding(12.dp).size(KokoTokens.TOUCH_MIN.dp).clip(CircleShape)
-                    .background(c.surface2).border(1.dp, c.line, CircleShape)
+                Modifier.align(Alignment.BottomEnd).padding(12.dp).size(COMPACT).clip(RoundedCornerShape(Koko.shape.md.dp))
+                    .background(c.surface2).border(1.dp, c.line, RoundedCornerShape(Koko.shape.md.dp))
                     .clickable(role = androidx.compose.ui.semantics.Role.Button) { listState.requestScrollToItem(0) },
                 contentAlignment = Alignment.Center,
             ) { KIcon("chevron-down", "jump to latest", tint = c.ink) }
@@ -115,7 +115,7 @@ private fun TopBar(title: String, online: Boolean, onMenu: (() -> Unit)?, onSear
         if (onMenu != null) IconBtn("menu", "channels", onMenu) else Spacer(Modifier.width(12.dp))
         Text(title, KokoType.mdMedium, c.ink, Modifier.weight(1f), maxLines = 1)
         val state = if (online) "online" else "offline, messages send when you are back"
-        Box(Modifier.size(KokoTokens.TOUCH_MIN.dp).semantics { contentDescription = state }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(COMPACT).semantics { contentDescription = state }, contentAlignment = Alignment.Center) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (online) c.ok else c.warn))
         }
         IconBtn("search", "search this channel", onSearch)
@@ -274,7 +274,7 @@ private fun Composer(m: Model, name: String, members: List<String>, iAmAdmin: Bo
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp)) {
         if (cands.isNotEmpty()) Column(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(radius)).background(c.surface2)) {
-            for (n in cands) Box(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clickable { set(pickMention(tfv.text, n)); focus.requestFocus() }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+            for (n in cands) Box(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable { set(pickMention(tfv.text, n)); focus.requestFocus() }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
                 Text(n, KokoType.base, if (n == "everyone") c.mention else userColor(c, n))
             }
         }

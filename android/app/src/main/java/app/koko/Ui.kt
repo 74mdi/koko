@@ -20,6 +20,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 private val icons = ConcurrentHashMap<String, ImageVector>()
 
+/** Row, field and button height on this client. The user asked for a compact layout, so it is below the 48dp guideline. */
+val COMPACT = 40.dp
+
 /** The shared line icons from design/icons, built once per name. */
 fun icon(name: String): ImageVector = icons.getOrPut(name) { kokoIcon(name) }
 
@@ -28,11 +31,11 @@ fun KIcon(name: String, desc: String?, modifier: Modifier = Modifier, tint: Colo
     Image(icon(name), desc, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 }
 
-/** An icon button with a 48dp hit area around the 18dp icon. Always has a description for TalkBack. */
+/** An icon button with a 44dp hit area around the 18dp icon. Always has a description for TalkBack. */
 @Composable
 fun IconBtn(name: String, desc: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = Koko.colors.ink2, enabled: Boolean = true) {
     Box(
-        modifier.size(KokoTokens.TOUCH_MIN.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier.size(44.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { KIcon(name, desc, tint = tint) }
 }

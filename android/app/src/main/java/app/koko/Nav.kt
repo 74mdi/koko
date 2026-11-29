@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.koko.design.Koko
-import app.koko.design.KokoTokens
 import app.koko.design.KokoType
 import app.koko.design.userColor
 import kotlinx.coroutines.launch
@@ -89,7 +88,7 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
     val c = Koko.colors
     val st = m.state
     Row(Modifier.fillMaxHeight().background(c.surface)) {
-        Column(Modifier.width(68.dp).fillMaxHeight().background(c.bg).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.width(56.dp).fillMaxHeight().background(c.bg).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val dmUnread = st?.dms?.sumOf { it.unread } ?: 0L
             Tile("dm", null, "direct messages", m.dmMode, dmUnread) { m.dmMode = true }
             for (s in st?.servers ?: emptyList()) {
@@ -100,7 +99,7 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
         }
         Column(Modifier.width(listWidth).fillMaxHeight()) {
             val title = if (m.dmMode) "direct messages" else server?.name ?: "koko"
-            Row(Modifier.fillMaxWidth().height(KokoTokens.TOUCH_MIN.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(COMPACT).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 KText(title, KokoType.mdMedium, c.ink, Modifier.weight(1f), maxLines = 1)
                 if (m.dmMode) IconBtn("plus", "new message", { m.newMessageOpen = true })
                 else if (server != null) IconBtn("settings", "settings for ${server.name}", { m.serverSettings = server.id })
@@ -128,7 +127,7 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
 @Composable
 private fun Tile(icon: String?, server: FfiServer?, desc: String, on: Boolean, unread: Long, onClick: () -> Unit) {
     val c = Koko.colors
-    val side = KokoTokens.TOUCH_MIN.dp
+    val side = COMPACT
     Box(Modifier.size(side + 8.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(side).semantics { contentDescription = if (unread > 0) "$desc, $unread unread" else desc; selected = on }
@@ -149,7 +148,7 @@ private fun ChannelRow(prefix: String, ch: FfiChannel, on: Boolean, onClick: () 
     val c = Koko.colors
     val tint = if (on) c.ink else if (ch.unread > 0) c.ink else c.ink2
     Row(
-        Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).padding(horizontal = 8.dp, vertical = 1.dp)
+        Modifier.fillMaxWidth().heightIn(min = COMPACT).padding(horizontal = 8.dp, vertical = 1.dp)
             .clip(RoundedCornerShape(Koko.shape.md.dp)).background(if (on) c.highlight else Color.Transparent)
             .semantics { selected = on; if (ch.unread > 0) contentDescription = "${ch.name}, ${ch.unread} unread" }
             .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp),
@@ -169,13 +168,13 @@ fun MemberPanel(server: FfiServer, width: Dp, onMember: (String) -> Unit) {
     val c = Koko.colors
     val list = remember(server.members) { orderedMembers(server.members) }
     Column(Modifier.width(width).fillMaxHeight().background(c.surface)) {
-        Row(Modifier.fillMaxWidth().height(KokoTokens.TOUCH_MIN.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(COMPACT).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             KText("members", KokoType.mdMedium, c.ink, Modifier.weight(1f))
             KText("${list.size}", KokoType.sm, c.ink3, Modifier.padding(end = 16.dp))
         }
         LazyColumn {
             items(list, key = { it.username }) { mem ->
-                Row(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clickable(role = Role.Button) { onMember(mem.username) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { onMember(mem.username) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     KText(mem.username, KokoType.base, userColor(c, mem.username), Modifier.weight(1f), maxLines = 1)
                     if (mem.role != uniffi.koko_ffi.FfiRole.MEMBER) KText(roleLabel(mem.role), KokoType.xs, c.ink3)
                 }
