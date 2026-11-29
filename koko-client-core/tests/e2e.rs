@@ -78,7 +78,13 @@ fn message_flows_with_unread_mention_notify_and_read_sync() {
         // A message in the foreground channel is read, not notified.
         w.alice.send(w.ch, "second", None).unwrap();
         wait(&mut w.rb, "second arrives", |e| matches!(e, Event::MessagesChanged { .. })).await;
-        assert_eq!(w.bob.state().unwrap().servers[0].channels[0].unread, 0);
+        // The event fires as the message lands in the cache, a moment before the foreground read is recorded.
+        let unread = || w.bob.state().unwrap().servers[0].channels[0].unread;
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while unread() != 0 && std::time::Instant::now() < end {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(unread(), 0);
         // Search finds it in the cache, scoped to the server.
         assert_eq!(w.bob.search("hel", None, Some(w.alice.state().unwrap().servers[0].id), 10).len(), 1);
     });
