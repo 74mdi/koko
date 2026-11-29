@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -69,6 +70,13 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
     val rows by remember { derivedStateOf { buildRows(m.messages.toList(), m.openUnread, zone, LocalDate.now(zone)).asReversed() } }
     val clock = remember { DateTimeFormatter.ofPattern("HH:mm").withZone(zone) }
     val listState = rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val reducedMotion = reduceMotion()
+    // Quoted message to the top of the list's view; index 0 is the newest because the list is reversed.
+    val jump: (Long) -> Unit = { id ->
+        val at = rows.indexOfFirst { it.msg.id == id }
+        if (at >= 0) scope.launch { if (reducedMotion) listState.scrollToItem(at) else listState.animateScrollToItem(at) }
+    }
     val newest = rows.firstOrNull()?.msg?.let { it.clientId.ifEmpty { it.id.toString() } }
     LaunchedEffect(channelId, newest) { if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
     LaunchedEffect(listState, channelId) { snapshotFlow { listState.canScrollForward }.collect { if (!it) m.older() } }
@@ -87,7 +95,7 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
                 items(rows, key = { it.msg.clientId.ifEmpty { it.msg.id.toString() } }) { r ->
                     val mention = r.msg.author != me && !r.msg.deleted && mentionsMe(r.msg.content, me)
                     SwipeToReply(r.msg.deleted.not(), { m.editing = null; m.reply = r.msg }) {
-                        MessageItem(r, rows, me, mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }) { sheet = r.msg }
+                        MessageItem(r, rows, me, mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }, onQuote = jump) { sheet = r.msg }
                     }
                 }
             }
@@ -149,7 +157,7 @@ private fun Typing(who: String?) {
 @Composable
 private fun MessageItem(
     r: MsgRow, all: List<MsgRow>, me: String, mention: Boolean, known: Set<String>, authorAdmin: Boolean,
-    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, onJoin: (String) -> Unit, onLong: () -> Unit,
+    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, onJoin: (String) -> Unit, onQuote: (Long) -> Unit, onLong: () -> Unit,
 ) {
     val c = Koko.colors
     val msg = r.msg
@@ -164,7 +172,7 @@ private fun MessageItem(
                 .padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
             val quoted = msg.replyTo?.let { id -> all.firstOrNull { it.msg.id == id }?.msg }
-            if (quoted != null) Box(Modifier.padding(start = if (gutter) ((TIME_W + GAP) * fs + whoW + GAP).dp else 0.dp, top = 4.dp, bottom = 2.dp)) { Quote(quoted) }
+            if (quoted != null) Box(Modifier.padding(start = if (gutter) ((TIME_W + GAP) * fs + whoW + GAP).dp else 0.dp, top = 4.dp, bottom = 2.dp)) { Quote(quoted) { onQuote(quoted.id) } }
             val time = if (r.cont) "" else clock.format(java.time.Instant.ofEpochMilli(msg.created))
             val body: @Composable () -> Unit = { Body(msg, mine, known, authorAdmin, onJoin) }
             if (gutter) {
@@ -202,16 +210,13 @@ private fun Divider(label: String, color: Color) {
 }
 
 @Composable
-private fun Quote(q: FfiMessage) {
+private fun Quote(q: FfiMessage, onClick: () -> Unit) {
     val c = Koko.colors
-    val bar = userColor(c, q.author)
     Row(
-        Modifier.clip(RoundedCornerShape(Koko.shape.sm.dp)).background(c.surface2).height(IntrinsicSize.Min).padding(end = 8.dp),
+        Modifier.clip(RoundedCornerShape(Koko.shape.sm.dp)).background(c.surface2).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "go to the message", onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(2.dp).fillMaxHeight().background(bar))
-        Spacer(Modifier.width(8.dp))
-        Text(q.author, KokoType.sm, bar, maxLines = 1)
+        Text(q.author, KokoType.sm, userColor(c, q.author), maxLines = 1)
         Spacer(Modifier.width(8.dp))
         Text(q.content.lineSequence().firstOrNull().orEmpty(), KokoType.sm, c.ink2, Modifier.weight(1f, fill = false), maxLines = 1)
     }
