@@ -55,6 +55,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/channels/:id/rename", post(rest::rename_channel))
         .route("/api/channels/:id/delete", post(rest::delete_channel))
         .route("/api/servers/:id/leave", post(rest::leave))
+        .route("/api/servers/:id/delete", post(rest::delete_server))
         .route("/api/servers/:id/members/:name/role", post(rest::set_role))
         .route("/api/servers/:id/members/:name", delete(rest::kick).get(rest::member_info))
         .route("/api/join", post(rest::join))

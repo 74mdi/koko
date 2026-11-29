@@ -424,6 +424,35 @@ impl Db {
         Ok(())
     }
 
+    /// Owner only, and the caller must repeat the server's name. Removes the server with its channels, messages,
+    /// categories, invites, webhooks and read marks. Returns the former members so they can be told.
+    pub fn delete_server(&self, uid: i64, sid: i64, name: &str) -> R<Vec<i64>> {
+        let mut c = self.c();
+        if Self::role_of(&c, uid, sid)? != Role::Owner {
+            return Err(DbError::Forbidden);
+        }
+        let actual: String = c.query_row("SELECT name FROM servers WHERE id=?", [sid], |r| r.get(0))?;
+        if actual != name {
+            return Err(DbError::Invalid("the name does not match".into()));
+        }
+        let members: Vec<i64> = {
+            let mut st = c.prepare("SELECT user_id FROM members WHERE server_id=?")?;
+            let rows = st.query_map([sid], |r| r.get(0))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        let tx = c.transaction()?;
+        let chans = "SELECT id FROM channels WHERE server_id=?";
+        tx.execute(&format!("DELETE FROM reads WHERE channel_id IN ({chans})"), [sid])?;
+        tx.execute(&format!("DELETE FROM webhooks WHERE channel_id IN ({chans})"), [sid])?;
+        tx.execute(&format!("DELETE FROM messages WHERE channel_id IN ({chans})"), [sid])?;
+        for t in ["channels", "categories", "invites", "members"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE server_id=?"), [sid])?;
+        }
+        tx.execute("DELETE FROM servers WHERE id=?", [sid])?;
+        tx.commit()?;
+        Ok(members)
+    }
+
     /// Owner can set admin/member; admins can only remove members. Returns affected server id users via members().
     pub fn set_role(&self, uid: i64, sid: i64, target: &str, role: Role) -> R<()> {
         let c = self.c();

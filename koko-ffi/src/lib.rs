@@ -427,6 +427,10 @@ net! {
         Ok(self.core.rename_channel(channel_id, &name).await?)
     }
 
+    fn delete_server(&self, server_id: i64, name: String) -> Result<(), FfiError> {
+        Ok(self.core.delete_server(server_id, &name).await?)
+    }
+
     fn delete_channel(&self, channel_id: i64) -> Result<(), FfiError> {
         Ok(self.core.delete_channel(channel_id).await?)
     }

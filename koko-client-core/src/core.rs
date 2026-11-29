@@ -760,6 +760,11 @@ impl Core {
         v["server_id"].as_i64().ok_or_else(|| CoreError::Internal("bad reply".into()))
     }
 
+    /// Owner only. `name` must be the server's exact name, so a stray call cannot wipe a server.
+    pub async fn delete_server(&self, server_id: i64, name: &str) -> Result<(), CoreError> {
+        self.api_post(format!("/api/servers/{server_id}/delete"), serde_json::json!({ "name": name })).await.map(|_| ())
+    }
+
     pub async fn leave_server(&self, server_id: i64) -> Result<(), CoreError> {
         self.api_post(format!("/api/servers/{server_id}/leave"), serde_json::json!({})).await.map(|_| ())
     }
