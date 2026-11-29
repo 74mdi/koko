@@ -215,6 +215,26 @@ private fun Fact(k: String, v: String) {
 }
 
 @Composable
+fun AddServerSheet(m: Model) {
+    var name by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    Sheet("add a server", "plus", { m.addServerOpen = false }) {
+        Section("Create a server") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextBox(name, { name = it }, "server name", Modifier.weight(1f), onDone = { if (name.isNotBlank()) m.createServer(name.trim()) })
+                TextAction("create", { m.createServer(name.trim()) }, enabled = name.isNotBlank(), primary = true)
+            }
+        }
+        Section("Join with a code") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextBox(code, { code = it }, "invite code", Modifier.weight(1f), onDone = { if (code.isNotBlank()) m.joinWithCode(code.trim()) })
+                TextAction("join", { m.joinWithCode(code.trim()) }, enabled = code.isNotBlank(), primary = true)
+            }
+        }
+    }
+}
+
+@Composable
 fun NewMessageSheet(m: Model) {
     val c = Koko.colors
     val close = { m.newMessageOpen = false }

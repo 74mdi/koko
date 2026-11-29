@@ -110,6 +110,7 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
             for (s in st?.servers ?: emptyList()) {
                 Tile(null, s, s.name, !m.dmMode && s.id == server?.id, s.channels.sumOf { it.unread }) { m.dmMode = false; m.serverId = s.id }
             }
+            IconBtn("plus", "create or join a server", { m.addServerOpen = true })
             Spacer(Modifier.weight(1f))
             IconBtn("settings", "appearance", { m.settingsOpen = true })
         }
