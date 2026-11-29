@@ -32,6 +32,12 @@ jobs:
           vtool -show-build "$app" | grep -E "platform|minos"
           test "$(vtool -show-build "$app" | awk '/minos/{print $2}')" = "12.0"
           if otool -L "$app" | grep -i concurrency; then echo "links Swift concurrency, which needs iOS 13"; exit 1; fi
+      - name: the app carries its icon
+        run: |
+          app=ios/build/Build/Products/Release-iphoneos/koko.app
+          test -f "$app/Assets.car"
+          ls "$app" | grep -E '^AppIcon.*\.png$'
+          plutil -extract CFBundleIcons xml1 -o - "$app/Info.plist" | grep -q AppIcon
       - name: ad-hoc sign with the application-identifier entitlement
         run: |
           brew install ldid

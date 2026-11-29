@@ -38,6 +38,11 @@ enum Theme {
         f.heightAnchor.constraint(equalToConstant: 40).isActive = true
     }
 
+    /// The system placeholder gray disappears on the dark surface, so the hint uses the palette's faint ink.
+    static func placeholder(_ f: UITextField, _ text: String?) {
+        f.attributedPlaceholder = text.map { NSAttributedString(string: $0, attributes: [.foregroundColor: palette.ink3]) }
+    }
+
     /// A filled, sharp button 40pt high.
     static func button(_ b: UIButton) {
         let p = palette
