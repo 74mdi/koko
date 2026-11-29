@@ -3,6 +3,11 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+# Heavy on purpose, so it never runs on a plain push: release tags or a manual run only.
+# macOS minutes cost ten times a Linux minute, so the macOS jobs only run for a tag.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   server:
     runs-on: ubuntu-latest
@@ -22,10 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-latest, name: linux, file: koko-client }
-          - { os: windows-latest, name: windows, file: koko-client.exe }
-          - { os: macos-latest, name: macos, file: koko-client }
+        include: ${{ fromJSON(github.ref_type == 'tag' && '[{"os":"ubuntu-latest","name":"linux","file":"koko-client"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"},{"os":"macos-latest","name":"macos","file":"koko-client"}]' || '[{"os":"ubuntu-latest","name":"linux","file":"koko-client"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +87,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: koko-apk, path: android/app/build/outputs/apk/**/*.apk }
   ios-ipa:
+    if: github.ref_type == 'tag'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
