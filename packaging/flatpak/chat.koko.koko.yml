@@ -1,4 +1,4 @@
-# Builds from the prebuilt release binary (CI puts it next to this file as koko-client).
+# Builds from the prebuilt release binary (CI copies it to the repo root as koko-prebuilt).
 app-id: chat.koko.koko
 runtime: org.freedesktop.Platform
 runtime-version: '24.08'
@@ -16,7 +16,7 @@ modules:
   - name: koko
     buildsystem: simple
     build-commands:
-      - sh packaging/linux/stage.sh koko-client /app /app 0.4.0
+      - sh packaging/linux/stage.sh koko-prebuilt /app /app 0.4.0
     sources:
       - type: dir
         path: ../..
