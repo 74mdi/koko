@@ -88,34 +88,7 @@ jobs:
         with: { name: koko-apk, path: android/app/build/outputs/apk/**/*.apk }
   ios-ipa:
     if: github.ref_type == 'tag'
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with: { targets: aarch64-apple-ios }
-      - uses: Swatinem/rust-cache@v2
-      - run: brew install xcodegen
-      - name: rust core and swift bindings
-        run: |
-          cargo build --release --locked -p koko-ffi --target aarch64-apple-ios
-          cargo build -p koko-ffi --features bindgen --locked
-          mkdir -p ios/lib ios/Generated
-          cp target/aarch64-apple-ios/release/libkoko_ffi.a ios/lib/
-          cargo run -p koko-ffi --features bindgen --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.dylib --language swift --out-dir ios/Generated
-          mv ios/Generated/*.modulemap ios/Generated/module.modulemap; ls ios/Generated
-      - name: build unsigned app
-        working-directory: ios
-        run: |
-          xcodegen generate
-          xcodebuild -project koko.xcodeproj -scheme koko -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-      - name: package ipa
-        run: |
-          mkdir -p Payload
-          cp -R ios/build/Build/Products/Release-iphoneos/koko.app Payload/
-          zip -qry koko-unsigned.ipa Payload
-          ls -l koko-unsigned.ipa
-      - uses: actions/upload-artifact@v4
-        with: { name: koko-ipa-unsigned, path: koko-unsigned.ipa }
+    uses: ./.github/workflows/ios.yml
   pkg-deb:
     needs: desktop
     runs-on: ubuntu-latest

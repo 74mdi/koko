@@ -278,16 +278,8 @@ impl KokoCore {
         self.core.state().map(Into::into)
     }
 
-    pub async fn sign_in(&self, server: String, username: String, password: String, register: bool) -> Result<(), FfiError> {
-        Ok(self.core.sign_in(server, username, password, register).await?)
-    }
-
     pub fn restore_session(&self, server: String, username: String, token: String) {
         self.core.restore_session(server, username, token)
-    }
-
-    pub async fn sign_out(&self) -> Result<(), FfiError> {
-        Ok(self.core.sign_out().await?)
     }
 
     pub fn network_changed(&self) {
@@ -300,10 +292,6 @@ impl KokoCore {
 
     pub fn mark_read(&self, channel_id: i64) {
         self.core.mark_read(channel_id)
-    }
-
-    pub async fn page(&self, channel_id: i64, before: Option<i64>, limit: u32) -> Result<Vec<FfiMessage>, FfiError> {
-        Ok(self.core.page(channel_id, before, limit as usize).await?.into_iter().map(Into::into).collect())
     }
 
     pub fn cached(&self, channel_id: i64, before: Option<i64>, limit: u32) -> Vec<FfiMessage> {
@@ -334,93 +322,129 @@ impl KokoCore {
     pub fn search(&self, query: String, channel_id: Option<i64>, server_id: Option<i64>, limit: u32) -> Vec<FfiMessage> {
         self.core.search(&query, channel_id, server_id, limit as usize).into_iter().map(Into::into).collect()
     }
+}
+
+/// The calls that talk to the server. Each is an async function in the Kotlin binding. The `blocking` feature
+/// turns them into plain blocking functions that run on the core's own runtime, so the Swift binding needs
+/// no Swift concurrency and the iPhone app can target iOS 12. One of the two is built, never both.
+macro_rules! net {
+    ($($(#[$m:meta])* fn $name:ident(&$s:ident $(, $a:ident: $t:ty)*) -> $r:ty $body:block)*) => {
+        #[cfg(not(feature = "blocking"))]
+        #[uniffi::export]
+        impl KokoCore {
+            $($(#[$m])* pub async fn $name(&$s $(, $a: $t)*) -> $r $body)*
+        }
+
+        #[cfg(feature = "blocking")]
+        #[uniffi::export]
+        impl KokoCore {
+            $($(#[$m])* pub fn $name(&$s $(, $a: $t)*) -> $r {
+                let call = async $body;
+                $s.core.block_on(call)
+            })*
+        }
+    };
+}
+
+net! {
+    fn sign_in(&self, server: String, username: String, password: String, register: bool) -> Result<(), FfiError> {
+        Ok(self.core.sign_in(server, username, password, register).await?)
+    }
+
+    fn sign_out(&self) -> Result<(), FfiError> {
+        Ok(self.core.sign_out().await?)
+    }
+
+    fn page(&self, channel_id: i64, before: Option<i64>, limit: u32) -> Result<Vec<FfiMessage>, FfiError> {
+        Ok(self.core.page(channel_id, before, limit as usize).await?.into_iter().map(Into::into).collect())
+    }
 
     /// Renames the server and sets its icon. Admins only; the server rejects anyone else.
-    pub async fn update_server(&self, server_id: i64, name: Option<String>, icon: Option<FfiIcon>) -> Result<(), FfiError> {
+    fn update_server(&self, server_id: i64, name: Option<String>, icon: Option<FfiIcon>) -> Result<(), FfiError> {
         let icon = icon.map(|i| Some(core::ServerIcon { letter: i.letter, font: i.font, fg: i.fg, bg: i.bg }));
         Ok(self.core.update_server(server_id, name, icon).await?)
     }
 
-    pub async fn clear_server_icon(&self, server_id: i64) -> Result<(), FfiError> {
+    fn clear_server_icon(&self, server_id: i64) -> Result<(), FfiError> {
         Ok(self.core.update_server(server_id, None, Some(None)).await?)
     }
 
-    pub async fn rename_channel(&self, channel_id: i64, name: String) -> Result<(), FfiError> {
+    fn rename_channel(&self, channel_id: i64, name: String) -> Result<(), FfiError> {
         Ok(self.core.rename_channel(channel_id, &name).await?)
     }
 
-    pub async fn delete_channel(&self, channel_id: i64) -> Result<(), FfiError> {
+    fn delete_channel(&self, channel_id: i64) -> Result<(), FfiError> {
         Ok(self.core.delete_channel(channel_id).await?)
     }
 
-    pub async fn rename_category(&self, id: i64, name: String) -> Result<(), FfiError> {
+    fn rename_category(&self, id: i64, name: String) -> Result<(), FfiError> {
         Ok(self.core.rename_category(id, &name).await?)
     }
 
-    pub async fn delete_category(&self, id: i64) -> Result<(), FfiError> {
+    fn delete_category(&self, id: i64) -> Result<(), FfiError> {
         Ok(self.core.delete_category(id).await?)
     }
 
-    pub async fn member_info(&self, server_id: i64, username: String) -> Result<FfiMemberInfo, FfiError> {
+    fn member_info(&self, server_id: i64, username: String) -> Result<FfiMemberInfo, FfiError> {
         let i = self.core.member_info(server_id, &username).await?;
         let role = match i.role.as_str() { "owner" => FfiRole::Owner, "admin" => FfiRole::Admin, _ => FfiRole::Member };
         Ok(FfiMemberInfo { username: i.username, role, joined: i.joined, account_created: i.account_created, messages: i.messages, online: i.online })
     }
 
     /// Usernames starting with the text, for the new message search. Empty when offline.
-    pub async fn search_users(&self, query: String) -> Vec<String> {
+    fn search_users(&self, query: String) -> Vec<String> {
         self.core.search_users(&query).await
     }
 
-    pub async fn create_server(&self, name: String) -> Result<i64, FfiError> {
+    fn create_server(&self, name: String) -> Result<i64, FfiError> {
         Ok(self.core.create_server(&name).await?)
     }
 
-    pub async fn create_channel(&self, server_id: i64, name: String) -> Result<i64, FfiError> {
+    fn create_channel(&self, server_id: i64, name: String) -> Result<i64, FfiError> {
         Ok(self.core.create_channel(server_id, &name).await?)
     }
 
-    pub async fn create_category(&self, server_id: i64, name: String) -> Result<(), FfiError> {
+    fn create_category(&self, server_id: i64, name: String) -> Result<(), FfiError> {
         Ok(self.core.create_category(server_id, &name).await?)
     }
 
-    pub async fn set_channel_category(&self, channel_id: i64, category: Option<i64>) -> Result<(), FfiError> {
+    fn set_channel_category(&self, channel_id: i64, category: Option<i64>) -> Result<(), FfiError> {
         Ok(self.core.set_channel_category(channel_id, category).await?)
     }
 
-    pub async fn create_webhook(&self, channel_id: i64, name: String) -> Result<String, FfiError> {
+    fn create_webhook(&self, channel_id: i64, name: String) -> Result<String, FfiError> {
         Ok(self.core.create_webhook(channel_id, &name).await?)
     }
 
-    pub async fn create_invite(&self, server_id: i64) -> Result<String, FfiError> {
+    fn create_invite(&self, server_id: i64) -> Result<String, FfiError> {
         Ok(self.core.create_invite(server_id).await?)
     }
 
-    pub async fn join_server(&self, code: String) -> Result<i64, FfiError> {
+    fn join_server(&self, code: String) -> Result<i64, FfiError> {
         Ok(self.core.join_server(&code).await?)
     }
 
-    pub async fn leave_server(&self, server_id: i64) -> Result<(), FfiError> {
+    fn leave_server(&self, server_id: i64) -> Result<(), FfiError> {
         Ok(self.core.leave_server(server_id).await?)
     }
 
-    pub async fn open_dm(&self, username: String) -> Result<i64, FfiError> {
+    fn open_dm(&self, username: String) -> Result<i64, FfiError> {
         Ok(self.core.open_dm(&username).await?)
     }
 
-    pub async fn set_admin(&self, server_id: i64, username: String, admin: bool) -> Result<(), FfiError> {
+    fn set_admin(&self, server_id: i64, username: String, admin: bool) -> Result<(), FfiError> {
         Ok(self.core.set_admin(server_id, &username, admin).await?)
     }
 
-    pub async fn kick(&self, server_id: i64, username: String) -> Result<(), FfiError> {
+    fn kick(&self, server_id: i64, username: String) -> Result<(), FfiError> {
         Ok(self.core.kick(server_id, &username).await?)
     }
 
-    pub async fn appearance_get(&self) -> Option<FfiAppearance> {
+    fn appearance_get(&self) -> Option<FfiAppearance> {
         self.core.appearance_get().await.map(|(theme, shape, accent)| FfiAppearance { theme, shape, accent })
     }
 
-    pub async fn appearance_set(&self, theme: String, shape: String, accent: String) -> Result<(), FfiError> {
+    fn appearance_set(&self, theme: String, shape: String, accent: String) -> Result<(), FfiError> {
         Ok(self.core.appearance_set(&theme, &shape, &accent).await?)
     }
 }
@@ -462,5 +486,16 @@ mod tests {
         assert_eq!(c.session().unwrap().username, "alice");
         // The server is unreachable, so nothing connects; the listener must stay quiet and the thread alive.
         assert!(rx.recv_timeout(std::time::Duration::from_millis(500)).is_err());
+    }
+
+    #[cfg(feature = "blocking")]
+    #[test]
+    fn blocking_calls_return_without_an_async_runtime() {
+        let c = KokoCore::open(None, false).unwrap();
+        // Nothing listens on port 1, so the call must come back with an error instead of hanging or panicking.
+        let r = c.sign_in("http://127.0.0.1:1".into(), "alice".into(), "pw".into(), false);
+        assert!(matches!(r, Err(FfiError::Network { .. })), "{r:?}");
+        assert!(matches!(c.create_server("x".into()), Err(FfiError::NotSignedIn)));
+        assert!(c.search_users("a".into()).is_empty());
     }
 }

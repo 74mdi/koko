@@ -19,5 +19,7 @@ path = "uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
 [features]
+# The server calls become blocking functions instead of async ones, so the Swift binding needs no Swift concurrency (iOS 12).
+blocking = []
 # Only needed to run the Kotlin binding generator on a build host, never shipped.
 bindgen = ["uniffi/cli"]

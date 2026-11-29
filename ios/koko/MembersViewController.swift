@@ -65,13 +65,13 @@ final class MembersViewController: UITableViewController {
         let manage = me().map { $0.role == .owner || $0.role == .admin } ?? false
         if manage && m.role != .owner && m.username != me()?.username {
             if m.role == .member {
-                sheet.addAction(UIAlertAction(title: "make admin", style: .default) { _ in Core.shared.run({ try await $0.setAdmin(serverId: sid, username: name, admin: true) }, done: self.done) })
+                sheet.addAction(UIAlertAction(title: "make admin", style: .default) { _ in Core.shared.run({ try $0.setAdmin(serverId: sid, username: name, admin: true) }, done: self.done) })
             } else if me()?.role == .owner {
-                sheet.addAction(UIAlertAction(title: "remove admin", style: .default) { _ in Core.shared.run({ try await $0.setAdmin(serverId: sid, username: name, admin: false) }, done: self.done) })
+                sheet.addAction(UIAlertAction(title: "remove admin", style: .default) { _ in Core.shared.run({ try $0.setAdmin(serverId: sid, username: name, admin: false) }, done: self.done) })
             }
             sheet.addAction(UIAlertAction(title: "remove from server", style: .destructive) { _ in
                 let sure = UIAlertController(title: "remove \(name)?", message: "They lose access to this server.", preferredStyle: .alert)
-                sure.addAction(UIAlertAction(title: "remove", style: .destructive) { _ in Core.shared.run({ try await $0.kick(serverId: sid, username: name) }, done: self.done) })
+                sure.addAction(UIAlertAction(title: "remove", style: .destructive) { _ in Core.shared.run({ try $0.kick(serverId: sid, username: name) }, done: self.done) })
                 sure.addAction(UIAlertAction(title: "cancel", style: .cancel))
                 self.present(sure, animated: true)
             })

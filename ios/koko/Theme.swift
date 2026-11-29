@@ -50,7 +50,7 @@ enum Theme {
     /// Colors for the system chrome: navigation bar, keyboard and switches follow light or dark.
     static func style(_ nav: UINavigationController?) {
         let p = palette
-        nav?.view.window?.overrideUserInterfaceStyle = name == "light" ? .light : .dark
+        if #available(iOS 13.0, *) { nav?.view.window?.overrideUserInterfaceStyle = name == "light" ? .light : .dark }
         nav?.navigationBar.barTintColor = p.surface
         nav?.navigationBar.tintColor = p.accent
         nav?.navigationBar.titleTextAttributes = [.foregroundColor: p.ink]
