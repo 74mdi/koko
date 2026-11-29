@@ -150,7 +150,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             actions.append(("edit", { self.editId = m.id; self.input.text = m.content; self.input.becomeFirstResponder() }))
             actions.append(("delete", { try? Core.shared.core?.delete(id: m.id); self.reload() }))
         }
-        if let url = Markdown.firstLink(m.content) { actions.append(("open link", { UIApplication.shared.open(url) })) }
+        if let url = Markdown.firstLink(m.content) { actions.append(("open link", { UIApplication.shared.open(url) })); actions.append(("copy link", { UIPasteboard.general.string = url.absoluteString })) }
         tableView.deselectRow(at: indexPath, animated: false)
         cell.showMenu(actions)
     }
@@ -235,6 +235,7 @@ final class MessageCell: UITableViewCell {
             case "copy": sel = #selector(koCopy)
             case "edit": sel = #selector(koEdit)
             case "open link": sel = #selector(koOpen)
+            case "copy link": sel = #selector(koCopyLink)
             default: sel = #selector(koDelete)
             }
             menuActions[NSStringFromSelector(sel)] = run
@@ -250,6 +251,7 @@ final class MessageCell: UITableViewCell {
     @objc private func koReply() { menuActions[NSStringFromSelector(#selector(koReply))]?() }
     @objc private func koCopy() { menuActions[NSStringFromSelector(#selector(koCopy))]?() }
     @objc private func koEdit() { menuActions[NSStringFromSelector(#selector(koEdit))]?() }
+    @objc private func koCopyLink() { menuActions[NSStringFromSelector(#selector(koCopyLink))]?() }
     @objc private func koOpen() { menuActions[NSStringFromSelector(#selector(koOpen))]?() }
     @objc private func koDelete() { menuActions[NSStringFromSelector(#selector(koDelete))]?() }
 }

@@ -244,12 +244,12 @@ fun NewMessageSheet(m: Model) {
     LaunchedEffect(q) {
         if (q.isBlank()) { found = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(200)
-        found = m.searchUsers(q).filter { !it.equals(me, true) }
+        found = m.searchUsers(q)
     }
     Sheet("new message", "dm", close) {
         TextBox(q, { q = it }, "find a username", Modifier.fillMaxWidth().padding(vertical = 8.dp))
         for (u in found) Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { m.startDm(u) }, verticalAlignment = Alignment.CenterVertically) {
-            Label(u, KokoType.base, userColor(c, u))
+            Label(if (u.equals(me, true)) "$u (you)" else u, KokoType.base, userColor(c, u))
         }
         if (q.isNotBlank() && found.isEmpty()) Label("no one found", KokoType.sm, c.ink3, Modifier.padding(top = 8.dp))
     }
