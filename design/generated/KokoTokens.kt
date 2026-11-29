@@ -116,6 +116,21 @@ object KokoTokens {
     const val SIZE_LIST = 232
     const val SIZE_MEMBERS = 216
     const val SIZE_ROW_HEIGHT = 36
+    const val TEXT_XS = 11
+    const val TEXT_SM = 12
+    const val TEXT_BASE = 13
+    const val TEXT_MD = 14
+    const val TEXT_LG = 16
+    const val TEXT_XL = 22
+    const val TEXT_DISPLAY = 26
+    const val LINE_TIGHT = 1.25f
+    const val LINE_BASE = 1.5f
+    const val WINDOW_RAIL = 600
+    const val WINDOW_MEMBERS = 840
+    const val WINDOW_DESKTOP = 1200
+    const val GUTTER_MAX_SHARE = 0.4f
+    const val STACKED_FONT_SCALE = 1.3f
+    const val TOUCH_MIN = 48
     const val MS_HOVER = 180
     const val MS_UI = 450
     const val MS_MOVE = 800
@@ -123,6 +138,14 @@ object KokoTokens {
     val EASE_OUT = floatArrayOf(0.16f, 1f, 0.3f, 1f)
     val EASE_IN_OUT = floatArrayOf(0.65f, 0f, 0.35f, 1f)
     val EASE_MORPH = floatArrayOf(0.7f, 0f, 0.25f, 1f)
+}
+
+class KokoShape(val sm: Int, val md: Int, val lg: Int, val row: Int)
+
+object KokoShapes {
+    val rounded = KokoShape(8, 14, 22, 10)
+    val sharp = KokoShape(3, 5, 10, 4)
+    val pill = KokoShape(16, 22, 30, 18)
 }
 
 /** Path data of the shared 24x24 stroke icons. Build an ImageVector from it with `kokoIcon`. */
