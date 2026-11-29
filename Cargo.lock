@@ -2139,6 +2139,7 @@ dependencies = [
  "iced",
  "koko-client-core",
  "koko-core",
+ "koko-platform",
  "tokio",
 ]
 

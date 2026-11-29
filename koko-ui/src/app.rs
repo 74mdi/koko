@@ -22,11 +22,22 @@ const WINDOW_STEP: usize = 60;
 const NOTICE_TTL: Duration = Duration::from_secs(8);
 const TYPING_TTL: Duration = Duration::from_secs(5);
 
+/// A yes/no setting kept as a one-character file in the config dir.
+fn flag(dir: &std::path::Path, name: &str, default: bool) -> bool {
+    std::fs::read_to_string(dir.join(name)).map(|t| t.trim() == "1").unwrap_or(default)
+}
+
+fn save_flag(name: &str, on: bool) {
+    let dir = data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join(name), if on { "1" } else { "0" });
+}
+
 fn data_dir() -> PathBuf {
     if let Ok(d) = koko_core::env_var("KOKO_DATA_DIR") {
         return PathBuf::from(d);
     }
-    let base = std::env::var("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|_| std::env::var("HOME").map(|h| PathBuf::from(h).join(".config"))).unwrap_or_else(|_| PathBuf::from("."));
+    let base = koko_platform::paths::config_dir();
     let dir = base.join("koko");
     // Rename migration: the old config dir (login, drafts, cache) moves over once.
     match koko_core::migrate_legacy_path(&base.join("cord"), &dir) {
@@ -119,6 +130,9 @@ struct App {
     pal_cache: Vec<(Appearance, &'static Palette)>,
     accent_in: String,
     reduce_motion: bool,
+    notify: bool,
+    hide_text: bool,
+    autostart: bool,
     member_menu: Option<String>,
     msg_menu: Option<i64>,
     hl: Tween,
@@ -154,6 +168,9 @@ enum Msg {
     SetTheme(DTheme),
     SetShape(Shape),
     SetReduceMotion(bool),
+    SetNotify(bool),
+    SetHideText(bool),
+    SetAutostart(bool),
     SetAccent(Option<[u8; 3]>),
     AccentIn(String),
     Synced(Option<(String, String, String)>),
@@ -315,6 +332,9 @@ impl App {
             width: 1100.0,
             accent_in: ap.accent.map(hex).unwrap_or_default(),
             reduce_motion,
+            notify: flag(&dir, "notify", true),
+            hide_text: flag(&dir, "hide_text", false),
+            autostart: koko_platform::autostart::is_enabled(),
             ap,
             pal,
             pal_cache: vec![(ap, pal)],
@@ -597,6 +617,18 @@ impl App {
                 let _ = std::fs::create_dir_all(&dir);
                 let _ = std::fs::write(dir.join("reduce_motion"), if on { "1" } else { "0" });
             }
+            Msg::SetNotify(on) => {
+                self.notify = on;
+                save_flag("notify", on);
+            }
+            Msg::SetHideText(on) => {
+                self.hide_text = on;
+                save_flag("hide_text", on);
+            }
+            Msg::SetAutostart(on) => match koko_platform::autostart::set_enabled(on) {
+                Ok(()) => self.autostart = on,
+                Err(e) => self.notice = Some(format!("Could not change start with computer: {e}")),
+            },
             Msg::SetShape(sh) => return self.set_appearance(Appearance { shape: sh, ..self.ap }),
             Msg::SetAccent(a) => {
                 self.accent_in = a.map(hex).unwrap_or_default();
@@ -977,7 +1009,13 @@ impl App {
                     self.refresh_msgs();
                 }
             }
-            Event::OutboxChanged { .. } | Event::ChannelRead { .. } | Event::Notify { .. } => {}
+            Event::Notify { author, content, .. } => {
+                if self.notify {
+                    let (title, body) = koko_platform::notify::text(&author, &content, self.hide_text);
+                    koko_platform::notify::show(&title, &body);
+                }
+            }
+            Event::OutboxChanged { .. } | Event::ChannelRead { .. } => {}
             Event::Typing { channel_id, username } => {
                 self.typing.retain(|(c, u, _)| !(*c == channel_id && *u == username));
                 self.typing.push((channel_id, username, Instant::now()));
@@ -1667,6 +1705,9 @@ impl App {
         let mut mr = Row::new().spacing(SPACE_2);
         mr = mr.push(seg("full".into(), !self.reduce_motion, Msg::SetReduceMotion(false)));
         mr = mr.push(seg("reduced".into(), self.reduce_motion, Msg::SetReduceMotion(true)));
+        let onoff = |on: bool, msg: fn(bool) -> Msg| -> Element<'static, Msg> {
+            row![seg("on".into(), on, msg(true)), seg("off".into(), !on, msg(false))].spacing(SPACE_2).into()
+        };
         let swatch = move |c: Option<[u8; 3]>, label: &'static str| -> Element<'_, Msg> {
             let on = self.ap.accent == c;
             let col = c.map(|c| Color::from_rgb8(c[0], c[1], c[2])).unwrap_or(design::palette(self.ap.theme).accent);
@@ -1698,7 +1739,11 @@ impl App {
             .push(field("Accent color", column![ar, row![hexin, text(if bad { "use six hex digits" } else { "custom color" }).size(TEXT_XS).color(if bad { p.danger } else { p.ink3 })].spacing(SPACE_2).align_y(iced::Center)].spacing(SPACE_2).into()))
             .push(field("Button and panel shape", sr.into()))
             .push(field("Motion (this device only)", mr.into()))
-            .push(text("Theme, accent and shape are saved on your account so your other devices follow, never messages. Motion stays on this device.").size(TEXT_XS).color(p.ink3));
+            .push(text("Theme, accent and shape are saved on your account so your other devices follow, never messages. Motion stays on this device.").size(TEXT_XS).color(p.ink3))
+            .push(field("Notifications (this device)", onoff(self.notify, Msg::SetNotify)))
+            .push(field("Hide the text and sender", onoff(self.hide_text, Msg::SetHideText)))
+            .push(text("Notifications show the sender and the message by default, and only for channels you are not looking at. With hiding on they say \"New message\" and nothing else.").size(TEXT_XS).color(p.ink3))
+            .push(field("Start with the computer", onoff(self.autostart, Msg::SetAutostart)));
         let card = container(card).style(move |_| container::Style { background: flat(p.surface), border: Border { radius: r_lg().into(), ..Default::default() }, shadow: iced::Shadow { color: Color { a: 0.35, ..Color::BLACK }, offset: iced::Vector::new(0.0, 16.0), blur_radius: 48.0 }, ..Default::default() });
         container(card).center(Fill).style(move |_| fill(p.scrim)).into()
     }
