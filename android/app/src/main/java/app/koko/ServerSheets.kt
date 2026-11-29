@@ -113,6 +113,11 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
         Section("Channels") {
             for (ch in s.channels) {
                 if (admin) EditRow("#", ch.name, { n -> m.act { m.core.renameChannel(ch.id, n) } }, { m.act { if (m.channelId == ch.id) m.open(null); m.core.deleteChannel(ch.id) } })
+                if (admin && s.categories.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val placed = s.categories.any { it.id == ch.category }
+                    Chip("none", !placed) { if (placed) m.act { m.core.setChannelCategory(ch.id, null) } }
+                    for (cat in s.categories.asReversed()) Chip(cat.name, ch.category == cat.id) { if (ch.category != cat.id) m.act { m.core.setChannelCategory(ch.id, cat.id) } }
+                }
                 else Label("# ${ch.name}", KokoType.base, c.ink, Modifier.heightIn(min = COMPACT).padding(top = 8.dp))
             }
             if (admin) AddRow("new channel") { n -> m.act { m.core.createChannel(s.id, n) } }

@@ -1,11 +1,18 @@
 package app.koko
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -64,7 +71,6 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
     val known = remember(members) { members.map { it.username.lowercase() }.toSet() }
     val admins = remember(members) { members.filter { it.role != FfiRole.MEMBER }.map { it.username }.toSet() }
     val iAmAdmin = me in admins
-    var sheet by remember { mutableStateOf<FfiMessage?>(null) }
 
     val zone = remember { ZoneId.systemDefault() }
     val rows by remember { derivedStateOf { buildRows(m.messages.toList(), m.openUnread, zone, LocalDate.now(zone)).asReversed() } }
@@ -95,7 +101,8 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
                 items(rows, key = { it.msg.clientId.ifEmpty { it.msg.id.toString() } }) { r ->
                     val mention = r.msg.author != me && !r.msg.deleted && mentionsMe(r.msg.content, me)
                     SwipeToReply(r.msg.deleted.not(), { m.editing = null; m.reply = r.msg }) {
-                        MessageItem(r, rows, me, mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }, onQuote = jump) { sheet = r.msg }
+                        MessageItem(r, rows, me, mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }, onQuote = jump,
+                            actions = MsgActions(r.msg, me, iAmAdmin, onReply = { m.editing = null; m.reply = r.msg }, onEdit = { m.reply = null; m.editing = r.msg }, onDelete = { m.delete(r.msg) }))
                     }
                 }
             }
@@ -109,10 +116,6 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
         }
         Typing(m.typing)
         Composer(m, name, members.map { it.username }, iAmAdmin)
-    }
-    sheet?.let { msg ->
-        BackHandler { sheet = null }
-        ActionsSheet(msg, me, iAmAdmin, onDismiss = { sheet = null }, onReply = { m.editing = null; m.reply = msg }, onEdit = { m.reply = null; m.editing = msg }, onDelete = { m.delete(msg) })
     }
 }
 
@@ -157,8 +160,9 @@ private fun Typing(who: String?) {
 @Composable
 private fun MessageItem(
     r: MsgRow, all: List<MsgRow>, me: String, mention: Boolean, known: Set<String>, authorAdmin: Boolean,
-    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, onJoin: (String) -> Unit, onQuote: (Long) -> Unit, onLong: () -> Unit,
+    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, onJoin: (String) -> Unit, onQuote: (Long) -> Unit, actions: MsgActions,
 ) {
+    var menu by remember { mutableStateOf(false) }
     val c = Koko.colors
     val msg = r.msg
     val mine = msg.author == me
@@ -168,9 +172,10 @@ private fun MessageItem(
         val tint = if (mention) c.mention.copy(alpha = 0.08f) else Color.Transparent
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(Koko.shape.row.dp)).background(tint)
-                .combinedClickable(onClick = {}, onLongClick = onLong, onLongClickLabel = "message actions")
+                .combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = "message actions")
                 .padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
+            if (menu) ActionsMenu(actions, mine) { menu = false }
             val quoted = msg.replyTo?.let { id -> all.firstOrNull { it.msg.id == id }?.msg }
             if (quoted != null) Box(Modifier.padding(start = if (gutter) ((TIME_W + GAP) * fs + whoW + GAP).dp else 0.dp, top = 4.dp, bottom = 2.dp)) { Quote(quoted) { onQuote(quoted.id) } }
             val time = if (r.cont) "" else clock.format(java.time.Instant.ofEpochMilli(msg.created))
@@ -316,34 +321,43 @@ private fun Composer(m: Model, name: String, members: List<String>, iAmAdmin: Bo
     }
 }
 
+class MsgActions(val msg: FfiMessage, val me: String, val iAmAdmin: Boolean, val onReply: () -> Unit, val onEdit: () -> Unit, val onDelete: () -> Unit)
+
+/** A small menu next to the message it acts on: below it, or above when there is no room. No scrim. */
 @Composable
-private fun ActionsSheet(msg: FfiMessage, me: String, iAmAdmin: Boolean, onDismiss: () -> Unit, onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ActionsMenu(a: MsgActions, mine: Boolean, onDismiss: () -> Unit) {
     val c = Koko.colors
     val clip = LocalClipboardManager.current
-    val mine = msg.author == me
-    Box(Modifier.fillMaxSize().background(c.scrim).clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(Koko.shape.lg.dp, Koko.shape.lg.dp, 0.dp, 0.dp)).background(c.surface)
-                .clickable(enabled = false) {}.padding(12.dp).navigationBarsPadding(),
-        ) {
-            Text(msg.author, KokoType.mdMedium, userColor(c, msg.author), Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                fun act(f: () -> Unit) = { f(); onDismiss() }
-                if (msg.id > 0 && !msg.deleted) Action("reply", "reply", act(onReply))
-                Action("copy", "copy", act { clip.setText(AnnotatedString(msg.content)) })
-                if (mine && msg.id > 0 && !msg.deleted) Action("edit", "edit", act(onEdit))
-                if ((mine || iAmAdmin) && msg.id > 0 && !msg.deleted) Action("trash", "delete", act(onDelete))
+    val live = a.msg.id > 0 && !a.msg.deleted
+    val pos = remember(mine) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val x = (if (mine) anchorBounds.right - popupContentSize.width else anchorBounds.left).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                val below = anchorBounds.bottom
+                val y = if (below + popupContentSize.height <= windowSize.height) below else (anchorBounds.top - popupContentSize.height).coerceAtLeast(0)
+                return IntOffset(x, y)
             }
+        }
+    }
+    Popup(pos, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        val shape = RoundedCornerShape(Koko.shape.md.dp)
+        Column(Modifier.width(IntrinsicSize.Max).widthIn(min = 132.dp).shadow(6.dp, shape).clip(shape).background(c.surface2).border(1.dp, c.line, shape)) {
+            fun act(f: () -> Unit) = { f(); onDismiss() }
+            if (live) MenuRow("reply", "reply", act(a.onReply))
+            MenuRow("copy", "copy", act { clip.setText(AnnotatedString(a.msg.content)) })
+            if (a.msg.author == a.me && live) MenuRow("edit", "edit", act(a.onEdit))
+            if ((a.msg.author == a.me || a.iAmAdmin) && live) MenuRow("trash", "delete", act(a.onDelete), danger = true)
         }
     }
 }
 
 @Composable
-private fun Action(icon: String, label: String, onClick: () -> Unit) {
-    Column(Modifier.widthIn(min = 64.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        KIcon(icon, null, tint = Koko.colors.ink, size = 22.dp)
-        Spacer(Modifier.height(4.dp))
-        Text(label, KokoType.xs, Koko.colors.ink2)
+private fun MenuRow(icon: String, label: String, onClick: () -> Unit, danger: Boolean = false) {
+    val tint = if (danger) Koko.colors.danger else Koko.colors.ink
+    Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        KIcon(icon, null, tint = tint, size = 18.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(label, KokoType.sm, tint)
     }
 }
 
