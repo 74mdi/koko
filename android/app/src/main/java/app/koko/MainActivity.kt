@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                         if (model.loggedIn) {
                             if (model.settingsOpen) AppearanceSheet(model)
                             model.serverSettings?.let { ServerSettingsSheet(model, it) }
+                            if (model.searchOpen) SearchSheet(model)
                             model.membersOf?.let { MembersSheet(model, it) }
                             model.memberOf?.let { MemberSheet(model, it.first, it.second) }
                             if (model.newMessageOpen) NewMessageSheet(model)
