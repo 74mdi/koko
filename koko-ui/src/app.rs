@@ -146,6 +146,7 @@ enum Msg {
     SignOut,
     SelServer(Option<i64>),
     Open(i64),
+    CycleChannel(i32),
     Opened(Result<Vec<Message>, CoreError>),
     Older(Result<Vec<Message>, CoreError>),
     Pane(Pane),
@@ -558,6 +559,17 @@ impl App {
                 }
             }
             Msg::Open(ch) => return self.open(ch),
+            Msg::CycleChannel(step) => {
+                let ids: Vec<i64> = self.server().map(|s| s.channels.iter().map(|c| c.id).collect()).unwrap_or_default();
+                if !ids.is_empty() && self.dialog.is_none() {
+                    let at = self.current.and_then(|c| ids.iter().position(|i| *i == c));
+                    let next = match at {
+                        Some(i) => (i as i32 + step).rem_euclid(ids.len() as i32) as usize,
+                        None => 0,
+                    };
+                    return self.open(ids[next]);
+                }
+            }
             Msg::Opened(r) => match r {
                 Ok(_) => self.refresh_msgs(),
                 Err(e) => self.notice = Some(err(e)),
@@ -987,6 +999,17 @@ impl App {
         // listen_with sees every event, including Escape pressed while a text input has focus (which captures it).
         subs.push(iced::event::listen_with(|ev, _status, _window| match ev {
             iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape), .. }) => Some(Msg::Escape),
+            // Ctrl+K search, Ctrl+, appearance, Alt+Up / Alt+Down previous and next channel.
+            iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                use iced::keyboard::{key::Named, Key};
+                match key.as_ref() {
+                    Key::Character("k") if modifiers.command() => Some(Msg::OpenDialog(Dialog::Search)),
+                    Key::Character(",") if modifiers.command() => Some(Msg::OpenDialog(Dialog::Appearance)),
+                    Key::Named(Named::ArrowUp) if modifiers.alt() => Some(Msg::CycleChannel(-1)),
+                    Key::Named(Named::ArrowDown) if modifiers.alt() => Some(Msg::CycleChannel(1)),
+                    _ => None,
+                }
+            }
             _ => None,
         }));
         Subscription::batch(subs)
@@ -1675,7 +1698,7 @@ impl App {
             .push(field("Accent color", column![ar, row![hexin, text(if bad { "use six hex digits" } else { "custom color" }).size(TEXT_XS).color(if bad { p.danger } else { p.ink3 })].spacing(SPACE_2).align_y(iced::Center)].spacing(SPACE_2).into()))
             .push(field("Button and panel shape", sr.into()))
             .push(field("Motion (this device only)", mr.into()))
-            .push(text("Saved on your account so your other devices follow. Only these three choices are stored, never messages.").size(TEXT_XS).color(p.ink3));
+            .push(text("Theme, accent and shape are saved on your account so your other devices follow, never messages. Motion stays on this device.").size(TEXT_XS).color(p.ink3));
         let card = container(card).style(move |_| container::Style { background: flat(p.surface), border: Border { radius: r_lg().into(), ..Default::default() }, shadow: iced::Shadow { color: Color { a: 0.35, ..Color::BLACK }, offset: iced::Vector::new(0.0, 16.0), blur_radius: 48.0 }, ..Default::default() });
         container(card).center(Fill).style(move |_| fill(p.scrim)).into()
     }
