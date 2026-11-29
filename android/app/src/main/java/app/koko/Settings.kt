@@ -99,7 +99,8 @@ fun AppearanceSheet(m: Model) {
     // The OS can switch notifications off behind our back, so read it each time the sheet opens.
     val osAllowed = remember { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
 
-    Sheet("appearance", "settings", close) {
+    Sheet("settings", "settings", close) {
+        Group("Appearance", first = true)
         Field("Theme") {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (t in listOf("system", "light", "dark", "amoled", "contrast")) Chip(t, m.theme == t) { m.setAppearance(t = t) }
@@ -132,32 +133,32 @@ fun AppearanceSheet(m: Model) {
         }
         Label("Theme, accent and shape are saved on your account so your other devices follow, never messages.", KokoType.xs, c.ink3, Modifier.padding(bottom = 4.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-            KIcon(if (m.notifyOn && osAllowed) "bell" else "bell-off", null)
-            Spacer(Modifier.width(8.dp))
-            Label("notifications (this device)", KokoType.mdMedium, c.ink)
-        }
+        Group("Notifications")
         Toggle("Notify me about new messages", m.notifyOn) { m.changeNotify(it) }
         Toggle("Hide the text and sender", m.hideText) { m.changeHideText(it) }
         if (!osAllowed) Box(Modifier.heightIn(min = COMPACT).clickable(role = Role.Button) {
             ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }) { Label("Blocked in system settings. Tap to open them.", KokoType.sm, c.warn) }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-            KIcon("refresh", null)
-            Spacer(Modifier.width(8.dp))
-            Label("app (this device)", KokoType.mdMedium, c.ink)
-        }
+        Note(
+            "Made on this device while Koko is connected, and only when you are not looking at that channel. " +
+                "With the second switch on they say \"New message\" and nothing else.",
+        )
+        Group("Updates")
         Toggle("Check for updates when I sign in", m.updateCheckOn) { m.changeUpdateCheck(it) }
+        Note("Updates come from the newest release on GitHub and are checked against its published checksum before they are installed.")
+        Group("Connection")
         Toggle("Stay connected after I close the app", m.stayConnected) { m.changeStayConnected(it) }
-        Label(
-            "Updates come from the newest release on GitHub and are checked against its published checksum before they are installed. " +
-                "With the second switch off, swiping Koko away disconnects you, so you show as offline and get no notifications until you open it again.",
-            KokoType.xs, c.ink3, Modifier.padding(top = 2.dp, bottom = 4.dp),
-        )
-        Label(
-            "Notifications are made on this device while Koko is connected, and only when you are not looking at that channel. " +
-                "By default they show the sender and the message. With the second switch on they say \"New message\" and nothing else.",
-            KokoType.xs, c.ink3, Modifier.padding(top = 2.dp, bottom = 4.dp),
-        )
+        Note("With this off, swiping Koko away disconnects you, so you show as offline and get no notifications until you open it again.")
     }
 }
+
+/** A titled group in the settings sheet: a thin rule and a heading. */
+@Composable
+private fun Group(title: String, first: Boolean = false) {
+    val c = Koko.colors
+    if (!first) Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(c.line))
+    Label(title, KokoType.mdMedium, c.ink, Modifier.padding(top = 10.dp, bottom = 6.dp))
+}
+
+@Composable
+private fun Note(text: String) = Label(text, KokoType.xs, Koko.colors.ink3, Modifier.padding(top = 2.dp, bottom = 4.dp))

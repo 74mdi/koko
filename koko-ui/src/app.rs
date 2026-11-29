@@ -1517,7 +1517,7 @@ impl App {
         }
         c = c.push(tile(PLUS, p.ink2, "create a server".into(), false, false, Msg::OpenDialog(Dialog::NewServer)));
         c = c.push(tile(JOIN, p.ink2, "join with a code".into(), false, false, Msg::OpenDialog(Dialog::JoinServer)));
-        let theme_btn = self.ibtn_at(SETTINGS, "appearance", Some(Msg::OpenDialog(Dialog::Appearance)), tooltip::Position::Top);
+        let theme_btn = self.ibtn_at(SETTINGS, "settings", Some(Msg::OpenDialog(Dialog::Appearance)), tooltip::Position::Top);
         container(column![scrollable(c).height(Fill), container(theme_btn).padding(SPACE_2)].align_x(iced::Center)).width(SIZE_RAIL).height(Fill).style(move |_| fill(p.surface)).into()
     }
 
@@ -2006,19 +2006,30 @@ impl App {
             }
             st
         });
+        // A heading per group, with a thin rule above all but the first.
+        let group = move |title: &'static str, rule: bool| -> Element<'_, Msg> {
+            let mut c = Column::new().spacing(SPACE_3);
+            if rule {
+                c = c.push(container(space()).width(Fill).height(1).style(move |_| fill(p.line)));
+            }
+            c.push(text(title).size(TEXT_MD).font(MEDIUM).color(p.ink)).into()
+        };
         let card = Column::new()
             .spacing(SPACE_4)
             .padding(SPACE_4)
             .width(420)
-            .push(row![icon(SETTINGS, SIZE_ICON, p.ink2), text("appearance").size(TEXT_MD).font(MEDIUM).color(p.ink), space().width(Fill), self.ibtn(CLOSE, "close", Some(Msg::DialogCancel))].spacing(SPACE_2).align_y(iced::Center))
+            .push(row![icon(SETTINGS, SIZE_ICON, p.ink2), text("settings").size(TEXT_MD).font(MEDIUM).color(p.ink), space().width(Fill), self.ibtn(CLOSE, "close", Some(Msg::DialogCancel))].spacing(SPACE_2).align_y(iced::Center))
+            .push(group("Appearance", false))
             .push(field("Theme", tr.into()))
             .push(field("Accent color", column![ar, row![hexin, text(if bad { "use six hex digits" } else { "custom color" }).size(TEXT_XS).color(if bad { p.danger } else { p.ink3 })].spacing(SPACE_2).align_y(iced::Center)].spacing(SPACE_2).into()))
             .push(field("Button and panel shape", sr.into()))
             .push(field("Motion (this device only)", mr.into()))
             .push(text("Theme, accent and shape are saved on your account so your other devices follow, never messages. Motion stays on this device.").size(TEXT_XS).color(p.ink3))
-            .push(field("Notifications (this device)", onoff(self.notify, Msg::SetNotify)))
+            .push(group("Notifications", true))
+            .push(field("Notify me about new messages", onoff(self.notify, Msg::SetNotify)))
             .push(field("Hide the text and sender", onoff(self.hide_text, Msg::SetHideText)))
             .push(text("Notifications show the sender and the message by default, and only for channels you are not looking at. With hiding on they say \"New message\" and nothing else.").size(TEXT_XS).color(p.ink3))
+            .push(group("System", true))
             .push(field("Start with the computer", onoff(self.autostart, Msg::SetAutostart)));
         let card = container(card).style(move |_| container::Style { background: flat(p.surface), border: Border { radius: r_lg().into(), ..Default::default() }, shadow: iced::Shadow { color: Color { a: 0.35, ..Color::BLACK }, offset: iced::Vector::new(0.0, 16.0), blur_radius: 48.0 }, ..Default::default() });
         mouse_area(container(mouse_area(card).on_press(Msg::Keep)).center(Fill).style(move |_| fill(p.scrim))).on_press(Msg::DialogCancel).into()
@@ -2259,7 +2270,7 @@ impl App {
             Dialog::NewDm => ("new message", "username", AT),
             Dialog::Invite(_) => ("invite code", "", LINK),
             Dialog::Search => ("search", "search saved messages", SEARCH),
-            Dialog::Appearance => ("appearance", "", SETTINGS),
+            Dialog::Appearance => ("settings", "", SETTINGS),
         };
         let mut card = Column::new().spacing(SPACE_3).padding(SPACE_4).width(380).push(row![icon(glyph, SIZE_ICON, p.ink2), text(title).size(TEXT_MD).font(MEDIUM).color(p.ink)].spacing(SPACE_2).align_y(iced::Center));
         match d {
