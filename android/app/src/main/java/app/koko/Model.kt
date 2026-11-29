@@ -36,6 +36,7 @@ class Model(private val app: App) : ViewModel() {
     var hideText by mutableStateOf(app.prefs.hideText)
     var settingsOpen by mutableStateOf(false)
     var serverSettings by mutableStateOf<Long?>(null)
+    var searchOpen by mutableStateOf(false)
     var membersOf by mutableStateOf<Long?>(null)
     var memberOf by mutableStateOf<Pair<Long, String>?>(null)
     var newMessageOpen by mutableStateOf(false)
@@ -204,6 +205,11 @@ class Model(private val app: App) : ViewModel() {
     }
 
     suspend fun memberInfo(server: Long, name: String): FfiMemberInfo = core.memberInfo(server, name)
+    fun searchMessages(q: String): List<FfiMessage> {
+        val id = channelId ?: return emptyList()
+        return core.search(q, id, null, 50u)
+    }
+
     suspend fun searchUsers(q: String): List<String> = core.searchUsers(q)
 
     fun startDm(name: String) = act { open(core.openDm(name)); dmMode = true; newMessageOpen = false }
