@@ -142,6 +142,18 @@ fun AppearanceSheet(m: Model) {
         if (!osAllowed) Box(Modifier.heightIn(min = COMPACT).clickable(role = Role.Button) {
             ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }) { Label("Blocked in system settings. Tap to open them.", KokoType.sm, c.warn) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            KIcon("refresh", null)
+            Spacer(Modifier.width(8.dp))
+            Label("app (this device)", KokoType.mdMedium, c.ink)
+        }
+        Toggle("Check for updates when I sign in", m.updateCheckOn) { m.changeUpdateCheck(it) }
+        Toggle("Stay connected after I close the app", m.stayConnected) { m.changeStayConnected(it) }
+        Label(
+            "Updates come from the newest release on GitHub and are checked against its published checksum before they are installed. " +
+                "With the second switch off, swiping Koko away disconnects you, so you show as offline and get no notifications until you open it again.",
+            KokoType.xs, c.ink3, Modifier.padding(top = 2.dp, bottom = 4.dp),
+        )
         Label(
             "Notifications are made on this device while Koko is connected, and only when you are not looking at that channel. " +
                 "By default they show the sender and the message. With the second switch on they say \"New message\" and nothing else.",

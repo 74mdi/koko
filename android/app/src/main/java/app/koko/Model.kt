@@ -34,6 +34,9 @@ class Model(private val app: App) : ViewModel() {
     var accent by mutableStateOf(app.prefs.accent)
     var notifyOn by mutableStateOf(app.prefs.notify)
     var hideText by mutableStateOf(app.prefs.hideText)
+    var updateCheckOn by mutableStateOf(app.prefs.updateCheck)
+    var stayConnected by mutableStateOf(app.prefs.stayConnected)
+    var update by mutableStateOf<UpdateUi>(UpdateUi.Idle)
     var settingsOpen by mutableStateOf(false)
     var serverSettings by mutableStateOf<Long?>(null)
     var loadingFirst by mutableStateOf(false)
@@ -53,7 +56,7 @@ class Model(private val app: App) : ViewModel() {
 
     init {
         app.subscribe(listener)
-        if (store.load() != null) { loggedIn = true; syncAppearance(); refresh(); ConnectionService.start(app); Push.register(app) }
+        if (store.load() != null) { loggedIn = true; syncAppearance(); refresh(); ConnectionService.start(app); Push.register(app); checkUpdate() }
     }
 
     override fun onCleared() { app.unsubscribe(listener) }
@@ -122,7 +125,7 @@ class Model(private val app: App) : ViewModel() {
             try {
                 core.signIn(server.trim(), user.trim(), pass, register)
                 core.sessionToken()?.let { store.save(server.trim(), user.trim(), it) }
-                loggedIn = true; syncAppearance(); refresh(); ConnectionService.start(app); Push.register(app)
+                loggedIn = true; syncAppearance(); refresh(); ConnectionService.start(app); Push.register(app); checkUpdate()
             } catch (e: Exception) { error = clean(e) ?: "sign in failed" }
             busy = false
         }
@@ -238,6 +241,36 @@ class Model(private val app: App) : ViewModel() {
 
     fun changeNotify(on: Boolean) { notifyOn = on; app.prefs.notify = on }
     fun changeHideText(on: Boolean) { hideText = on; app.prefs.hideText = on }
+    fun changeUpdateCheck(on: Boolean) { updateCheckOn = on; app.prefs.updateCheck = on; if (on) checkUpdate() else update = UpdateUi.Idle }
+    fun changeStayConnected(on: Boolean) { stayConnected = on; app.prefs.stayConnected = on }
+
+    private var updateJob: kotlinx.coroutines.Job? = null
+
+    /** Asks GitHub for the newest release. Silent when there is nothing newer or the network is down. */
+    fun checkUpdate() {
+        if (!updateCheckOn || update !is UpdateUi.Idle) return
+        updateJob = viewModelScope.launch {
+            val tag = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.latestTag() } } catch (_: Exception) { return@launch }
+            if (Updater.newer(tag, Updater.currentVersion(app))) update = UpdateUi.Available(tag)
+        }
+    }
+
+    /** Downloads and installs `tag`. A failure leaves a Retry button; progress is 0..1. */
+    fun applyUpdate(tag: String) {
+        updateJob?.cancel()
+        update = UpdateUi.Downloading(tag, 0f)
+        updateJob = viewModelScope.launch {
+            try {
+                val apk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    Updater.download(app, tag) { p -> update = UpdateUi.Downloading(tag, p) }
+                }
+                update = if (Updater.install(app, apk)) UpdateUi.Installing(tag) else UpdateUi.Failed(tag, "allow installs from koko, then tap retry")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Exception) { update = UpdateUi.Failed(tag, e.message ?: "download failed") }
+        }
+    }
+
+    fun dismissUpdate() { updateJob?.cancel(); update = UpdateUi.Idle }
 
     fun delete(m: FfiMessage) {
         try { core.delete(m.id) } catch (e: Exception) { error = clean(e) }
