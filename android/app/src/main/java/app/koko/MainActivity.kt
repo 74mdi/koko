@@ -56,6 +56,8 @@ class MainActivity : ComponentActivity() {
                     // Status and navigation bars take the theme background, with icons that stay readable on it.
                     SideEffect {
                         window.statusBarColor = bg.toArgb(); window.navigationBarColor = bg.toArgb()
+                        // The window behind the insets: without this the system default shows white for a frame when the keyboard closes with a dialog.
+                        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg.toArgb()))
                         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
                             isAppearanceLightStatusBars = theme == ThemeName.Light; isAppearanceLightNavigationBars = theme == ThemeName.Light
                         }
