@@ -204,7 +204,7 @@ jobs:
         run: |
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           cp bin/koko-client koko-prebuilt && chmod +x koko-prebuilt
-          sed -i "s/stage.sh koko-prebuilt \/app \/app [0-9.]*/stage.sh koko-prebuilt \/app \/app $VER/" packaging/flatpak/chat.koko.koko.yml
+          sed -i "s/ 0\.4\.0$/ $VER/" packaging/flatpak/chat.koko.koko.yml
           flatpak-builder --user --force-clean --install-deps-from=flathub --repo=repo build-dir packaging/flatpak/chat.koko.koko.yml
           flatpak build-bundle repo koko-x86_64.flatpak chat.koko.koko
           ls -l koko-x86_64.flatpak
