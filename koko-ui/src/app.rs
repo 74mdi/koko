@@ -1628,7 +1628,7 @@ impl App {
             if m.edited.is_some() {
                 t = t.push(container(text("edited").size(TEXT_XS).color(p.ink2)).padding([0.0, 6.0]).style(move |_| container::Style { background: flat(p.surface2), border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }));
             }
-            t.spacing(SPACE_2).align_y(iced::Center).into()
+            t.spacing(SPACE_2).align_y(iced::Center).width(Fill).into()
         };
         let gutter_time = text(hhmm(m.created)).size(TEXT_XS).color(p.ink3);
         let gutter_user: Element<Msg> = container(text(m.author.clone()).size(TEXT_BASE).font(MEDIUM).color(ucol).wrapping(text::Wrapping::None)).clip(true).align_x(iced::alignment::Horizontal::Right).width(Fill).into();
@@ -1637,7 +1637,7 @@ impl App {
             c = c.push(row![text(m.author.clone()).size(TEXT_BASE).font(MEDIUM).color(ucol), gutter_time].spacing(SPACE_2).align_y(iced::Center));
             c.push(body_text).into()
         } else {
-            row![container(gutter_time).width(TIME_W), container(gutter_user).width(self.who_w()), body_text].spacing(SPACE_2).align_y(iced::Center).into()
+            row![container(gutter_time).width(TIME_W), container(gutter_user).width(self.who_w()), body_text].spacing(SPACE_2).align_y(iced::Top).into()
         };
         let mut body = Column::new().spacing(2);
         if let Some(r) = m.reply_to.and_then(|id| self.msgs.iter().find(|x| x.id == id)) {
@@ -2178,9 +2178,9 @@ impl App {
                 }
             }
         }
-        let rtl = markdown::is_rtl(content);
-        let t = iced::widget::rich_text(spans).size(TEXT_BASE).width(Fill).on_link_click(|n: String| Msg::Link(n));
-        if rtl { t.align_x(iced::alignment::Horizontal::Right).into() } else { t.into() }
+        let t = iced::widget::rich_text(spans).size(TEXT_BASE).on_link_click(|n: String| Msg::Link(n));
+        // Right-to-left messages sit against the right edge: the text shrinks to its content and a spacer takes the rest.
+        if markdown::is_rtl(content) { row![space().width(Fill), t].width(Fill).into() } else { t.width(Fill).into() }
     }
 
     fn view_server_settings(&self, sid: i64) -> Element<'_, Msg> {
