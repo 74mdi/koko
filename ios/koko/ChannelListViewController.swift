@@ -7,6 +7,7 @@ final class ChannelListViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        tableView.rowHeight = 40
         title = "koko"
         navigationItem.hidesBackButton = true
         applyTheme()

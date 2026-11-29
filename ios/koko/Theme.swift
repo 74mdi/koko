@@ -26,6 +26,27 @@ enum Theme {
         NotificationCenter.default.post(name: changed, object: nil)
     }
 
+    /// Text fields are flat, sharp-cornered and compact (the 5pt corner of the design's sharp shape).
+    static func field(_ f: UITextField) {
+        let p = palette
+        f.borderStyle = .none
+        f.backgroundColor = p.surface2
+        f.textColor = p.ink
+        f.layer.cornerRadius = 5
+        f.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 1))
+        f.leftViewMode = .always
+        f.heightAnchor.constraint(equalToConstant: 40).isActive = true
+    }
+
+    /// A filled, sharp button 40pt high.
+    static func button(_ b: UIButton) {
+        let p = palette
+        b.backgroundColor = p.accent
+        b.setTitleColor(p.onAccent, for: .normal)
+        b.layer.cornerRadius = 5
+        if b.constraints.isEmpty { b.heightAnchor.constraint(equalToConstant: 40).isActive = true }
+    }
+
     /// Colors for the system chrome: navigation bar, keyboard and switches follow light or dark.
     static func style(_ nav: UINavigationController?) {
         let p = palette

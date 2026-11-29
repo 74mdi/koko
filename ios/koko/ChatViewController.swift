@@ -25,7 +25,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         applyTheme()
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
         input.placeholder = "message"
-        input.borderStyle = .roundedRect
+        Theme.field(input)
         input.returnKeyType = .send
         input.delegate = self
         for v in [table, input] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }

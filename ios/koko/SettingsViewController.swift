@@ -3,6 +3,7 @@ import UIKit
 final class SettingsViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
+        tableView.rowHeight = 40
         title = "settings"
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
