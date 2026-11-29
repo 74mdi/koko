@@ -6,9 +6,9 @@
 # What it does, in order:
 #   1. checks this is Debian (or a Debian derivative) running systemd, as root
 #   2. installs curl, unzip and ca-certificates with apt if they are missing
-#   3. installs Bun into /opt/koko/bun if it is not there yet
+#   3. installs Bun into /opt/koko/bun, unless a Bun the service user can run is already installed
 #   4. downloads the source of the latest koko release and keeps koko-server-bun/src
-#   5. creates a "koko" system user, /var/lib/koko for the database, /etc/koko.env for settings
+#   5. creates a "koko" system user (before step 3), /var/lib/koko for the database, /etc/koko.env for settings
 #   6. installs and starts a systemd service named koko, so it survives reboots
 #   7. prints the server link
 #
@@ -54,12 +54,22 @@ if [ -n "$need" ]; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $need >/dev/null
 fi
 
-say "Installing Bun"
-if [ ! -x "$DIR/bun/bin/bun" ]; then
+# The service runs as the koko user, so a Bun is only reusable if that user can run it.
+id koko >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin koko
+BUN=""
+for c in "$DIR/bun/bin/bun" "$(command -v bun || true)"; do
+  case "$c" in "" | /home/* | /root/*) continue ;; esac
+  if runuser -u koko -- "$c" --version >/dev/null 2>&1; then BUN=$c; break; fi
+done
+if [ -n "$BUN" ]; then
+  say "Using the Bun that is already installed ($BUN $("$BUN" --version))"
+else
+  say "Installing Bun"
   mkdir -p "$DIR"
   curl -fsSL https://bun.sh/install | BUN_INSTALL="$DIR/bun" bash >/dev/null 2>&1
+  BUN="$DIR/bun/bin/bun"
+  runuser -u koko -- "$BUN" --version >/dev/null 2>&1 || die "bun did not install"
 fi
-"$DIR/bun/bin/bun" --version >/dev/null || die "bun did not install"
 
 say "Downloading the latest koko release"
 TAG=$(curl -fsSIL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")
@@ -77,7 +87,6 @@ cp -r "$srv/src" "$srv/package.json" "$DIR/app/"
 echo "$TAG" >"$DIR/version"
 
 say "Setting up the service"
-id koko >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin koko
 install -d -o koko -g koko -m 0750 "$DATA"
 if [ ! -f "$ENVFILE" ]; then
   if [ -z "$PORT" ]; then
@@ -104,7 +113,7 @@ User=koko
 Group=koko
 EnvironmentFile=$ENVFILE
 WorkingDirectory=$DIR/app
-ExecStart=$DIR/bun/bin/bun src/main.ts
+ExecStart=$BUN src/main.ts
 Restart=on-failure
 RestartSec=2
 NoNewPrivileges=true
