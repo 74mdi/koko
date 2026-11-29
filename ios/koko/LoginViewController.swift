@@ -13,7 +13,7 @@ final class LoginViewController: UIViewController {
         applyTheme()
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
         for (f, p) in [(server, "server"), (user, "username"), (pass, "password")] {
-            f.placeholder = p
+            Theme.placeholder(f, p)
             Theme.field(f)
             f.autocapitalizationType = .none
             f.autocorrectionType = .no
@@ -43,7 +43,7 @@ final class LoginViewController: UIViewController {
         view.backgroundColor = p.bg
         status.textColor = p.ink2
         Theme.button(go)
-        for f in [server, user, pass] { f.backgroundColor = p.surface2; f.textColor = p.ink }
+        for f in [server, user, pass] { f.backgroundColor = p.surface2; f.textColor = p.ink; Theme.placeholder(f, f.placeholder) }
         Theme.style(navigationController)
     }
 

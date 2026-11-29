@@ -24,8 +24,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         table.keyboardDismissMode = .interactive
         applyTheme()
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
-        input.placeholder = "message"
         Theme.field(input)
+        Theme.placeholder(input, "message")
         input.returnKeyType = .send
         input.delegate = self
         for v in [table, input] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
@@ -77,6 +77,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         table.backgroundColor = p.bg
         input.backgroundColor = p.surface2
         input.textColor = p.ink
+        Theme.placeholder(input, input.placeholder)
         Theme.style(navigationController)
         table.reloadData()
     }
@@ -130,7 +131,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         guard !m.deleted else { return }
         let mine = m.author == Core.shared.core?.state()?.username
         let sheet = UIAlertController(title: nil, message: m.content, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "reply", style: .default) { _ in self.replyTo = m.id; self.input.placeholder = "replying to \(m.author)"; self.input.becomeFirstResponder() })
+        sheet.addAction(UIAlertAction(title: "reply", style: .default) { _ in self.replyTo = m.id; Theme.placeholder(self.input, "replying to \(m.author)"); self.input.becomeFirstResponder() })
         if mine {
             sheet.addAction(UIAlertAction(title: "edit", style: .default) { _ in self.editId = m.id; self.input.text = m.content; self.input.becomeFirstResponder() })
             sheet.addAction(UIAlertAction(title: "delete", style: .destructive) { _ in try? Core.shared.core?.delete(id: m.id); self.reload() })
@@ -147,7 +148,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if let id = editId { try? core.edit(id: id, content: text); editId = nil }
         else { _ = try? core.send(channelId: channelId, content: text, replyTo: replyTo) }
         replyTo = nil
-        textField.placeholder = "message"
+        Theme.placeholder(textField, "message")
         reload()
         return false
     }
