@@ -213,3 +213,19 @@ fun NewMessageSheet(m: Model) {
         if (q.isNotBlank() && found.isEmpty()) Label("no one found", KokoType.sm, c.ink3, Modifier.padding(top = 8.dp))
     }
 }
+
+/** The member list as a sheet, for screens too narrow for the side panel. */
+@Composable
+fun MembersSheet(m: Model, serverId: Long) {
+    val c = Koko.colors
+    val s = m.state?.servers?.firstOrNull { it.id == serverId } ?: return
+    val list = remember(s.members) { orderedMembers(s.members) }
+    Sheet("members, ${list.size}", "members", { m.membersOf = null }) {
+        for (mem in list) {
+            Row(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clickable(role = Role.Button) { m.memberOf = s.id to mem.username }, verticalAlignment = Alignment.CenterVertically) {
+                KText(mem.username, KokoType.base, userColor(c, mem.username), Modifier.weight(1f), maxLines = 1)
+                if (mem.role != uniffi.koko_ffi.FfiRole.MEMBER) KText(roleLabel(mem.role), KokoType.xs, c.ink3)
+            }
+        }
+    }
+}

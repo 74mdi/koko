@@ -36,6 +36,7 @@ class Model(private val app: App) : ViewModel() {
     var hideText by mutableStateOf(app.prefs.hideText)
     var settingsOpen by mutableStateOf(false)
     var serverSettings by mutableStateOf<Long?>(null)
+    var membersOf by mutableStateOf<Long?>(null)
     var memberOf by mutableStateOf<Pair<Long, String>?>(null)
     var newMessageOpen by mutableStateOf(false)
     var reply by mutableStateOf<FfiMessage?>(null)
