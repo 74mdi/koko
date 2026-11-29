@@ -128,6 +128,7 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
         Section("Members (${s.members.size})") {
             for (mem in orderedMembers(s.members)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { m.memberOf = s.id to mem.username }, verticalAlignment = Alignment.CenterVertically) {
+                PresenceDot(m.userOnline(mem.username)); Spacer(Modifier.width(8.dp))
                     Label(mem.username, KokoType.base, userColor(c, mem.username), Modifier.weight(1f))
                     Label(roleLabel(mem.role), KokoType.xs, c.ink3)
                 }

@@ -43,6 +43,7 @@ class Model(private val app: App) : ViewModel() {
     var newMessageOpen by mutableStateOf(false)
     var reply by mutableStateOf<FfiMessage?>(null)
     var editing by mutableStateOf<FfiMessage?>(null)
+    private var presenceTick by mutableStateOf(0)
     /** Bumped to ask the composer to take focus (and so raise the keyboard) again. */
     var refocus by mutableStateOf(0)
     /** Unread count the channel had when it was opened, for the divider. */
@@ -66,10 +67,17 @@ class Model(private val app: App) : ViewModel() {
                 is FfiEvent.SignedOut -> { store.clear(); loggedIn = false; state = null; error = event.reason }
                 is FfiEvent.StateChanged -> refresh()
                 is FfiEvent.MessagesChanged -> if (event.channelId == channelId) { typingJob?.cancel(); typing = null; reload() }
+                is FfiEvent.PresenceChanged -> presenceTick++
                 is FfiEvent.Typing -> if (event.channelId == channelId) showTyping(event.username)
                 else -> {}
             }
         }
+    }
+
+    /** True when `name` has a live socket on the server. Your own row follows your own connection. */
+    fun userOnline(name: String): Boolean {
+        presenceTick // read so composables that call this redraw on a presence event
+        return if (name == state?.username) online else core.userOnline(name)
     }
 
     private var typingJob: kotlinx.coroutines.Job? = null

@@ -2,7 +2,12 @@ package app.koko
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,4 +48,11 @@ fun IconBtn(name: String, desc: String, onClick: () -> Unit, modifier: Modifier 
 @Composable
 fun KText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
     androidx.compose.foundation.text.BasicText(text, modifier, style.copy(color = color), maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}
+
+/** A small dot: green when the user is online, grey when not. Not the connection state, that is the dot in the drawer footer. */
+@Composable
+fun PresenceDot(online: Boolean) {
+    val c = Koko.colors
+    Box(Modifier.size(8.dp).clip(CircleShape).background(if (online) c.ok else c.ink3).semantics { contentDescription = if (online) "online" else "offline" })
 }
