@@ -25,6 +25,7 @@ class Model(private val app: App) : ViewModel() {
     var busy by mutableStateOf(false)
     var serverId by mutableStateOf<Long?>(null)
     var channelId by mutableStateOf<Long?>(null)
+    var dmMode by mutableStateOf(false)
     val messages = mutableStateListOf<FfiMessage>()
     var notice by mutableStateOf<String?>(null)
     var typing by mutableStateOf<String?>(null)
@@ -89,7 +90,7 @@ class Model(private val app: App) : ViewModel() {
 
     fun signOut() = viewModelScope.launch {
         try { Push.unregister(app); core.signOut() } catch (_: Exception) {}
-        store.clear(); app.stopService(android.content.Intent(app, ConnectionService::class.java)); loggedIn = false; state = null; serverId = null; channelId = null
+        store.clear(); app.stopService(android.content.Intent(app, ConnectionService::class.java)); loggedIn = false; state = null; serverId = null; channelId = null; dmMode = false
     }
 
     fun open(channel: Long?) {

@@ -1,0 +1,182 @@
+package app.koko
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.koko.design.Koko
+import app.koko.design.KokoTokens
+import app.koko.design.KokoType
+import app.koko.design.userColor
+import kotlinx.coroutines.launch
+import uniffi.koko_ffi.FfiChannel
+import uniffi.koko_ffi.FfiServer
+
+/** The whole signed-in app: a modal drawer on phones, a persistent rail and list from 600dp, plus members from 840dp. */
+@Composable
+fun Shell(m: Model) {
+    val c = Koko.colors
+    val panes = Panes.of(LocalConfiguration.current.screenWidthDp.toFloat())
+    val st = m.state
+    val server = activeServer(st?.servers ?: emptyList(), m.serverId, m.channelId)
+    val wide = panes == Panes.DESKTOP
+    val listW = if (wide) 280.dp else 240.dp
+
+    if (panes.rail) {
+        Row(Modifier.fillMaxSize()) {
+            NavPane(m, server, listW) { m.open(it) }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+            Box(Modifier.weight(1f)) { Content(m, null) }
+            if (panes.members && m.channelId != null && server != null && server.channels.any { it.id == m.channelId }) {
+                Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+                MemberPanel(server, if (wide) 260.dp else 220.dp)
+            }
+        }
+        return
+    }
+
+    val drawer = rememberDrawerState(if (m.channelId == null) DrawerValue.Open else DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(m.channelId) { if (m.channelId == null) drawer.open() }
+    BackHandler(m.channelId != null && drawer.isClosed) { m.open(null) }
+    ModalNavigationDrawer(
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = c.surface, drawerContentColor = c.ink, drawerShape = RoundedCornerShape(topEnd = Koko.shape.lg.dp, bottomEnd = Koko.shape.lg.dp), modifier = Modifier.widthIn(max = 336.dp)) {
+                NavPane(m, server, 264.dp) { scope.launch { drawer.close() }; m.open(it) }
+            }
+        },
+        drawerState = drawer,
+        scrimColor = c.scrim,
+    ) { Content(m) { scope.launch { drawer.open() } } }
+}
+
+@Composable
+private fun Content(m: Model, onMenu: (() -> Unit)?) {
+    val c = Koko.colors
+    if (m.channelId != null) ChatScreen(m, onMenu)
+    else Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            KText("koko", KokoType.xl, c.ink)
+            Spacer(Modifier.height(8.dp))
+            KText(if (onMenu != null) "open the menu and pick a channel" else "pick a channel", KokoType.sm, c.ink3)
+        }
+    }
+}
+
+/** The server rail and the channel list beside it. */
+@Composable
+fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit) {
+    val c = Koko.colors
+    val st = m.state
+    Row(Modifier.fillMaxHeight().background(c.surface)) {
+        Column(Modifier.width(68.dp).fillMaxHeight().background(c.bg).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val dmUnread = st?.dms?.sumOf { it.unread } ?: 0L
+            Tile("dm", null, "direct messages", m.dmMode, dmUnread) { m.dmMode = true }
+            for (s in st?.servers ?: emptyList()) {
+                Tile(null, s.name.take(1).uppercase(), s.name, !m.dmMode && s.id == server?.id, s.channels.sumOf { it.unread }) { m.dmMode = false; m.serverId = s.id }
+            }
+            Spacer(Modifier.weight(1f))
+            IconBtn("settings", "appearance", { m.settingsOpen = true })
+        }
+        Column(Modifier.width(listWidth).fillMaxHeight()) {
+            val title = if (m.dmMode) "direct messages" else server?.name ?: "koko"
+            Row(Modifier.fillMaxWidth().height(KokoTokens.TOUCH_MIN.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                KText(title, KokoType.mdMedium, c.ink, Modifier.weight(1f), maxLines = 1)
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                if (m.dmMode) {
+                    items(st?.dms ?: emptyList(), key = { it.id }) { d -> ChannelRow("@", d, m.channelId == d.id) { onOpen(d.id) } }
+                } else if (server != null) {
+                    for (sec in sections(server)) {
+                        sec.title?.let { t -> item(key = "cat-$t") { KText(t.lowercase(), KokoType.xs, c.ink3, Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), maxLines = 1) } }
+                        items(sec.channels, key = { it.id }) { ch -> ChannelRow("#", ch, m.channelId == ch.id) { onOpen(ch.id) } }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(c.surface2).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (m.online) c.ok else c.warn))
+                Spacer(Modifier.width(8.dp))
+                KText(st?.username ?: "", KokoType.sm, c.ink, Modifier.weight(1f), maxLines = 1)
+                IconBtn("logout", "sign out", { m.signOut() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tile(icon: String?, letter: String?, desc: String, on: Boolean, unread: Long, onClick: () -> Unit) {
+    val c = Koko.colors
+    val side = KokoTokens.TOUCH_MIN.dp
+    Box(Modifier.size(side + 8.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(side).clip(RoundedCornerShape(if (on) 14.dp else Koko.shape.md.dp)).background(if (on) c.accent else c.surface2)
+                .semantics { contentDescription = if (unread > 0) "$desc, $unread unread" else desc; selected = on }
+                .clickable(role = Role.Tab, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            val ink = if (on) c.onAccent else c.ink
+            if (icon != null) KIcon(icon, null, tint = ink) else KText(letter ?: "", KokoType.mdMedium, ink)
+        }
+        if (unread > 0 && !on) Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(c.mention))
+    }
+}
+
+@Composable
+private fun ChannelRow(prefix: String, ch: FfiChannel, on: Boolean, onClick: () -> Unit) {
+    val c = Koko.colors
+    val tint = if (on) c.ink else if (ch.unread > 0) c.ink else c.ink2
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).padding(horizontal = 8.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(Koko.shape.md.dp)).background(if (on) c.highlight else Color.Transparent)
+            .semantics { selected = on; if (ch.unread > 0) contentDescription = "${ch.name}, ${ch.unread} unread" }
+            .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KText(prefix, KokoType.base, c.ink3)
+        Spacer(Modifier.width(8.dp))
+        KText(ch.name, if (ch.unread > 0) KokoType.mdMedium else KokoType.base, tint, Modifier.weight(1f), maxLines = 1)
+        if (ch.unread > 0) Box(Modifier.clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.accent).padding(horizontal = 6.dp, vertical = 1.dp)) {
+            KText(badge(ch.unread), KokoType.xs, c.onAccent)
+        }
+    }
+}
+
+@Composable
+fun MemberPanel(server: FfiServer, width: Dp) {
+    val c = Koko.colors
+    val list = remember(server.members) { orderedMembers(server.members) }
+    Column(Modifier.width(width).fillMaxHeight().background(c.surface)) {
+        Row(Modifier.fillMaxWidth().height(KokoTokens.TOUCH_MIN.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            KText("members", KokoType.mdMedium, c.ink, Modifier.weight(1f))
+            KText("${list.size}", KokoType.sm, c.ink3, Modifier.padding(end = 16.dp))
+        }
+        LazyColumn {
+            items(list, key = { it.username }) { mem ->
+                Row(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    KText(mem.username, KokoType.base, userColor(c, mem.username), Modifier.weight(1f), maxLines = 1)
+                    if (mem.role != uniffi.koko_ffi.FfiRole.MEMBER) KText(roleLabel(mem.role), KokoType.xs, c.ink3)
+                }
+            }
+        }
+    }
+}
