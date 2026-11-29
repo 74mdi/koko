@@ -49,7 +49,7 @@ fun Shell(m: Model) {
             Box(Modifier.weight(1f)) { Content(m, null) }
             if (panes.members && m.channelId != null && server != null && server.channels.any { it.id == m.channelId }) {
                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
-                MemberPanel(server, if (wide) 260.dp else 220.dp)
+                MemberPanel(server, if (wide) 260.dp else 220.dp) { m.memberOf = server.id to it }
             }
         }
         return
@@ -57,12 +57,12 @@ fun Shell(m: Model) {
 
     val drawer = rememberDrawerState(if (m.channelId == null) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    LaunchedEffect(m.channelId) { if (m.channelId == null) drawer.open() }
+    LaunchedEffect(m.channelId) { if (m.channelId == null) drawer.open() else drawer.close() }
     BackHandler(m.channelId != null && drawer.isClosed) { m.open(null) }
     ModalNavigationDrawer(
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = c.surface, drawerContentColor = c.ink, drawerShape = RoundedCornerShape(topEnd = Koko.shape.lg.dp, bottomEnd = Koko.shape.lg.dp), modifier = Modifier.widthIn(max = 336.dp)) {
-                NavPane(m, server, 264.dp) { scope.launch { drawer.close() }; m.open(it) }
+                NavPane(m, server, 264.dp) { m.open(it) }
             }
         },
         drawerState = drawer,
@@ -93,7 +93,7 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
             val dmUnread = st?.dms?.sumOf { it.unread } ?: 0L
             Tile("dm", null, "direct messages", m.dmMode, dmUnread) { m.dmMode = true }
             for (s in st?.servers ?: emptyList()) {
-                Tile(null, s.name.take(1).uppercase(), s.name, !m.dmMode && s.id == server?.id, s.channels.sumOf { it.unread }) { m.dmMode = false; m.serverId = s.id }
+                Tile(null, s, s.name, !m.dmMode && s.id == server?.id, s.channels.sumOf { it.unread }) { m.dmMode = false; m.serverId = s.id }
             }
             Spacer(Modifier.weight(1f))
             IconBtn("settings", "appearance", { m.settingsOpen = true })
@@ -102,6 +102,8 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
             val title = if (m.dmMode) "direct messages" else server?.name ?: "koko"
             Row(Modifier.fillMaxWidth().height(KokoTokens.TOUCH_MIN.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 KText(title, KokoType.mdMedium, c.ink, Modifier.weight(1f), maxLines = 1)
+                if (m.dmMode) IconBtn("plus", "new message", { m.newMessageOpen = true })
+                else if (server != null) IconBtn("settings", "settings for ${server.name}", { m.serverSettings = server.id })
             }
             LazyColumn(Modifier.weight(1f)) {
                 if (m.dmMode) {
@@ -124,18 +126,19 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
 }
 
 @Composable
-private fun Tile(icon: String?, letter: String?, desc: String, on: Boolean, unread: Long, onClick: () -> Unit) {
+private fun Tile(icon: String?, server: FfiServer?, desc: String, on: Boolean, unread: Long, onClick: () -> Unit) {
     val c = Koko.colors
     val side = KokoTokens.TOUCH_MIN.dp
     Box(Modifier.size(side + 8.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(side).clip(RoundedCornerShape(if (on) 14.dp else Koko.shape.md.dp)).background(if (on) c.accent else c.surface2)
-                .semantics { contentDescription = if (unread > 0) "$desc, $unread unread" else desc; selected = on }
+            Modifier.size(side).semantics { contentDescription = if (unread > 0) "$desc, $unread unread" else desc; selected = on }
                 .clickable(role = Role.Tab, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            val ink = if (on) c.onAccent else c.ink
-            if (icon != null) KIcon(icon, null, tint = ink) else KText(letter ?: "", KokoType.mdMedium, ink)
+            if (server != null) ServerGlyph(server, side, on)
+            else Box(Modifier.size(side).clip(RoundedCornerShape(if (on) 14.dp else Koko.shape.md.dp)).background(if (on) c.accent else c.surface2), contentAlignment = Alignment.Center) {
+                KIcon(icon ?: "dm", null, tint = if (on) c.onAccent else c.ink)
+            }
         }
         if (unread > 0 && !on) Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(c.mention))
     }
@@ -162,7 +165,7 @@ private fun ChannelRow(prefix: String, ch: FfiChannel, on: Boolean, onClick: () 
 }
 
 @Composable
-fun MemberPanel(server: FfiServer, width: Dp) {
+fun MemberPanel(server: FfiServer, width: Dp, onMember: (String) -> Unit) {
     val c = Koko.colors
     val list = remember(server.members) { orderedMembers(server.members) }
     Column(Modifier.width(width).fillMaxHeight().background(c.surface)) {
@@ -172,7 +175,7 @@ fun MemberPanel(server: FfiServer, width: Dp) {
         }
         LazyColumn {
             items(list, key = { it.username }) { mem ->
-                Row(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = KokoTokens.TOUCH_MIN.dp).clickable(role = Role.Button) { onMember(mem.username) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     KText(mem.username, KokoType.base, userColor(c, mem.username), Modifier.weight(1f), maxLines = 1)
                     if (mem.role != uniffi.koko_ffi.FfiRole.MEMBER) KText(roleLabel(mem.role), KokoType.xs, c.ink3)
                 }
