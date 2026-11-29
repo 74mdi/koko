@@ -9,7 +9,7 @@ describe('releases', () => {
   it('lists packages only and attaches their checksum', () => {
     const f = (name: string) => ({ name, browser_download_url: `https://x/${name}`, size: 1 });
     const out = toAssets(['koko_0.4.0_amd64.deb', 'koko-client-linux-x86_64', 'koko-unsigned.ipa', 'koko-setup-windows-x64.exe', 'PKGBUILD-koko-bin', 'app-release.apk', 'SHA256SUMS'].map(f), { 'koko_0.4.0_amd64.deb': h });
-    expect(out.map((a) => a.kind)).toEqual(['deb', 'exe', 'arch', 'apk']);
+    expect(out.map((a) => a.kind)).toEqual(['deb', 'ipa', 'exe', 'arch', 'apk']);
     expect(out[0]!.sha256).toBe(h);
     expect(out[1]!.sha256).toBeNull();
   });
