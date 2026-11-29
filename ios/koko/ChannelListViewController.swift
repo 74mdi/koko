@@ -10,7 +10,22 @@ final class ChannelListViewController: UITableViewController {
         title = "koko"
         navigationItem.hidesBackButton = true
         tableView.backgroundColor = .black
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "settings", style: .plain, target: self, action: #selector(settings))
+        NotificationCenter.default.addObserver(self, selector: #selector(event(_:)), name: .kokoEvent, object: nil)
+        Alerts.ask()
         reload()
+    }
+
+    @objc private func settings() {
+        present(UINavigationController(rootViewController: SettingsViewController(style: .grouped)), animated: true)
+    }
+
+    @objc private func event(_ n: Notification) {
+        guard let e = n.userInfo?["event"] as? FfiEvent else { return }
+        switch e {
+        case .stateChanged, .channelRead, .messagesChanged: reload()
+        default: break
+        }
     }
 
     func reload() {
