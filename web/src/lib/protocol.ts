@@ -68,6 +68,7 @@ export type ServerMsg =
   | { t: 'Edited'; message: Message }
   | { t: 'Deleted'; id: number; channel_id: number }
   | { t: 'Typing'; channel_id: number; username: string }
+  | { t: 'Presence'; username: string; online: boolean }
   | { t: 'Rejected'; client_id: string; code: string; message: string }
   | { t: 'ReadUpTo'; channel_id: number; message_id: number }
   | { t: 'StateChanged' }
@@ -124,6 +125,7 @@ export function decodeServer(b: Uint8Array): ServerMsg {
     case 'Edited': return { t: k, message: toMessage(f[0]) };
     case 'Deleted': return { t: k, id: int(f[0]), channel_id: int(f[1]) };
     case 'Typing': return { t: k, channel_id: int(f[0]), username: text(f[1]) };
+    case 'Presence': return { t: k, username: text(f[0]), online: flag(f[1]) };
     case 'Rejected': return { t: k, client_id: text(f[0]), code: text(f[1]), message: text(f[2]) };
     case 'ReadUpTo': return { t: k, channel_id: int(f[0]), message_id: int(f[1]) };
     case 'Error': return { t: k, code: text(f[0]), message: text(f[1]) };

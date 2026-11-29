@@ -148,3 +148,6 @@ button.mention:hover{text-decoration:underline}
 .replying b{font-weight:500}
 .login .server{display:flex;gap:var(--s2)}
 .login .server input{flex:1;min-width:0}
+
+.dot{flex:none;width:8px;height:8px;margin:0 3px;border-radius:50%;background:var(--ink3)}
+.dot.on{background:var(--ok)}

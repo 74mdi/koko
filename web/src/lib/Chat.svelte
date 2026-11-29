@@ -196,7 +196,7 @@
     <h2>{server?.name ?? 'Direct messages'}</h2>
     {#snippet chanRow(c: ChannelInfo)}
       <button class="chan" aria-current={c.id === store.channelId} onclick={() => { drawer = false; store.select(c.id); }}>
-        <Icon name={server ? 'hash' : 'dm'} /><span>{title(c, !server)}</span>{#if c.unread > 0}<b class="badge" aria-label="{c.unread} unread">{c.unread}</b>{/if}
+        {#if server}<Icon name="hash" />{:else}<i class="dot" class:on={store.isOnline(title(c, true))} role="img" aria-label={store.isOnline(title(c, true)) ? 'online' : 'offline'}></i>{/if}<span>{title(c, !server)}</span>{#if c.unread > 0}<b class="badge" aria-label="{c.unread} unread">{c.unread}</b>{/if}
       </button>
     {/snippet}
     {#if server}
@@ -255,7 +255,7 @@
     <aside class="members" aria-label="Members">
       <h2>Members <span class="n">{server?.members.length}</span></h2>
       {#each server?.members ?? [] as [name, role]}
-        <button class="mem" onclick={() => (cardFor = name)} title={name}><span class={'c' + slot(name).color}>{name}</span>{#if role !== 'Member'}<Icon name="shield" />{/if}</button>
+        <button class="mem" onclick={() => (cardFor = name)} title={name}><i class="dot" class:on={store.isOnline(name)} role="img" aria-label={store.isOnline(name) ? 'online' : 'offline'}></i><span class={'c' + slot(name).color}>{name}</span>{#if role !== 'Member'}<Icon name="shield" />{/if}</button>
       {/each}
     </aside>
   {/if}
