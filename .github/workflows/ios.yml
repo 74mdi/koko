@@ -32,6 +32,14 @@ jobs:
           vtool -show-build "$app" | grep -E "platform|minos"
           test "$(vtool -show-build "$app" | awk '/minos/{print $2}')" = "12.0"
           if otool -L "$app" | grep -i concurrency; then echo "links Swift concurrency, which needs iOS 13"; exit 1; fi
+      - name: ad-hoc sign with the application-identifier entitlement
+        run: |
+          brew install ldid
+          app=ios/build/Build/Products/Release-iphoneos/koko.app
+          ldid -Sios/entitlements.plist "$app/koko"
+          ldid -e "$app/koko" | tee ents.xml
+          grep -q "<string>app.koko.ios</string>" ents.xml
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "app.koko.ios"
       - name: package ipa
         run: |
           mkdir -p Payload
