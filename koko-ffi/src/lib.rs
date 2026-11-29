@@ -192,6 +192,7 @@ pub enum FfiEvent {
     OutboxChanged { channel_id: i64 },
     ChannelRead { channel_id: i64 },
     Typing { channel_id: i64, username: String },
+    PresenceChanged,
     SendFailed { client_id: String, channel_id: i64, message: String },
     Notify { channel_id: i64, message_id: i64, author: String, content: String, mention: bool, direct: bool },
 }
@@ -208,6 +209,7 @@ impl From<core::Event> for FfiEvent {
             E::OutboxChanged { channel_id } => FfiEvent::OutboxChanged { channel_id },
             E::ChannelRead { channel_id } => FfiEvent::ChannelRead { channel_id },
             E::Typing { channel_id, username } => FfiEvent::Typing { channel_id, username },
+            E::PresenceChanged => FfiEvent::PresenceChanged,
             E::SendFailed { client_id, channel_id, message } => FfiEvent::SendFailed { client_id, channel_id, message },
             E::Notify { channel_id, message_id, author, content, mention, direct } => FfiEvent::Notify { channel_id, message_id, author, content, mention, direct },
         }
@@ -264,6 +266,10 @@ impl KokoCore {
 
     pub fn is_online(&self) -> bool {
         self.core.is_online()
+    }
+
+    pub fn user_online(&self, username: String) -> bool {
+        self.core.user_online(&username)
     }
 
     pub fn session(&self) -> Option<FfiSession> {

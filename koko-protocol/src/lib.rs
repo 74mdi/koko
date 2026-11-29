@@ -117,6 +117,9 @@ pub enum ServerMsg {
     Rejected { client_id: String, code: String, message: String },
     /// This user read `channel_id` up to `message_id` on another device.
     ReadUpTo { channel_id: i64, message_id: i64 },
+    /// `username` opened its first socket or closed its last one. Sent to people who share a server or a DM with them,
+    /// and once per user already online right after Welcome.
+    Presence { username: String, online: bool },
     /// Servers, channels, members or roles changed; refetch /api/state.
     StateChanged,
     Pong,

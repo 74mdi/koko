@@ -28,6 +28,12 @@ async fn wait(rx: &mut Receiver<Event>, what: &str, pred: impl Fn(&Event) -> boo
     tokio::time::timeout(Duration::from_secs(15), fut).await.unwrap_or_else(|_| panic!("timed out waiting for {what}"))
 }
 
+/// Presence is state, not an event to catch: poll it so a change that landed before the call still counts.
+async fn until(what: &str, cond: impl Fn() -> bool) {
+    let fut = async { while !cond() { tokio::time::sleep(Duration::from_millis(20)).await } };
+    tokio::time::timeout(Duration::from_secs(15), fut).await.unwrap_or_else(|_| panic!("timed out waiting for {what}"));
+}
+
 struct World {
     st: Arc<AppState>,
     srv: Runtime,
@@ -160,4 +166,22 @@ fn bad_credentials_and_username_rules_surface_as_errors() {
         wait(&mut rx, "signed out", |e| matches!(e, Event::SignedOut { .. })).await;
         assert!(c.state().is_none() && c.session_info().is_none());
     });
+}
+
+#[test]
+fn presence_follows_sockets_with_a_short_grace() {
+    let rt = Runtime::new().unwrap();
+    let w = world(&rt);
+    rt.block_on(async {
+        // Both are connected; each learns of the other, whichever connected first.
+        until("alice sees bob online", || w.alice.user_online("bob")).await;
+        until("bob sees alice online", || w.bob.user_online("alice")).await;
+        assert!(!w.alice.user_online("nobody"));
+        // Bob's only socket closes: alice sees him go offline after the grace, not instantly.
+        let t = std::time::Instant::now();
+        w.bob.sign_out().await.unwrap();
+        until("alice sees bob offline", || !w.alice.user_online("bob")).await;
+        assert!(t.elapsed() >= Duration::from_secs(3), "offline waits out the grace");
+    });
+    drop(w.srv);
 }

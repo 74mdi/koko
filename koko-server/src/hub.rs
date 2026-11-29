@@ -34,14 +34,23 @@ impl Hub {
         Some((id, rx))
     }
 
-    pub fn unregister(&self, uid: i64, id: u64) {
+    /// True when this was the user's last socket.
+    pub fn unregister(&self, uid: i64, id: u64) -> bool {
         let mut m = self.lock();
         if let Some(v) = m.get_mut(&uid) {
             v.retain(|(i, _)| *i != id);
             if v.is_empty() {
                 m.remove(&uid);
+                return true;
             }
         }
+        false
+    }
+
+    /// The subset of `users` with at least one live socket.
+    pub fn online_of(&self, users: &[i64]) -> Vec<i64> {
+        let m = self.lock();
+        users.iter().copied().filter(|u| m.contains_key(u)).collect()
     }
 
     /// True when the user has at least one live socket. The push path checks this.

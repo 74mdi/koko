@@ -1174,6 +1174,8 @@ impl App {
                 self.typing.retain(|(c, u, _)| !(*c == channel_id && *u == username));
                 self.typing.push((channel_id, username, Instant::now()));
             }
+            // The views read `Core::user_online` on every draw, so the event only has to trigger one.
+            Event::PresenceChanged => {}
             Event::SendFailed { message, .. } => self.notice = Some(format!("Message not sent: {message}")),
         }
         Task::none()
@@ -1436,10 +1438,25 @@ impl App {
 
     /// A list row. The selection highlight is drawn once, behind the list, and slides (see `hl`).
     fn item<'a>(&self, glyph: &'static [u8], label: String, selected: bool, unread: i64, mention: bool, on: Msg) -> Element<'a, Msg> {
+        self.item_with(glyph, label, selected, unread, mention, None, on)
+    }
+
+    /// A small dot: green when the user has a live socket, grey when not.
+    fn presence_dot<'a>(&self, online: bool) -> Element<'a, Msg> {
+        let p = self.pal();
+        let col = if online { p.ok } else { p.ink3 };
+        container(space()).width(8).height(8).style(move |_| container::Style { background: flat(col), border: Border { radius: 4.0.into(), ..Default::default() }, ..Default::default() }).into()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn item_with<'a>(&self, glyph: &'static [u8], label: String, selected: bool, unread: i64, mention: bool, presence: Option<bool>, on: Msg) -> Element<'a, Msg> {
         let p = self.pal();
         let h = self.row_h();
         let tint = if selected || unread > 0 { p.ink } else { p.ink2 };
         let mut r = row![icon(glyph, SIZE_ICON, tint), text(label).size(TEXT_BASE).color(tint).font(if unread > 0 { MEDIUM } else { FAMILY }).width(Fill).wrapping(text::Wrapping::None)].spacing(SPACE_2).height(Fill).align_y(iced::Center);
+        if let Some(on) = presence {
+            r = r.push(self.presence_dot(on));
+        }
         if unread > 0 && mention {
             r = r.push(container(text(unread.to_string()).size(TEXT_XS).color(p.bg)).padding([0.0, 5.0]).style(move |_| container::Style { background: flat(p.mention), border: Border { radius: 9.0.into(), ..Default::default() }, ..Default::default() }));
         } else if unread > 0 {
@@ -1567,7 +1584,7 @@ impl App {
                 head = head.push(container(text("messages").size(TEXT_MD).font(MEDIUM).color(p.ink)).padding([SPACE_1, SPACE_3]));
                 if let Some(st) = &self.state {
                     for d in &st.dms {
-                        rows = rows.push(self.item(DM, d.name.clone(), self.current == Some(d.id), d.unread, d.unread > 0, Msg::Open(d.id)));
+                        rows = rows.push(self.item_with(DM, d.name.clone(), self.current == Some(d.id), d.unread, d.unread > 0, Some(self.core.user_online(&d.name)), Msg::Open(d.id)));
                     }
                 }
                 rows = rows.push(space().height(SPACE_2)).push(self.item(PLUS, "new message".into(), false, 0, false, Msg::OpenDialog(Dialog::NewDm)));
@@ -1759,7 +1776,8 @@ impl App {
             let me = self.me();
             for (name, role) in &s.members {
                 let col = user_color(p, name);
-                let mut r = row![text(name.clone()).size(TEXT_BASE).color(col).width(Fill).wrapping(text::Wrapping::None)].height(Fill).align_y(iced::Center).spacing(SPACE_2);
+                let here = *name == me && self.online || self.core.user_online(name);
+                let mut r = row![self.presence_dot(here), text(name.clone()).size(TEXT_BASE).color(col).width(Fill).wrapping(text::Wrapping::None)].height(Fill).align_y(iced::Center).spacing(SPACE_2);
                 if *role != Role::Member {
                     r = r.push(icon(SHIELD, 16.0, p.ink2));
                 }

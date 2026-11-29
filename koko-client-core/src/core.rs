@@ -51,6 +51,8 @@ pub enum Event {
     /// The channel was read here or on another device; clear its notifications.
     ChannelRead { channel_id: i64 },
     Typing { channel_id: i64, username: String },
+    /// Someone came online or went offline. Read `Core::user_online`.
+    PresenceChanged,
     SendFailed { client_id: String, channel_id: i64, message: String },
     /// A message arrived over the socket for a channel the user is not looking at.
     Notify { channel_id: i64, message_id: i64, author: String, content: String, mention: bool, direct: bool },
@@ -122,6 +124,7 @@ struct Inner {
     events: broadcast::Sender<Event>,
     ws_tx: Mutex<Option<mpsc::UnboundedSender<ClientMsg>>>,
     online: AtomicBool,
+    present: Mutex<std::collections::HashSet<String>>,
     foreground: Mutex<Option<i64>>,
     wake: Notify,
     conn: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -286,6 +289,15 @@ impl Inner {
                 self.cache.mark_deleted(id);
                 self.emit(Event::MessagesChanged { channel_id });
             }
+            ServerMsg::Presence { username, online } => {
+                let changed = {
+                    let mut p = lock(&self.present);
+                    if online { p.insert(username) } else { p.remove(&username) }
+                };
+                if changed {
+                    self.emit(Event::PresenceChanged);
+                }
+            }
             ServerMsg::Typing { channel_id, username } => self.emit(Event::Typing { channel_id, username }),
             ServerMsg::Rejected { client_id, message, .. } => {
                 let channel_id = self.cache.outbox(None).iter().find(|o| o.client_id == client_id).map(|o| o.channel_id).unwrap_or(0);
@@ -372,6 +384,9 @@ impl Inner {
                 }
                 *lock(&self.ws_tx) = None;
                 if self.online.swap(false, Ordering::SeqCst) {
+                    // Without a socket nobody's presence is known.
+                    lock(&self.present).clear();
+                    self.emit(Event::PresenceChanged);
                     self.emit(Event::Disconnected);
                 }
             }
@@ -432,6 +447,7 @@ impl Core {
             events,
             ws_tx: Mutex::new(None),
             online: AtomicBool::new(false),
+            present: Mutex::new(Default::default()),
             foreground: Mutex::new(None),
             wake: Notify::new(),
             conn: Mutex::new(None),
@@ -464,6 +480,11 @@ impl Core {
 
     pub fn is_online(&self) -> bool {
         self.inner.online.load(Ordering::SeqCst)
+    }
+
+    /// True when the server last said `username` has a live socket.
+    pub fn user_online(&self, username: &str) -> bool {
+        lock(&self.inner.present).contains(username)
     }
 
     pub fn session_info(&self) -> Option<SessionInfo> {
