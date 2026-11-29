@@ -63,7 +63,7 @@ footer a{color:var(--ink2)}
 .pk li[data-mine]{background:var(--surface2)}
 .pk .sum{grid-column:2/4;color:var(--ink3);font-size:var(--t-sm);overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){*{transition-duration:0ms!important;animation-duration:0ms!important}}
-.prose table{display:block;overflow-x:auto}.prose{min-width:0;overflow-wrap:anywhere}.prose pre{overflow-wrap:normal}
+.prose table{display:block;overflow-x:auto}.prose{min-width:0;overflow-wrap:anywhere}.prose pre{overflow-wrap:normal}.prose img{display:block;max-width:100%;height:auto;margin:12px 0}
 .root{display:contents}
 /* Docs tables on a phone: each row becomes a small card with the column name above each value. */
 @media (max-width:600px){

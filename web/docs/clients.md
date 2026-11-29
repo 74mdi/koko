@@ -8,11 +8,15 @@ Runs in any modern browser, and can be added to the home screen on a phone. You 
 
 ## Desktop (Linux, Windows, macOS)
 
+![Desktop client](/screenshots/desktop-chat.png)
+
 One program, `koko-client`, built with iced. Four themes, accent colors, three shapes. Notifications use what the system has: `notify-send` on Linux, `osascript` on macOS, a PowerShell balloon on Windows. In the appearance dialog you can turn notifications off for this computer, hide the sender and text, and start koko when you log in.
 
-The Windows and macOS binaries are built by GitHub, not by me. I have run the Linux one. The Windows and macOS code compiles, and its pure parts are tested, but I haven't watched it run on those systems. On Windows and macOS there is a tray icon (the `tray-icon` crate, used only on those two systems): closing the window hides it, a click on the icon brings it back, and "Quit" in the icon's menu exits. That code only compiles on Windows and macOS, so I have only seen it build in CI, not run. Linux has no tray icon on purpose: it would pull in GTK. While a saved session is still loading, the window shows a small "restoring your session" screen instead of flashing the sign-in form. There is no timed splash.
+Packages for Linux (.deb, .rpm, AppImage, Flatpak, Arch PKGBUILDs) and a Windows installer come with each release. The Windows and macOS binaries are built by GitHub, not by me. I have run the Linux one. The Windows and macOS code compiles, and its pure parts are tested, but I haven't watched it run on those systems. There is a tray icon on all three systems: closing the window hides it, a click on the icon brings it back, and "Quit" in the icon's menu exits. Windows and macOS use the `tray-icon` crate. Linux talks to the StatusNotifierItem tray service directly (KDE has one, GNOME needs the AppIndicator extension), and if no tray is available closing the window quits. I have only seen the tray build, never run on a real desktop panel. While a saved session is still loading, the window shows a small "restoring your session" screen instead of flashing the sign-in form. There is no timed splash.
 
 ## Android
+
+![Android appearance dialog](/screenshots/android-appearance.png)
 
 A native app (Kotlin and Compose) on top of the same Rust core. Android 8 and up. It keeps a small foreground service open so messages arrive without Google services. If you run a UnifiedPush distributor you can use that too. There is no Firebase and no Google dependency.
 
