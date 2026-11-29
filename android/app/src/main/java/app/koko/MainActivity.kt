@@ -62,7 +62,12 @@ class MainActivity : ComponentActivity() {
                     }
                     Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = bg, contentColor = Koko.colors.ink) {
                         Root(model)
-                        if (model.settingsOpen && model.loggedIn) AppearanceSheet(model)
+                        if (model.loggedIn) {
+                            if (model.settingsOpen) AppearanceSheet(model)
+                            model.serverSettings?.let { ServerSettingsSheet(model, it) }
+                            model.memberOf?.let { MemberSheet(model, it.first, it.second) }
+                            if (model.newMessageOpen) NewMessageSheet(model)
+                        }
                     }
                 }
             }

@@ -42,3 +42,15 @@ fun activeServer(servers: List<FfiServer>, chosen: Long?, openChannel: Long?): F
         ?: servers.firstOrNull()
 
 fun badge(n: Long): String = if (n > 99) "99+" else n.toString()
+
+/** Owners and admins manage a server. */
+fun canManage(r: FfiRole): Boolean = r != FfiRole.MEMBER
+
+/** The server wants one visible character and two `#rrggbb` colors. */
+fun iconOk(letter: String, fg: String, bg: String): Boolean =
+    letter.codePointCount(0, letter.length) == 1 && !letter[0].isWhitespace() && !letter[0].isISOControl() && parseAccent(fg) != null && parseAccent(bg) != null
+
+fun channelNameOk(s: String): Boolean = s.trim().isNotEmpty()
+
+fun fmtDate(ms: Long, zone: java.time.ZoneId): String =
+    if (ms <= 0) "unknown" else java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy").withZone(zone).format(java.time.Instant.ofEpochMilli(ms))

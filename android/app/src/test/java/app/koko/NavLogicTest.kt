@@ -6,7 +6,7 @@ import uniffi.koko_ffi.*
 
 class NavLogicTest {
     private fun ch(id: Long, cat: Long? = null) = FfiChannel(id, 1L, "c$id", 0L, 0L, cat)
-    private fun srv(id: Long, vararg ids: Long) = FfiServer(id, "s$id", FfiRole.MEMBER, ids.map { ch(it) }, emptyList(), emptyList())
+    private fun srv(id: Long, vararg ids: Long) = FfiServer(id, "s$id", FfiRole.MEMBER, ids.map { ch(it) }, emptyList(), emptyList(), null)
 
     @Test fun panesFollowTheBreakpoints() {
         assertEquals(Panes.COMPACT, Panes.of(599f))
@@ -16,7 +16,7 @@ class NavLogicTest {
     }
 
     @Test fun sectionsPutUncategorisedFirst() {
-        val s = FfiServer(1, "s", FfiRole.OWNER, listOf(ch(1, 7), ch(2), ch(3, 7), ch(4, 8)), emptyList(), listOf(FfiCategory(7, "a"), FfiCategory(8, "b")))
+        val s = FfiServer(1, "s", FfiRole.OWNER, listOf(ch(1, 7), ch(2), ch(3, 7), ch(4, 8)), emptyList(), listOf(FfiCategory(7, "a"), FfiCategory(8, "b")), null)
         val out = sections(s)
         assertEquals(listOf(null, "a", "b"), out.map { it.title })
         assertEquals(listOf(listOf(2L), listOf(1L, 3L), listOf(4L)), out.map { sec -> sec.channels.map { it.id } })
@@ -37,5 +37,22 @@ class NavLogicTest {
 
     @Test fun badgeCaps() {
         assertEquals("7", badge(7)); assertEquals("99+", badge(100))
+    }
+
+    @Test fun iconRules() {
+        assertEquals(true, iconOk("K", "#111110", "#e6c274"))
+        assertEquals(false, iconOk("", "#111110", "#e6c274"))
+        assertEquals(false, iconOk("KO", "#111110", "#e6c274"))
+        assertEquals(false, iconOk(" ", "#111110", "#e6c274"))
+        assertEquals(false, iconOk("K", "red", "#e6c274"))
+    }
+
+    @Test fun onlyStaffManage() {
+        assertEquals(true, canManage(FfiRole.OWNER)); assertEquals(true, canManage(FfiRole.ADMIN)); assertEquals(false, canManage(FfiRole.MEMBER))
+    }
+
+    @Test fun datesRead() {
+        assertEquals("unknown", fmtDate(0, java.time.ZoneOffset.UTC))
+        assertEquals("1 Jan 2021", fmtDate(1609459200000, java.time.ZoneOffset.UTC))
     }
 }

@@ -35,6 +35,9 @@ class Model(private val app: App) : ViewModel() {
     var notifyOn by mutableStateOf(app.prefs.notify)
     var hideText by mutableStateOf(app.prefs.hideText)
     var settingsOpen by mutableStateOf(false)
+    var serverSettings by mutableStateOf<Long?>(null)
+    var memberOf by mutableStateOf<Pair<Long, String>?>(null)
+    var newMessageOpen by mutableStateOf(false)
     var reply by mutableStateOf<FfiMessage?>(null)
     var editing by mutableStateOf<FfiMessage?>(null)
     /** Unread count the channel had when it was opened, for the divider. */
@@ -177,6 +180,16 @@ class Model(private val app: App) : ViewModel() {
         if (a != null) applyAppearance(a.theme.takeIf { it in themes } ?: "system", a.shape.takeIf { it in shapes } ?: "sharp", a.accent)
         else if (theme != "system" || shape != "sharp" || accent.isNotEmpty()) try { core.appearanceSet(theme, shape, accent) } catch (_: Exception) {}
     }
+
+    /** Runs a server call, shows its error in the notice bar, and refreshes state after. */
+    fun act(done: () -> Unit = {}, call: suspend () -> Unit) = viewModelScope.launch {
+        try { call(); refresh(); done() } catch (e: Exception) { error = clean(e) }
+    }
+
+    suspend fun memberInfo(server: Long, name: String): FfiMemberInfo = core.memberInfo(server, name)
+    suspend fun searchUsers(q: String): List<String> = core.searchUsers(q)
+
+    fun startDm(name: String) = act { open(core.openDm(name)); dmMode = true; newMessageOpen = false }
 
     fun changeNotify(on: Boolean) { notifyOn = on; app.prefs.notify = on }
     fun changeHideText(on: Boolean) { hideText = on; app.prefs.hideText = on }
