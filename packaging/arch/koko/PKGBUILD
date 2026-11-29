@@ -11,20 +11,20 @@ depends=('libxkbcommon')
 makedepends=('cargo' 'libxkbcommon' 'wayland' 'libx11')
 options=('!lto')
 optdepends=('wayland: Wayland sessions' 'libx11: X11 sessions' 'vulkan-icd-loader: GPU rendering' 'libayatana-appindicator: tray icon on some desktops')
-source=("$pkgname-$pkgver.tar.gz::https://github.com/74mdi/koko/archive/refs/tags/v4.1.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::https://github.com/74mdi/koko/archive/refs/tags/v4.1.1.tar.gz")
 sha256sums=('SKIP')
 
 prepare() {
-  cd "koko-4.1"
+  cd "koko-4.1.1"
   cargo fetch --locked
 }
 
 build() {
-  cd "koko-4.1"
+  cd "koko-4.1.1"
   cargo build --release --locked -p koko-client
 }
 
 package() {
-  cd "koko-4.1"
+  cd "koko-4.1.1"
   packaging/linux/stage.sh target/release/koko-client "$pkgdir" /usr "$pkgver"
 }

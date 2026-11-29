@@ -21,6 +21,7 @@ jobs:
         run: |
           exe=target/x86_64-win7-windows-msvc/release/koko-client.exe
           ls -l "$exe"
+          python packaging/windows/subsystem.py "$exe"
           objdump="$(rustc +nightly --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc/bin/llvm-objdump.exe"
           # Only the import table matters: std on this target looks WaitOnAddress up at run time and falls back without it.
           "$objdump" -p "$exe" | grep -E "DLL Name|^ +[0-9a-fA-F]+ +[0-9]+ +[A-Za-z]" > imports.txt || true
@@ -41,5 +42,8 @@ jobs:
           $ver = (Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1).Line.Split('"')[1]
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" "/DSourceExe=$PWD\bin\koko-client.exe" "/DOutputName=koko-setup-windows7-x64" packaging\windows\koko.iss
           Get-Item packaging\windows\out\koko-setup-windows7-x64.exe | Select-Object Name, Length
+      - name: silent install, check the shortcuts, uninstall
+        shell: pwsh
+        run: ./packaging/windows/check-install.ps1 "$PWD\packaging\windows\out\koko-setup-windows7-x64.exe"
       - uses: actions/upload-artifact@v4
         with: { name: koko-pkg-windows7, path: packaging/windows/out/koko-setup-windows7-x64.exe }
