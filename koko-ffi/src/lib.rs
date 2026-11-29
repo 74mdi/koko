@@ -321,6 +321,10 @@ impl KokoCore {
         Ok(self.core.set_channel_category(channel_id, category).await?)
     }
 
+    pub async fn create_webhook(&self, channel_id: i64, name: String) -> Result<String, FfiError> {
+        Ok(self.core.create_webhook(channel_id, &name).await?)
+    }
+
     pub async fn create_invite(&self, server_id: i64) -> Result<String, FfiError> {
         Ok(self.core.create_invite(server_id).await?)
     }
