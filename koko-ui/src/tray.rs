@@ -59,7 +59,7 @@ pub fn events() -> impl Stream<Item = Action> {
                 let _ = t1.unbounded_send(Action::Open);
             }
         }));
-        MenuEvent::set_event_handler(Some(move |e: MenuEvent| match e.id.0.as_str() {
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| match e.id.0.as_str() {
             OPEN => {
                 let _ = tx.unbounded_send(Action::Open);
             }
@@ -67,7 +67,7 @@ pub fn events() -> impl Stream<Item = Action> {
                 let _ = tx.unbounded_send(Action::Quit);
             }
             _ => {}
-        }));
+        })));
         while let Some(a) = rx.next().await {
             if out.send(a).await.is_err() {
                 return;
