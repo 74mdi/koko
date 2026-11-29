@@ -17,9 +17,7 @@ targets:
         ARCHS: arm64
         OTHER_LDFLAGS: ["-lkoko_ffi"]
         LIBRARY_SEARCH_PATHS: ["$(SRCROOT)/lib"]
-        SWIFT_OBJC_BRIDGING_HEADER: ""
-        HEADER_SEARCH_PATHS: ["$(SRCROOT)/Generated"]
-        OTHER_SWIFT_FLAGS: ["-Xcc", "-fmodule-map-file=$(SRCROOT)/Generated/kokoffiFFI.modulemap"]
+        SWIFT_INCLUDE_PATHS: ["$(SRCROOT)/Generated"]
     info:
       path: koko/Info.plist
       properties:

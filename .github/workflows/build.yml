@@ -99,7 +99,7 @@ jobs:
           mkdir -p ios/lib ios/Generated
           cp target/aarch64-apple-ios/release/libkoko_ffi.a ios/lib/
           cargo run -p koko-ffi --features bindgen --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.dylib --language swift --out-dir ios/Generated
-          cp ios/Generated/kokoffiFFI.modulemap ios/Generated/module.modulemap
+          mv ios/Generated/*.modulemap ios/Generated/module.modulemap; ls ios/Generated
       - name: build unsigned app
         working-directory: ios
         run: |
