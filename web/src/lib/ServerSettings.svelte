@@ -16,6 +16,8 @@
   let renaming = $state<{ id: number; name: string } | null>(null);
   let confirmDel = $state<number | null>(null);
   let invite = $state('');
+  let leaving = $state(false);
+  let typed = $state('');
   let newCat = $state('');
   let renCat = $state<{ id: number; name: string } | null>(null);
   // Newest first, so a category you just made is at the top.
@@ -36,6 +38,8 @@
   }
   const save = () => run(() => api().serverSettings(server.id, { name: name.trim(), icon: { letter, font, fg, bg } }));
   const reset = () => run(() => api().serverSettings(server.id, { icon: null }));
+  const owner = $derived(server.role === 'Owner');
+  const leave = () => run(() => (owner ? api().deleteServer(server.id, typed) : api().leaveServer(server.id))).then(() => !error && onclose());
   const makeInvite = () => run(async () => (invite = (await api().invite(server.id)).code));
 </script>
 
@@ -104,6 +108,22 @@
     {/each}
     <h3>Invite</h3>
     <div class="srow"><button class="btn ghost" onclick={makeInvite}>New invite link</button>{#if invite}<code>{invite}</code>{/if}</div>
+    <h3>{owner ? 'Delete server' : 'Leave server'}</h3>
+    {#if !leaving}
+      <div class="srow"><button class="btn ghost danger" onclick={() => (leaving = true)}>{owner ? 'Delete this server' : 'Leave this server'}</button></div>
+    {:else if owner}
+      <p>Deletes {server.name} with every channel and message, for everyone. This cannot be undone. Type its name to confirm.</p>
+      <form class="srow" onsubmit={(e) => { e.preventDefault(); if (typed === server.name) leave(); }}>
+        <input aria-label="Server name" bind:value={typed} autocomplete="off" />
+        <button class="btn ghost danger" disabled={typed !== server.name}>Delete</button>
+        <button type="button" class="btn ghost" onclick={() => { leaving = false; typed = ''; }}>Cancel</button>
+      </form>
+    {:else}
+      <div class="srow">
+        <button class="btn ghost danger" onclick={leave}>Leave {server.name}</button>
+        <button class="btn ghost" onclick={() => (leaving = false)}>Cancel</button>
+      </div>
+    {/if}
     {#if error}<p class="err" role="alert">{error}</p>{/if}
   </dialog>
 </div>
