@@ -18,3 +18,6 @@ wgpu = ["iced/wgpu"]
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = "0.27.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = "0.3.8"

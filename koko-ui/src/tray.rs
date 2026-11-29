@@ -1,6 +1,6 @@
 //! Tray icon for Windows and macOS, using the `tray-icon` crate (the tauri project's, actively maintained).
-//! Left click or "Open koko" shows the window, "Quit" exits. Linux has no tray: tray-icon would need GTK and
-//! libappindicator there, which is a heavy dependency for a desktop that may not even show tray icons.
+//! Left click or "Open koko" shows the window, "Quit" exits. Linux uses tray_linux.rs, because tray-icon would
+//! need GTK and libappindicator there.
 //! This file only compiles on Windows and macOS, so it is checked by CI there and has not been run by hand.
 
 use iced::futures::{channel::mpsc, SinkExt, Stream, StreamExt};
@@ -18,19 +18,9 @@ thread_local! {
     static ICON: RefCell<Option<TrayIcon>> = const { RefCell::new(None) };
 }
 
-/// A solid accent-colored disc, drawn here so no image file has to ship.
+/// The koko glyph, the same 64 pixel image the Linux tray and the installers use.
 fn icon() -> Option<Icon> {
-    const N: u32 = 32;
-    let mut px = Vec::with_capacity((N * N * 4) as usize);
-    let c = (N as f32 - 1.0) / 2.0;
-    for y in 0..N {
-        for x in 0..N {
-            let d = ((x as f32 - c).powi(2) + (y as f32 - c).powi(2)).sqrt();
-            let a = if d <= c - 1.0 { 255 } else { 0 };
-            px.extend_from_slice(&[0xE8, 0xC8, 0x7A, a]);
-        }
-    }
-    Icon::from_rgba(px, N, N).ok()
+    Icon::from_rgba(include_bytes!("../assets/tray-64.rgba").to_vec(), 64, 64).ok()
 }
 
 /// Must run on the main thread once the event loop is going (macOS requires that).

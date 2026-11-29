@@ -48,12 +48,15 @@ fn data_dir() -> PathBuf {
     dir
 }
 
-/// What the tray asks for. Only Windows and macOS ever send these.
+/// What the tray asks for. Windows, macOS and Linux (through StatusNotifierItem) send these.
 #[derive(Debug, Clone, Copy)]
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos", target_os = "linux")), allow(dead_code))]
 pub(crate) enum Action {
     Open,
     Quit,
+    /// Linux only: the tray host accepted the icon, so closing the window may hide it.
+    #[cfg(target_os = "linux")]
+    Ready,
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -61,7 +64,7 @@ fn tray_create() -> bool {
     crate::tray::create()
 }
 
-/// Linux has no tray, see tray.rs.
+/// Linux starts its tray from a subscription (the D-Bus side is async) and reports back with Action::Ready.
 #[cfg(not(any(windows, target_os = "macos")))]
 fn tray_create() -> bool {
     false
@@ -561,6 +564,11 @@ impl App {
                 return iced::window::oldest().and_then(|id| Task::batch([iced::window::set_mode(id, iced::window::Mode::Windowed), iced::window::gain_focus(id)]));
             }
             Msg::Tray(Action::Quit) => return iced::exit(),
+            #[cfg(target_os = "linux")]
+            Msg::Tray(Action::Ready) => {
+                self.tray_on = true;
+                return Task::none();
+            }
             // With a tray, closing the window hides it. Without one, closing quits, as before.
             Msg::CloseRequested(id) => return if self.tray_on { iced::window::set_mode(id, iced::window::Mode::Hidden) } else { iced::window::close(id) },
             _ => {}
@@ -1073,6 +1081,8 @@ impl App {
         if self.tray_on {
             subs.push(Subscription::run(crate::tray::events).map(Msg::Tray));
         }
+        #[cfg(target_os = "linux")]
+        subs.push(Subscription::run(crate::tray::events).map(Msg::Tray));
         if !self.typing.is_empty() || (self.notice.is_some() && self.signed_in) {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Msg::Tick));
         }

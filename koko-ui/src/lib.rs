@@ -2,6 +2,9 @@
 mod app;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray;
+#[cfg(target_os = "linux")]
+#[path = "tray_linux.rs"]
+mod tray;
 pub mod anim;
 pub mod appearance;
 pub mod icons;
