@@ -35,8 +35,9 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { Model(applicationContext as App) } }
     }
 
-    override fun onStart() { super.onStart(); Foreground.visible = true }
-    override fun onStop() { Foreground.visible = false; super.onStop() }
+    override fun onStart() { super.onStart(); Foreground.visible = true; model.core.setForeground(model.channelId) }
+    // Leaving the screen must clear the core's foreground channel, or its messages never notify.
+    override fun onStop() { Foreground.visible = false; model.core.setForeground(null); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
