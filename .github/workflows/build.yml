@@ -22,8 +22,9 @@ jobs:
       - name: the server is a static binary
         run: |
           bin=target/x86_64-unknown-linux-musl/release/koko-server
-          file "$bin" | tee /dev/stderr | grep -q "statically linked"
-          ! ldd "$bin"
+          file "$bin"
+          file "$bin" | grep -q "static"
+          if readelf -lW "$bin" | grep -q INTERP; then echo "has a dynamic loader"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with: { name: koko-server-linux, path: target/x86_64-unknown-linux-musl/release/koko-server }
   docker:
@@ -41,7 +42,11 @@ jobs:
     container: ${{ matrix.container }}
     steps:
       - if: matrix.name == 'linux'
-        run: apt-get update && apt-get install -y build-essential curl ca-certificates git libxkbcommon-dev libwayland-dev libx11-dev
+        # Debian 11 is end of life, its packages live on archive.debian.org now.
+        run: |
+          printf 'deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n' > /etc/apt/sources.list
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y build-essential curl ca-certificates git libxkbcommon-dev libwayland-dev libx11-dev
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
