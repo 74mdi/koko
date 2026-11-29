@@ -1689,7 +1689,7 @@ impl App {
         out
     }
 
-    /// /kick name, /invite [name]. Runs against the server the current channel belongs to.
+    /// /kick name, /invite [name], /webhook name. Runs against the server the current channel belongs to.
     fn slash(&mut self, line: &str, ch: i64) -> Task<Msg> {
         let mut it = line.split_whitespace();
         let cmd = it.next().unwrap_or("");
@@ -1717,8 +1717,13 @@ impl App {
                 },
                 Msg::Cmd,
             ),
+            "/webhook" if arg.is_empty() => {
+                self.notice = Some("usage: /webhook name".into());
+                Task::none()
+            }
+            "/webhook" => Task::perform(async move { core.create_webhook(ch, &arg).await.map(|url| format!("webhook url, shown once: {url}")).map_err(err) }, Msg::Cmd),
             other => {
-                self.notice = Some(format!("unknown command {other}, try /kick or /invite"));
+                self.notice = Some(format!("unknown command {other}, try /kick, /invite or /webhook"));
                 Task::none()
             }
         }
