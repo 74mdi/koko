@@ -4,9 +4,9 @@ Koko comes from "coucou", the friendly French hello.
 
 A small Discord-style chat app. Servers, channels, direct messages, invites and simple roles. Accounts are a username and a password. There are no profiles, avatars, display names or nicknames.
 
-## No end-to-end encryption in v1
+## No end-to-end encryption
 
-Messages are not end-to-end encrypted in v1. The server stores message text in plain form in SQLite, and whoever runs the server can read it. Use TLS in front of the server (a reverse proxy such as Caddy or nginx), because passwords and tokens cross the wire. Passwords are hashed with Argon2 on the server. End-to-end encryption is planned work, not shipped work.
+Messages are not end-to-end encrypted. The server stores message text in plain form in SQLite, and whoever runs the server can read it. Use TLS in front of the server (a reverse proxy such as Caddy or nginx), because passwords and tokens cross the wire. Passwords are hashed with Argon2 on the server. End-to-end encryption is planned work, not shipped work.
 
 ## What is in the repo
 
@@ -18,11 +18,14 @@ Messages are not end-to-end encrypted in v1. The server stores message text in p
 | `koko-server` | axum + tokio server, `/ws` realtime, REST, rate limits, optional CORS, optional push (`--features push`) | works, tested |
 | `koko-client-core` | Client logic: REST, WebSocket, resume, outbox, local cache | works, tested end to end |
 | `koko-ui`, `koko-client` | Desktop client in iced, four themes | works, tested live under Xvfb |
-| `koko-ffi` | UniFFI bindings of the client core for Kotlin | Kotlin binding generated, not yet compiled with Gradle |
+| `koko-ffi` | UniFFI bindings of the client core, used by Android (Kotlin) and iPhone (Swift) | works, tested |
+| `koko-platform` | Config folder, start-at-login and notifications for Linux, Windows and macOS | tested, only Linux run by hand |
+| `android/` | Native Android app (Kotlin, Compose) | builds in CI, tried on an emulator |
+| `ios/` | iPhone app (UIKit), unsigned `.ipa` from CI | compiles in CI, never run |
 | `design/` | One design system (tokens, icons, Paper Mono) for every client | generated outputs checked by `gen.py --check` |
-| `web/` | SvelteKit static site and web client | see its own README |
+| `web/` | SvelteKit site, docs and web client. You build and host it yourself. | see its own README |
 
-Not done yet: Android app, Docker image tested on a host, CI run on GitHub, tray and desktop notifications. See `NEXT.md` for the exact stop point.
+Not done: a tray icon on desktop, push on iPhone, search and server management on iPhone. The page "Clients" in `web/docs/clients.md` says what each client can and can't do, and `docs/android-parity.md` lists the Android gaps one by one.
 
 ## Build and run
 
@@ -44,9 +47,13 @@ Push notifications (UnifiedPush and Web Push, offline users only, minimal payloa
 
 Desktop client: `cargo run --release -p koko-client`.
 
+## Downloads
+
+Pushing a `v*` tag makes GitHub build everything and attach it to the release: the server, desktop clients for Linux, Windows and macOS, the Android APK, and an unsigned iPhone `.ipa`, with a checksum file. The `.ipa` needs TrollStore, a jailbreak or your own signing before a phone will take it.
+
 ## Resource budgets
 
-Server idle under 30 MB, desktop client under 80 MB. Measured in a 1 CPU sandbox: run `scripts/bench.sh` to print server idle and peak RSS, desktop idle 23 to 24 MB RSS with the software renderer. Android numbers are not measured because there is no emulator or device here.
+Server idle under 30 MB, desktop client under 80 MB. Measured in a 1 CPU sandbox: run `scripts/bench.sh` to print server idle and peak RSS, desktop idle 23 to 24 MB RSS with the software renderer. Android budgets (service 50 MB, interface 120 MB) are not verified: the emulator I have can't give a fair number.
 
 ## License
 
