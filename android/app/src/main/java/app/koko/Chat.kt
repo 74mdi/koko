@@ -271,6 +271,8 @@ private fun Composer(m: Model, name: String, members: List<String>, iAmAdmin: Bo
     LaunchedEffect(m.editing) { m.editing?.let { set(it.content) } }
     var lastTyping by remember { mutableStateOf(0L) }
     val focus = remember { FocusRequester() }
+    val seenRefocus = remember { m.refocus }
+    LaunchedEffect(m.refocus) { if (m.refocus != seenRefocus) focus.requestFocus() }
     val send = { val t = tfv.text; if (t.isNotBlank()) { m.send(t); set("") } }
     val cands = remember(tfv.text, members, iAmAdmin) { mentionCandidates(tfv.text, members, iAmAdmin) }
     val strip = m.editing ?: m.reply
