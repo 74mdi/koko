@@ -54,6 +54,38 @@ if [ -n "$need" ]; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $need >/dev/null
 fi
 
+# Download with a progress bar. Gives up if the connection takes over 15 s, or if
+# the speed stays under 10 KB/s for 30 s, so a bad network fails instead of hanging.
+fetch() {
+  curl -fL --progress-bar --connect-timeout 15 --speed-limit 10000 --speed-time 30 --retry 3 --retry-delay 2 -o "$2" "$1"
+}
+
+# Bun comes from its GitHub release (what bun.sh itself uses), and from the npm
+# registry as a fallback. Both are the official build; no installer script is run.
+install_bun() {
+  local arch pkg url t
+  case "$(uname -m)" in
+    x86_64) arch=x64; grep -qw avx2 /proc/cpuinfo || arch=x64-baseline ;;
+    aarch64) arch=aarch64 ;;
+  esac
+  t=$(mktemp -d)
+  if fetch "https://github.com/oven-sh/bun/releases/latest/download/bun-linux-$arch.zip" "$t/bun.zip"; then
+    unzip -q "$t/bun.zip" -d "$t"
+    mkdir -p "$DIR/bun/bin"
+    install -m 0755 "$t/bun-linux-$arch/bun" "$DIR/bun/bin/bun"
+  else
+    say "GitHub download failed, trying the npm registry"
+    pkg="@oven/bun-linux-$arch"
+    url=$(curl -fsS --connect-timeout 15 --max-time 30 "https://registry.npmjs.org/$pkg/latest" | grep -o '"tarball":"[^"]*"' | head -n 1 | cut -d'"' -f4) || true
+    [ -n "$url" ] || { rm -rf "$t"; die "could not download Bun from GitHub or npm; check your internet connection"; }
+    fetch "$url" "$t/bun.tgz" || { rm -rf "$t"; die "could not download Bun; check your internet connection"; }
+    tar -xzf "$t/bun.tgz" -C "$t"
+    mkdir -p "$DIR/bun/bin"
+    install -m 0755 "$t/package/bin/bun" "$DIR/bun/bin/bun"
+  fi
+  rm -rf "$t"
+}
+
 # The service runs as the koko user, so a Bun is only reusable if that user can run it.
 id koko >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin koko
 BUN=""
@@ -64,20 +96,19 @@ done
 if [ -n "$BUN" ]; then
   say "Using the Bun that is already installed ($BUN $("$BUN" --version))"
 else
-  say "Installing Bun"
-  mkdir -p "$DIR"
-  curl -fsSL https://bun.sh/install | BUN_INSTALL="$DIR/bun" bash >/dev/null 2>&1
+  say "Installing Bun (about 40 MB)"
+  install_bun
   BUN="$DIR/bun/bin/bun"
   runuser -u koko -- "$BUN" --version >/dev/null 2>&1 || die "bun did not install"
 fi
 
 say "Downloading the latest koko release"
-TAG=$(curl -fsSIL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")
+TAG=$(curl -fsSIL --connect-timeout 15 --max-time 30 -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")
 TAG=${TAG##*/}
 case "$TAG" in v[0-9]*) ;; *) die "could not find the latest release ($TAG)" ;; esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL "https://github.com/$REPO/archive/refs/tags/$TAG.tar.gz" -o "$tmp/src.tgz"
+fetch "https://github.com/$REPO/archive/refs/tags/$TAG.tar.gz" "$tmp/src.tgz" || die "could not download release $TAG"
 tar -xzf "$tmp/src.tgz" -C "$tmp" --wildcards '*/koko-server-bun/src' '*/koko-server-bun/package.json'
 srv=$(echo "$tmp"/*/koko-server-bun)
 [ -f "$srv/src/main.ts" ] || die "release $TAG has no Bun server"
@@ -138,7 +169,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 [ -n "$ok" ] || { journalctl -u koko -n 20 --no-pager >&2; die "the server did not come up, see the log above"; }
 
-host=$(curl -4 -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)
+host=$(curl -4 -fsS --connect-timeout 5 --max-time 8 https://api.ipify.org 2>/dev/null || true)
 [ -n "$host" ] || host=$(hostname -I 2>/dev/null | awk '{print $1}')
 [ -n "$host" ] || host=localhost
 
