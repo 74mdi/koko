@@ -41,7 +41,11 @@ async fn recv(s: &mut Sock) -> ServerMsg {
     loop {
         let f = tokio::time::timeout(Duration::from_secs(5), s.next()).await.expect("timeout").expect("closed").expect("err");
         if let T::Binary(b) = f {
-            return decode(&b).unwrap();
+            // Presence frames arrive whenever a peer connects; these tests are about messages, the e2e test covers presence.
+            match decode(&b).unwrap() {
+                ServerMsg::Presence { .. } => continue,
+                m => return m,
+            }
         }
     }
 }
