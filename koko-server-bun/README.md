@@ -12,7 +12,7 @@ bun install
 KOKO_BIND=127.0.0.1:8080 KOKO_DB=koko.db bun src/main.ts
 ```
 
-Configuration is the same environment variables as the Rust server: `KOKO_BIND`, `KOKO_DB`, `KOKO_TRUST_PROXY`, `KOKO_CORS_ORIGIN` (the old `CORD_*` names still work).
+Configuration is the same environment variables as the Rust server: `KOKO_BIND`, `KOKO_DB`, `KOKO_TRUST_PROXY`, `KOKO_CORS_ORIGIN`.
 
 ## What differs from the Rust server
 

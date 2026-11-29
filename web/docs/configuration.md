@@ -25,17 +25,3 @@ These are fixed in version 1.
 | Sign in | 10 per minute per address, 10 per five minutes per username |
 | Messages and other socket actions | burst of 20, then 5 per second |
 | History page | up to 100 messages |
-
-## Upgrading from Cord
-
-Koko was called Cord before. Nothing is lost on upgrade, and old names keep working.
-
-| What | Old | New | What happens |
-| --- | --- | --- | --- |
-| Environment variables | `CORD_*` | `KOKO_*` | Both are read. `KOKO_*` wins if both are set. |
-| Server database | `cord.db` | `koko.db` | If `koko.db` does not exist and `cord.db` sits next to it, the server renames it (and its `-wal` and `-shm` files) on start. Set `KOKO_DB` or `CORD_DB` to a custom path and that path is used as is. Docker users with an existing volume: set `KOKO_DB=/data/cord.db` or let the default rename it. |
-| Desktop data folder | `~/.config/cord` | `~/.config/koko` | Moved on first start, so you stay signed in and keep drafts and the cache. |
-| Desktop cache file | `cord-cache.db` | `koko-cache.db` | Renamed on first start. |
-| Web storage | `cord.*` in localStorage, IndexedDB `cord` | `koko.*`, IndexedDB `koko` | Copied on first load (session, unsent messages, drafts, message cache, settings), then the old data is deleted. |
-
-The binary is now `koko-server` (was `cord-server`) and `koko-client`. Update service files and scripts that call the old name.
