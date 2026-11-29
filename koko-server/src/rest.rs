@@ -370,3 +370,42 @@ fn role_str(r: &koko_protocol::Role) -> &'static str {
         koko_protocol::Role::Member => "member",
     }
 }
+
+/// Admins and owners create a webhook for a channel. The secret is returned once; the caller builds
+/// the URL as /hook/<id>/<secret>.
+pub async fn create_webhook(State(st): S, h: HeaderMap, Path(cid): Path<i64>, Json(b): Json<NameBody>) -> Res<serde_json::Value> {
+    let (uid, _) = auth(&st, &h)?;
+    let (id, secret) = st.db.create_webhook(uid, cid, &b.name)?;
+    if let Some(sid) = st.db.channel_server(cid) {
+        notify(&st, &st.db.server_members(sid));
+    }
+    Ok(Json(json!({ "id": id, "secret": secret, "path": format!("/hook/{id}/{secret}") })))
+}
+
+pub async fn delete_webhook(State(st): S, h: HeaderMap, Path(id): Path<i64>) -> Res<serde_json::Value> {
+    let (uid, _) = auth(&st, &h)?;
+    st.db.delete_webhook(uid, id)?;
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+pub struct HookBody {
+    content: String,
+}
+
+/// Posts a message as the webhook's bot. No login: the secret in the path is the credential.
+pub async fn hook_post(State(st): S, Path((id, secret)): Path<(i64, String)>, Json(b): Json<HookBody>) -> Res<serde_json::Value> {
+    if !st.limiter.allow(&format!("hook:{id}"), 10.0, 1.0) {
+        return Err(limited());
+    }
+    let (bot, cid) = st.db.webhook_target(id, &secret)?;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let client_id = format!("hook-{id}-{nanos:x}");
+    let (m, is_new) = st.db.insert_message(bot, cid, &client_id, &b.content, None)?;
+    if is_new {
+        let users = st.db.channel_users(cid);
+        st.hub.send(&users, koko_protocol::encode(&koko_protocol::ServerMsg::New { message: m.clone() }), None);
+        crate::push::after_message(&st, bot, &users, cid, m.id);
+    }
+    Ok(Json(json!({ "id": m.id })))
+}
