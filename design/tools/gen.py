@@ -200,6 +200,7 @@ def compose():
         o.append(f"    const val RADIUS_{re.sub(r'([A-Z])', lambda m: '_' + m.group(1), k).upper()} = {v}")
     for k, v in T["size"].items():
         o.append(f"    const val SIZE_{re.sub(r'([A-Z])', lambda m: '_' + m.group(1), k).upper()} = {v}")
+    o.append("    val ACCENTS: List<Pair<String, Color>> = listOf(" + ", ".join(f'"{k}" to {kt_color(v)}' for k, v in T["accents"].items()) + ")")
     for k, v in T["type"]["scale"].items():
         o.append(f"    const val TEXT_{k.upper()} = {v}")
     o.append(f"    const val LINE_TIGHT = {T['type']['lineHeight']['tight']}f")
