@@ -811,6 +811,22 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -834,6 +850,8 @@ fun uniffi_koko_ffi_checksum_method_kokocore_appearance_set(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_cached(
 ): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_clear_server_icon(
+): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_create_category(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_create_channel(
@@ -845,6 +863,10 @@ fun uniffi_koko_ffi_checksum_method_kokocore_create_server(
 fun uniffi_koko_ffi_checksum_method_kokocore_create_webhook(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_delete(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_delete_category(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_delete_channel(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_edit(
 ): Short
@@ -858,6 +880,8 @@ fun uniffi_koko_ffi_checksum_method_kokocore_leave_server(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_mark_read(
 ): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_member_info(
+): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_network_changed(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_open_dm(
@@ -866,9 +890,15 @@ fun uniffi_koko_ffi_checksum_method_kokocore_outbox(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_page(
 ): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_rename_category(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_rename_channel(
+): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_restore_session(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_search(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_search_users(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_send(
 ): Short
@@ -891,6 +921,8 @@ fun uniffi_koko_ffi_checksum_method_kokocore_start_events(
 fun uniffi_koko_ffi_checksum_method_kokocore_state(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_typing(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_update_server(
 ): Short
 fun uniffi_koko_ffi_checksum_constructor_kokocore_open(
 ): Short
@@ -964,6 +996,8 @@ fun uniffi_koko_ffi_fn_method_kokocore_appearance_set(`ptr`: Pointer,`theme`: Ru
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_cached(`ptr`: Pointer,`channelId`: Long,`before`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_koko_ffi_fn_method_kokocore_clear_server_icon(`ptr`: Pointer,`serverId`: Long,
+): Long
 fun uniffi_koko_ffi_fn_method_kokocore_create_category(`ptr`: Pointer,`serverId`: Long,`name`: RustBuffer.ByValue,
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_create_channel(`ptr`: Pointer,`serverId`: Long,`name`: RustBuffer.ByValue,
@@ -976,6 +1010,10 @@ fun uniffi_koko_ffi_fn_method_kokocore_create_webhook(`ptr`: Pointer,`channelId`
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_delete(`ptr`: Pointer,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_koko_ffi_fn_method_kokocore_delete_category(`ptr`: Pointer,`id`: Long,
+): Long
+fun uniffi_koko_ffi_fn_method_kokocore_delete_channel(`ptr`: Pointer,`channelId`: Long,
+): Long
 fun uniffi_koko_ffi_fn_method_kokocore_edit(`ptr`: Pointer,`id`: Long,`content`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_koko_ffi_fn_method_kokocore_is_online(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -988,6 +1026,8 @@ fun uniffi_koko_ffi_fn_method_kokocore_leave_server(`ptr`: Pointer,`serverId`: L
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_mark_read(`ptr`: Pointer,`channelId`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_koko_ffi_fn_method_kokocore_member_info(`ptr`: Pointer,`serverId`: Long,`username`: RustBuffer.ByValue,
+): Long
 fun uniffi_koko_ffi_fn_method_kokocore_network_changed(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_koko_ffi_fn_method_kokocore_open_dm(`ptr`: Pointer,`username`: RustBuffer.ByValue,
@@ -996,10 +1036,16 @@ fun uniffi_koko_ffi_fn_method_kokocore_outbox(`ptr`: Pointer,`channelId`: RustBu
 ): RustBuffer.ByValue
 fun uniffi_koko_ffi_fn_method_kokocore_page(`ptr`: Pointer,`channelId`: Long,`before`: RustBuffer.ByValue,`limit`: Int,
 ): Long
+fun uniffi_koko_ffi_fn_method_kokocore_rename_category(`ptr`: Pointer,`id`: Long,`name`: RustBuffer.ByValue,
+): Long
+fun uniffi_koko_ffi_fn_method_kokocore_rename_channel(`ptr`: Pointer,`channelId`: Long,`name`: RustBuffer.ByValue,
+): Long
 fun uniffi_koko_ffi_fn_method_kokocore_restore_session(`ptr`: Pointer,`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_koko_ffi_fn_method_kokocore_search(`ptr`: Pointer,`query`: RustBuffer.ByValue,`channelId`: RustBuffer.ByValue,`serverId`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_koko_ffi_fn_method_kokocore_search_users(`ptr`: Pointer,`query`: RustBuffer.ByValue,
+): Long
 fun uniffi_koko_ffi_fn_method_kokocore_send(`ptr`: Pointer,`channelId`: Long,`content`: RustBuffer.ByValue,`replyTo`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_koko_ffi_fn_method_kokocore_session(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1022,6 +1068,8 @@ fun uniffi_koko_ffi_fn_method_kokocore_state(`ptr`: Pointer,uniffi_out_err: Unif
 ): RustBuffer.ByValue
 fun uniffi_koko_ffi_fn_method_kokocore_typing(`ptr`: Pointer,`channelId`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_koko_ffi_fn_method_kokocore_update_server(`ptr`: Pointer,`serverId`: Long,`name`: RustBuffer.ByValue,`icon`: RustBuffer.ByValue,
+): Long
 fun ffi_koko_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun ffi_koko_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1160,6 +1208,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_cached() != 65512.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_clear_server_icon() != 22464.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_create_category() != 12210.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1176,6 +1227,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete() != 61180.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete_category() != 14124.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete_channel() != 5813.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_edit() != 59055.toShort()) {
@@ -1196,6 +1253,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_mark_read() != 4910.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_member_info() != 15377.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_network_changed() != 36949.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1208,10 +1268,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_page() != 7551.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_rename_category() != 27890.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_rename_channel() != 9251.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_restore_session() != 39300.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_search() != 36288.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_search_users() != 7932.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_send() != 41157.toShort()) {
@@ -1245,6 +1314,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_typing() != 4867.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_update_server() != 53599.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_constructor_kokocore_open() != 16620.toShort()) {
@@ -1973,6 +2045,8 @@ public interface KokoCoreInterface {
     
     fun `cached`(`channelId`: kotlin.Long, `before`: kotlin.Long?, `limit`: kotlin.UInt): List<FfiMessage>
     
+    suspend fun `clearServerIcon`(`serverId`: kotlin.Long)
+    
     suspend fun `createCategory`(`serverId`: kotlin.Long, `name`: kotlin.String)
     
     suspend fun `createChannel`(`serverId`: kotlin.Long, `name`: kotlin.String): kotlin.Long
@@ -1984,6 +2058,10 @@ public interface KokoCoreInterface {
     suspend fun `createWebhook`(`channelId`: kotlin.Long, `name`: kotlin.String): kotlin.String
     
     fun `delete`(`id`: kotlin.Long)
+    
+    suspend fun `deleteCategory`(`id`: kotlin.Long)
+    
+    suspend fun `deleteChannel`(`channelId`: kotlin.Long)
     
     fun `edit`(`id`: kotlin.Long, `content`: kotlin.String)
     
@@ -1997,6 +2075,8 @@ public interface KokoCoreInterface {
     
     fun `markRead`(`channelId`: kotlin.Long)
     
+    suspend fun `memberInfo`(`serverId`: kotlin.Long, `username`: kotlin.String): FfiMemberInfo
+    
     fun `networkChanged`()
     
     suspend fun `openDm`(`username`: kotlin.String): kotlin.Long
@@ -2005,9 +2085,18 @@ public interface KokoCoreInterface {
     
     suspend fun `page`(`channelId`: kotlin.Long, `before`: kotlin.Long?, `limit`: kotlin.UInt): List<FfiMessage>
     
+    suspend fun `renameCategory`(`id`: kotlin.Long, `name`: kotlin.String)
+    
+    suspend fun `renameChannel`(`channelId`: kotlin.Long, `name`: kotlin.String)
+    
     fun `restoreSession`(`server`: kotlin.String, `username`: kotlin.String, `token`: kotlin.String)
     
     fun `search`(`query`: kotlin.String, `channelId`: kotlin.Long?, `serverId`: kotlin.Long?, `limit`: kotlin.UInt): List<FfiMessage>
+    
+    /**
+     * Usernames starting with the text, for the new message search. Empty when offline.
+     */
+    suspend fun `searchUsers`(`query`: kotlin.String): List<kotlin.String>
     
     /**
      * Queues the message and returns its client id. Delivery is retried until the server accepts or refuses it.
@@ -2036,6 +2125,11 @@ public interface KokoCoreInterface {
     fun `state`(): FfiState?
     
     fun `typing`(`channelId`: kotlin.Long)
+    
+    /**
+     * Renames the server and sets its icon. Admins only; the server rejects anyone else.
+     */
+    suspend fun `updateServer`(`serverId`: kotlin.Long, `name`: kotlin.String?, `icon`: FfiIcon?)
     
     companion object
 }
@@ -2179,6 +2273,28 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     
     @Throws(FfiException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `clearServerIcon`(`serverId`: kotlin.Long) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_clear_server_icon(
+                thisPtr,
+                FfiConverterLong.lower(`serverId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `createCategory`(`serverId`: kotlin.Long, `name`: kotlin.String) {
         return uniffiRustCallAsync(
         callWithPointer { thisPtr ->
@@ -2295,6 +2411,50 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     
 
     
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteCategory`(`id`: kotlin.Long) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_delete_category(
+                thisPtr,
+                FfiConverterLong.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteChannel`(`channelId`: kotlin.Long) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_delete_channel(
+                thisPtr,
+                FfiConverterLong.lower(`channelId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
+    
     @Throws(FfiException::class)override fun `edit`(`id`: kotlin.Long, `content`: kotlin.String)
         = 
     callWithPointer {
@@ -2394,6 +2554,27 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     
     
 
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `memberInfo`(`serverId`: kotlin.Long, `username`: kotlin.String) : FfiMemberInfo {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_member_info(
+                thisPtr,
+                FfiConverterLong.lower(`serverId`),FfiConverterString.lower(`username`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeFfiMemberInfo.lift(it) },
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
     override fun `networkChanged`()
         = 
     callWithPointer {
@@ -2459,6 +2640,50 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     )
     }
 
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `renameCategory`(`id`: kotlin.Long, `name`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_rename_category(
+                thisPtr,
+                FfiConverterLong.lower(`id`),FfiConverterString.lower(`name`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `renameChannel`(`channelId`: kotlin.Long, `name`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_rename_channel(
+                thisPtr,
+                FfiConverterLong.lower(`channelId`),FfiConverterString.lower(`name`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
     override fun `restoreSession`(`server`: kotlin.String, `username`: kotlin.String, `token`: kotlin.String)
         = 
     callWithPointer {
@@ -2481,6 +2706,29 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     )
     }
     
+
+    
+    /**
+     * Usernames starting with the text, for the new message search. Empty when offline.
+     */
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `searchUsers`(`query`: kotlin.String) : List<kotlin.String> {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_search_users(
+                thisPtr,
+                FfiConverterString.lower(`query`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceString.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
 
     
     /**
@@ -2659,6 +2907,31 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     
 
     
+    /**
+     * Renames the server and sets its icon. Admins only; the server rejects anyone else.
+     */
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `updateServer`(`serverId`: kotlin.Long, `name`: kotlin.String?, `icon`: FfiIcon?) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_update_server(
+                thisPtr,
+                FfiConverterLong.lower(`serverId`),FfiConverterOptionalString.lower(`name`),FfiConverterOptionalTypeFfiIcon.lower(`icon`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
+    
 
     
     companion object {
@@ -2831,6 +3104,49 @@ public object FfiConverterTypeFfiChannel: FfiConverterRustBuffer<FfiChannel> {
 
 
 
+/**
+ * A server's rail icon: one letter, a font name (sans, serif, mono, cursive) and `#rrggbb` colors.
+ */
+data class FfiIcon (
+    var `letter`: kotlin.String, 
+    var `font`: kotlin.String, 
+    var `fg`: kotlin.String, 
+    var `bg`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiIcon: FfiConverterRustBuffer<FfiIcon> {
+    override fun read(buf: ByteBuffer): FfiIcon {
+        return FfiIcon(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiIcon) = (
+            FfiConverterString.allocationSize(value.`letter`) +
+            FfiConverterString.allocationSize(value.`font`) +
+            FfiConverterString.allocationSize(value.`fg`) +
+            FfiConverterString.allocationSize(value.`bg`)
+    )
+
+    override fun write(value: FfiIcon, buf: ByteBuffer) {
+            FfiConverterString.write(value.`letter`, buf)
+            FfiConverterString.write(value.`font`, buf)
+            FfiConverterString.write(value.`fg`, buf)
+            FfiConverterString.write(value.`bg`, buf)
+    }
+}
+
+
+
 data class FfiMember (
     var `username`: kotlin.String, 
     var `role`: FfiRole
@@ -2858,6 +3174,57 @@ public object FfiConverterTypeFfiMember: FfiConverterRustBuffer<FfiMember> {
     override fun write(value: FfiMember, buf: ByteBuffer) {
             FfiConverterString.write(value.`username`, buf)
             FfiConverterTypeFfiRole.write(value.`role`, buf)
+    }
+}
+
+
+
+/**
+ * What the server knows about one member.
+ */
+data class FfiMemberInfo (
+    var `username`: kotlin.String, 
+    var `role`: FfiRole, 
+    var `joined`: kotlin.Long, 
+    var `accountCreated`: kotlin.Long, 
+    var `messages`: kotlin.Long, 
+    var `online`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiMemberInfo: FfiConverterRustBuffer<FfiMemberInfo> {
+    override fun read(buf: ByteBuffer): FfiMemberInfo {
+        return FfiMemberInfo(
+            FfiConverterString.read(buf),
+            FfiConverterTypeFfiRole.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiMemberInfo) = (
+            FfiConverterString.allocationSize(value.`username`) +
+            FfiConverterTypeFfiRole.allocationSize(value.`role`) +
+            FfiConverterLong.allocationSize(value.`joined`) +
+            FfiConverterLong.allocationSize(value.`accountCreated`) +
+            FfiConverterLong.allocationSize(value.`messages`) +
+            FfiConverterBoolean.allocationSize(value.`online`)
+    )
+
+    override fun write(value: FfiMemberInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`username`, buf)
+            FfiConverterTypeFfiRole.write(value.`role`, buf)
+            FfiConverterLong.write(value.`joined`, buf)
+            FfiConverterLong.write(value.`accountCreated`, buf)
+            FfiConverterLong.write(value.`messages`, buf)
+            FfiConverterBoolean.write(value.`online`, buf)
     }
 }
 
@@ -2969,7 +3336,8 @@ data class FfiServer (
     var `role`: FfiRole, 
     var `channels`: List<FfiChannel>, 
     var `members`: List<FfiMember>, 
-    var `categories`: List<FfiCategory>
+    var `categories`: List<FfiCategory>, 
+    var `icon`: FfiIcon?
 ) {
     
     companion object
@@ -2987,6 +3355,7 @@ public object FfiConverterTypeFfiServer: FfiConverterRustBuffer<FfiServer> {
             FfiConverterSequenceTypeFfiChannel.read(buf),
             FfiConverterSequenceTypeFfiMember.read(buf),
             FfiConverterSequenceTypeFfiCategory.read(buf),
+            FfiConverterOptionalTypeFfiIcon.read(buf),
         )
     }
 
@@ -2996,7 +3365,8 @@ public object FfiConverterTypeFfiServer: FfiConverterRustBuffer<FfiServer> {
             FfiConverterTypeFfiRole.allocationSize(value.`role`) +
             FfiConverterSequenceTypeFfiChannel.allocationSize(value.`channels`) +
             FfiConverterSequenceTypeFfiMember.allocationSize(value.`members`) +
-            FfiConverterSequenceTypeFfiCategory.allocationSize(value.`categories`)
+            FfiConverterSequenceTypeFfiCategory.allocationSize(value.`categories`) +
+            FfiConverterOptionalTypeFfiIcon.allocationSize(value.`icon`)
     )
 
     override fun write(value: FfiServer, buf: ByteBuffer) {
@@ -3006,6 +3376,7 @@ public object FfiConverterTypeFfiServer: FfiConverterRustBuffer<FfiServer> {
             FfiConverterSequenceTypeFfiChannel.write(value.`channels`, buf)
             FfiConverterSequenceTypeFfiMember.write(value.`members`, buf)
             FfiConverterSequenceTypeFfiCategory.write(value.`categories`, buf)
+            FfiConverterOptionalTypeFfiIcon.write(value.`icon`, buf)
     }
 }
 
@@ -3612,6 +3983,38 @@ public object FfiConverterOptionalTypeFfiAppearance: FfiConverterRustBuffer<FfiA
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeFfiIcon: FfiConverterRustBuffer<FfiIcon?> {
+    override fun read(buf: ByteBuffer): FfiIcon? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiIcon.read(buf)
+    }
+
+    override fun allocationSize(value: FfiIcon?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiIcon.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiIcon?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiIcon.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFfiSession: FfiConverterRustBuffer<FfiSession?> {
     override fun read(buf: ByteBuffer): FfiSession? {
         if (buf.get().toInt() == 0) {
@@ -3666,6 +4069,34 @@ public object FfiConverterOptionalTypeFfiState: FfiConverterRustBuffer<FfiState?
         } else {
             buf.put(1)
             FfiConverterTypeFfiState.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
         }
     }
 }
