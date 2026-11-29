@@ -827,6 +827,8 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -923,6 +925,8 @@ fun uniffi_koko_ffi_checksum_method_kokocore_state(
 fun uniffi_koko_ffi_checksum_method_kokocore_typing(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_update_server(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_user_online(
 ): Short
 fun uniffi_koko_ffi_checksum_constructor_kokocore_open(
 ): Short
@@ -1070,6 +1074,8 @@ fun uniffi_koko_ffi_fn_method_kokocore_typing(`ptr`: Pointer,`channelId`: Long,u
 ): Unit
 fun uniffi_koko_ffi_fn_method_kokocore_update_server(`ptr`: Pointer,`serverId`: Long,`name`: RustBuffer.ByValue,`icon`: RustBuffer.ByValue,
 ): Long
+fun uniffi_koko_ffi_fn_method_kokocore_user_online(`ptr`: Pointer,`username`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 fun ffi_koko_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun ffi_koko_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1317,6 +1323,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_update_server() != 53599.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_user_online() != 31501.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_constructor_kokocore_open() != 16620.toShort()) {
@@ -2131,6 +2140,8 @@ public interface KokoCoreInterface {
      */
     suspend fun `updateServer`(`serverId`: kotlin.Long, `name`: kotlin.String?, `icon`: FfiIcon?)
     
+    fun `userOnline`(`username`: kotlin.String): kotlin.Boolean
+    
     companion object
 }
 
@@ -2931,6 +2942,18 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     )
     }
 
+    override fun `userOnline`(`username`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_user_online(
+        it, FfiConverterString.lower(`username`),_status)
+}
+    }
+    )
+    }
+    
+
     
 
     
@@ -3645,6 +3668,9 @@ sealed class FfiEvent {
         companion object
     }
     
+    object PresenceChanged : FfiEvent()
+    
+    
     data class SendFailed(
         val `clientId`: kotlin.String, 
         val `channelId`: kotlin.Long, 
@@ -3692,12 +3718,13 @@ public object FfiConverterTypeFfiEvent : FfiConverterRustBuffer<FfiEvent>{
                 FfiConverterLong.read(buf),
                 FfiConverterString.read(buf),
                 )
-            9 -> FfiEvent.SendFailed(
+            9 -> FfiEvent.PresenceChanged
+            10 -> FfiEvent.SendFailed(
                 FfiConverterString.read(buf),
                 FfiConverterLong.read(buf),
                 FfiConverterString.read(buf),
                 )
-            10 -> FfiEvent.Notify(
+            11 -> FfiEvent.Notify(
                 FfiConverterLong.read(buf),
                 FfiConverterLong.read(buf),
                 FfiConverterString.read(buf),
@@ -3764,6 +3791,12 @@ public object FfiConverterTypeFfiEvent : FfiConverterRustBuffer<FfiEvent>{
                 + FfiConverterString.allocationSize(value.`username`)
             )
         }
+        is FfiEvent.PresenceChanged -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
         is FfiEvent.SendFailed -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -3827,15 +3860,19 @@ public object FfiConverterTypeFfiEvent : FfiConverterRustBuffer<FfiEvent>{
                 FfiConverterString.write(value.`username`, buf)
                 Unit
             }
-            is FfiEvent.SendFailed -> {
+            is FfiEvent.PresenceChanged -> {
                 buf.putInt(9)
+                Unit
+            }
+            is FfiEvent.SendFailed -> {
+                buf.putInt(10)
                 FfiConverterString.write(value.`clientId`, buf)
                 FfiConverterLong.write(value.`channelId`, buf)
                 FfiConverterString.write(value.`message`, buf)
                 Unit
             }
             is FfiEvent.Notify -> {
-                buf.putInt(10)
+                buf.putInt(11)
                 FfiConverterLong.write(value.`channelId`, buf)
                 FfiConverterLong.write(value.`messageId`, buf)
                 FfiConverterString.write(value.`author`, buf)
