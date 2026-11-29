@@ -3,6 +3,7 @@ name = "koko-db"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
 
 [dependencies]
 koko-protocol = { path = "../koko-protocol" }

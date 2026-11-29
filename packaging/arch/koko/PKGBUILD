@@ -1,4 +1,4 @@
-# Maintainer: koko <noreply@users.noreply.github.com>
+# Maintainer: 7amdi <https://7amdi.is-a.dev>
 # Builds koko from source.
 pkgname=koko
 pkgver=0.4.0

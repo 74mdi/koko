@@ -22,5 +22,6 @@ targets:
       path: koko/Info.plist
       properties:
         CFBundleDisplayName: koko
+        NSHumanReadableCopyright: "7amdi, https://7amdi.is-a.dev"
         UILaunchStoryboardName: ""
         UIApplicationSceneManifest: {}
