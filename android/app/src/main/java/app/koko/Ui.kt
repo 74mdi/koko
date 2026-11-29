@@ -36,3 +36,8 @@ fun IconBtn(name: String, desc: String, onClick: () -> Unit, modifier: Modifier 
         contentAlignment = Alignment.Center,
     ) { KIcon(name, desc, tint = tint) }
 }
+
+@Composable
+fun KText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    androidx.compose.foundation.text.BasicText(text, modifier, style.copy(color = color), maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}
