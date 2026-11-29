@@ -18,7 +18,8 @@
   let invite = $state('');
   let newCat = $state('');
   let renCat = $state<{ id: number; name: string } | null>(null);
-  const cats = $derived(server.categories ?? []);
+  // Newest first, so a category you just made is at the top.
+  const cats = $derived([...(server.categories ?? [])].reverse());
   let error = $state('');
   const admin = $derived(server.role !== 'Member');
   const api = () => new Api(store.base, store.token);
