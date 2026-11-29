@@ -1,22 +1,43 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte';
   import releases from '$lib/releases.json';
   import { repoUrl } from '$lib/links';
-  type Asset = { kind: string; name: string; url: string; size: number; sha256: string | null };
-  const assets = releases.assets as Asset[];
+  import { latest, type Asset } from '$lib/releases';
+  // The list built into the site is the starting point. The page then asks GitHub for the newest release, so a new tag shows up without a redeploy.
+  let assets = $state(releases.assets as Asset[]);
+  let tag = $state(releases.tag as string | null);
+  let failed = $state(false);
   const labels: Record<string, string> = { flatpak: 'Flatpak', deb: 'Debian, Ubuntu (deb)', rpm: 'Fedora, openSUSE (rpm)', arch: 'Arch Linux (PKGBUILD, see below)', exe: 'Windows installer', appimage: 'AppImage', apk: 'Android (APK)' };
-  const mb = (n: number) => (n / 1048576).toFixed(1) + ' MB';
+  const mb = (n: number) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
+  onMount(async () => {
+    const repo = releases.repo ?? repoUrl.replace(/^https:\/\/github\.com\//, '');
+    if (!repo) return;
+    try {
+      const rel = await latest(repo);
+      if (rel) {
+        assets = rel.assets;
+        tag = rel.tag;
+      }
+      failed = false;
+    } catch {
+      failed = assets.length === 0;
+    }
+    await tick();
+    const s = document.createElement('script');
+    s.src = '/detect-os.js';
+    document.body.append(s);
+  });
 </script>
 
 <svelte:head>
   <title>Download, Koko</title>
-  {#if assets.length}<script src="/detect-os.js" defer></script>{/if}
   <meta name="description" content="Download Koko for Linux, Windows and Android, or run the server yourself." />
 </svelte:head>
 
 <div class="prose">
   <h1>Download</h1>
   {#if assets.length}
-    <p>Release {releases.tag}. Check the SHA-256 after downloading.</p>
+    <p>Release {tag}. Check the SHA-256 after downloading.</p>
     <ul class="pk">
       {#each assets as a}
         <li data-kind={a.kind}>
@@ -28,6 +49,8 @@
       {/each}
     </ul>
     <p class="fine" id="detected" hidden></p>
+  {:else if failed}
+    <p>Could not reach GitHub to list the latest release. The files are on the <a href="{repoUrl}/releases/latest">releases page</a>.</p>
   {:else}
     <p>No release has been published yet, so there is nothing to download. This page lists packages from the latest GitHub release when the site is built.</p>
   {/if}

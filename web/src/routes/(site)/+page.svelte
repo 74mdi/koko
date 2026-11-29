@@ -16,6 +16,20 @@
 </section>
 
 <section>
+  <h2>Screenshots</h2>
+  <p class="fine">Real renders at 4K: the Linux desktop client, and the Android app on an emulator.</p>
+  <div class="shots">
+    <img src="/screenshots/desktop-chat.webp" width="3840" height="2160" alt="The desktop client showing the general channel of a demo server" />
+    <img src="/screenshots/desktop-settings.webp" width="3840" height="2160" alt="The desktop appearance dialog with themes, accent colors and shapes" loading="lazy" />
+  </div>
+  <div class="shots phones">
+    <img src="/screenshots/android-chat.webp" width="2160" height="3552" alt="The Android app showing a channel" loading="lazy" />
+    <img src="/screenshots/android-channels.webp" width="2160" height="3552" alt="The Android app channel list" loading="lazy" />
+    <img src="/screenshots/android-appearance.webp" width="2160" height="3552" alt="The Android appearance sheet" loading="lazy" />
+  </div>
+</section>
+
+<section>
   <h2>What it is</h2>
   <ul class="list">
     <li><b>Username only</b><span>3 to 32 characters from a to z, 0 to 9, underscore, dot and hyphen. Not case sensitive. There is nothing else to fill in.</span></li>
