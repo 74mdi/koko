@@ -78,6 +78,10 @@ pub fn run() -> iced::Result {
         .font(FONT_REGULAR)
         .font(FONT_MEDIUM)
         .default_font(FAMILY)
+        .window(iced::window::Settings {
+            icon: iced::window::icon::from_rgba(include_bytes!("../assets/tray-64.rgba").to_vec(), 64, 64).ok(),
+            ..Default::default()
+        })
         .window_size(Size::new(1100.0, 720.0))
         .exit_on_close_request(false)
         .run()
