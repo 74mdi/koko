@@ -1,0 +1,27 @@
+name: windows7
+# koko.exe for Windows 7 and 8.1 (and Server 2012 R2). Stable Rust needs Windows 10, so this uses the
+# Tier 3 x86_64-win7-windows-msvc target with nightly Rust and a rebuilt standard library.
+# Run it by hand to try it without a release.
+on:
+  workflow_dispatch:
+  workflow_call:
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install nightly --profile minimal --component rust-src
+      - uses: Swatinem/rust-cache@v2
+        with: { key: win7 }
+      - run: cargo +nightly build --release -p koko-client --target x86_64-win7-windows-msvc -Z build-std=std,panic_abort
+      - name: exe needs nothing newer than Windows 7
+        shell: bash
+        run: |
+          exe=target/x86_64-win7-windows-msvc/release/koko-client.exe
+          ls -l "$exe"
+          for name in VCRUNTIME140 api-ms-win-crt MSVCP140 ProcessPrng WaitOnAddress WakeByAddress GetSystemTimePreciseAsFileTime; do
+            if grep -aqi "$name" "$exe"; then echo "$exe mentions $name"; exit 1; fi
+          done
+          echo "no Visual C++ runtime and no Windows 8 or 10 only imports"
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-desktop-windows7, path: target/x86_64-win7-windows-msvc/release/koko-client.exe }
