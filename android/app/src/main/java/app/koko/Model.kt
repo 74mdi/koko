@@ -73,11 +73,26 @@ class Model(private val app: App) : ViewModel() {
 
     private fun refresh() { state = core.state(); online = core.isOnline() }
 
+    private var window = 100u
+    private var paging = false
+
     private fun reload() {
         val id = channelId ?: return
-        val list = core.cached(id, null, 100u).sortedBy { it.id.takeIf { i -> i > 0 } ?: Long.MAX_VALUE }
+        val list = core.cached(id, null, window).sortedBy { it.id.takeIf { i -> i > 0 } ?: Long.MAX_VALUE }
         messages.clear(); messages.addAll(list)
         core.markRead(id)
+    }
+
+    /** Called when the list is scrolled to its oldest row. Fetches 50 older messages if a full window is showing. */
+    fun older() {
+        val id = channelId ?: return
+        val oldest = messages.firstOrNull { it.id > 0 }?.id ?: return
+        if (paging || messages.size < window.toInt()) return
+        paging = true
+        viewModelScope.launch {
+            try { core.page(id, oldest, 50u); window += 50u; reload() } catch (e: Exception) { error = clean(e) }
+            paging = false
+        }
     }
 
     fun signIn(server: String, user: String, pass: String, register: Boolean) {
@@ -102,6 +117,7 @@ class Model(private val app: App) : ViewModel() {
         channelId = channel
         reply = null; editing = null
         core.setForeground(channel)
+        window = 100u
         messages.clear()
         typing = null
         if (channel != null) {
