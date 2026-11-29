@@ -12,6 +12,7 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 - Server settings: rename, glyph icon, channels, categories, members, invite link.
 - Members list: side panel from 840dp, a members button and sheet below that.
 - Search: a search icon in the chat bar (Android, open channel, cached messages) and Ctrl+K on desktop.
+- Admin flows on a device: make admin, remove admin, and remove from server (with its "really remove" confirm) clicked through on the emulator as the owner.
 - Older messages load as you scroll up, 50 at a time, back to the first message (clicked through on the emulator with 150 seeded messages).
 - Member info: role, joined, account created, message count.
 - New message with user search.
@@ -40,5 +41,5 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 
 - A real TalkBack pass.
 - Predictive back animation.
-- UnifiedPush end to end, Doze behaviour, the `/kick` flow on a device.
+- UnifiedPush end to end, Doze behaviour.
 - Memory and size budgets. The emulator's memory numbers are mostly the emulator itself, so I can't claim the service under 50 MB, the UI under 120 MB, or the APK under 15 MB per ABI from here. The v1 release APK built by CI was 5.3 MB. The v2 number comes from CI.
