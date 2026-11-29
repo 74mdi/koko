@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parse, parseInline, safeHref } from './markdown';
+import { parse, parseInline, safeHref, isRtl, type Inline } from './markdown';
+import cases from '../../../docs/markdown-cases.json';
 import { messageOk, normalizeUsername, passwordOk } from './rules';
 
 describe('markdown-lite', () => {
@@ -32,6 +33,35 @@ describe('markdown-lite', () => {
     const t = Date.now();
     parse('*'.repeat(5000) + '`'.repeat(5000) + '|'.repeat(5000) + '> '.repeat(2000));
     expect(Date.now() - t).toBeLessThan(2000);
+  });
+});
+
+/** The flat form koko-client-core produces: text plus style letters (b i s c x) and an optional @link. */
+function flat(items: Inline[], st = ''): [string, string][] {
+  const out: [string, string][] = [];
+  const add = (v: string, f: string) => {
+    const last = out[out.length - 1];
+    if (last && last[1] === f && !f.includes('@') && !f.includes('c')) last[0] += v;
+    else out.push([v, f]);
+  };
+  for (const n of items) {
+    if (n.k === 'text') add(n.v, st);
+    else if (n.k === 'code') add(n.v, [...st, 'c'].join(''));
+    else if (n.k === 'link') add(n.v, st + '@' + n.href);
+    else {
+      const l = { bold: 'b', italic: 'i', strike: 's', spoiler: 'x' }[n.k];
+      for (const [v, f] of flat(n.c, st + l)) add(v, f);
+    }
+  }
+  return out.map(([v, f]) => [v, [...'bisxc'].filter((l) => f.replace(/@.*/, '').includes(l)).join('') + (f.includes('@') ? f.slice(f.indexOf('@')) : '')]);
+}
+
+describe('shared cases with koko-client-core', () => {
+  it('parses the same', () => {
+    for (const c of cases.inline) expect(flat(parseInline(c.in)), c.in).toEqual(c.out);
+  });
+  it('detects rtl the same', () => {
+    for (const c of cases.rtl) expect(isRtl(c.in), c.in).toBe(c.out);
   });
 });
 

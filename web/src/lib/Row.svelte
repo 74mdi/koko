@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { parse, render } from './markdown';
+  import { parse, render, isRtl } from './markdown';
   import Icon from "./Icon.svelte";
   import { slot } from './identity';
   import type { Message, Role } from './protocol';
@@ -61,7 +61,7 @@
   <span class="time">{grouped ? '' : time(m.created)}</span>
   <span class={"who " + (grouped ? '' : 'c' + slot(m.author).color)} title={m.author}>{grouped ? '' : m.author}</span>
   <div class="text">
-    {#if m.deleted}<em class="gone">message deleted</em>{:else}{#if quote}<button type="button" class="quote" onclick={onquote} aria-label="Go to the message {quote.author} wrote"><b class={'c' + slot(quote.author).color}>{quote.author}</b> <span>{quote.content}</span></button>{/if}<div use:body={m.content}></div>{#if m.edited}<span class="ed">edited</span>{/if}{#if inviteCode && onjoin && !mine}<button class="btn join" type="button" onclick={() => onjoin?.(inviteCode)}>Join server</button>{/if}{/if}
+    {#if m.deleted}<em class="gone">message deleted</em>{:else}{#if quote}<button type="button" class="quote" onclick={onquote} aria-label="Go to the message {quote.author} wrote"><b class={'c' + slot(quote.author).color}>{quote.author}</b> <span>{quote.content}</span></button>{/if}<div use:body={m.content} dir={isRtl(m.content) ? 'rtl' : 'ltr'}></div>{#if m.edited}<span class="ed">edited</span>{/if}{#if inviteCode && onjoin && !mine}<button class="btn join" type="button" onclick={() => onjoin?.(inviteCode)}>Join server</button>{/if}{/if}
   </div>
   {#if !m.deleted && (onreply || (mine && onedit))}
     <span class="acts">

@@ -40,6 +40,9 @@ textarea{padding:var(--s3);resize:none;field-sizing:content;max-height:30vh;line
 .who{text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .text{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .text .para,.text blockquote,.text pre{margin:0}
+.text [dir=rtl]{text-align:right}
+.text [dir=rtl] blockquote{border-left:0;border-right:2px solid var(--line);padding-left:0;padding-right:var(--s3)}
+.text s{opacity:.7}
 .text blockquote{border-left:2px solid var(--line);padding-left:var(--s3);color:var(--ink2)}
 .text pre{background:var(--surface);border-radius:var(--r-sm);padding:var(--s2) var(--s3);overflow-x:auto;white-space:pre}
 .text code{background:var(--surface2)}

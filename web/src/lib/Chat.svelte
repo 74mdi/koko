@@ -226,7 +226,7 @@
     </header>
     <ol class="msgs" bind:this={list} {onscroll} aria-live="polite" aria-relevant="additions" aria-label="Message list">
       {#each msgs as m, i (m.id)}
-        <Row {m} id={m.id} flash={flash === m.id} quote={m.reply_to === null ? null : (byId.get(m.reply_to) ?? null)} onquote={() => m.reply_to !== null && jump(m.reply_to)} onreply={() => { replyTo = m.id; editing = null; area?.focus(); }} grouped={i > 0 && msgs[i - 1].author === m.author && m.created - msgs[i - 1].created < 300000} mine={m.author === store.me} mention={m.author !== store.me && mentions(m.content)} onjoin={joinInvite} members={server?.members ?? []} onmention={(n) => (cardFor = n)} onedit={() => { editing = m.id; replyTo = null; draft = m.content; }} ondelete={() => store.remove(m.id)} />
+        <Row {m} id={m.id} flash={flash === m.id} quote={m.reply_to === null ? null : (byId.get(m.reply_to) ?? null)} onquote={() => m.reply_to !== null && jump(m.reply_to)} onreply={() => { replyTo = m.id; editing = null; area?.focus(); }} grouped={false} mine={m.author === store.me} mention={m.author !== store.me && mentions(m.content)} onjoin={joinInvite} members={server?.members ?? []} onmention={(n) => (cardFor = n)} onedit={() => { editing = m.id; replyTo = null; draft = m.content; }} ondelete={() => store.remove(m.id)} />
       {/each}
       {#each mine as p (p.client_id)}
         <Row m={{ author: store.me, content: p.content, created: p.created, edited: null, deleted: false }} grouped={false} mine={false} mention={false} dim />
