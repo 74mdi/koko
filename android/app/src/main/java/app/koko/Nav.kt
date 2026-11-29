@@ -48,7 +48,7 @@ fun Shell(m: Model) {
             Box(Modifier.weight(1f)) { Content(m, null) }
             if (panes.members && m.channelId != null && server != null && server.channels.any { it.id == m.channelId }) {
                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
-                MemberPanel(server, if (wide) 260.dp else 220.dp) { m.memberOf = server.id to it }
+                MemberPanel(server, if (wide) 260.dp else 220.dp, m::userOnline) { m.memberOf = server.id to it }
             }
         }
         return
@@ -122,7 +122,7 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
             }
             LazyColumn(Modifier.weight(1f)) {
                 if (m.dmMode) {
-                    items(st?.dms ?: emptyList(), key = { it.id }) { d -> ChannelRow("@", d, m.channelId == d.id) { onOpen(d.id) } }
+                    items(st?.dms ?: emptyList(), key = { it.id }) { d -> ChannelRow("@", d, m.channelId == d.id, presence = m.userOnline(d.name)) { onOpen(d.id) } }
                 } else if (server != null) {
                     for (sec in sections(server)) {
                         sec.title?.let { t -> item(key = "cat-$t") { KText(t.lowercase(), KokoType.xs, c.ink3, Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), maxLines = 1) } }
@@ -160,7 +160,7 @@ private fun Tile(icon: String?, server: FfiServer?, desc: String, on: Boolean, u
 }
 
 @Composable
-private fun ChannelRow(prefix: String, ch: FfiChannel, on: Boolean, onClick: () -> Unit) {
+private fun ChannelRow(prefix: String, ch: FfiChannel, on: Boolean, presence: Boolean? = null, onClick: () -> Unit) {
     val c = Koko.colors
     val tint = if (on) c.ink else if (ch.unread > 0) c.ink else c.ink2
     Row(
@@ -172,6 +172,7 @@ private fun ChannelRow(prefix: String, ch: FfiChannel, on: Boolean, onClick: () 
     ) {
         KText(prefix, KokoType.base, c.ink3)
         Spacer(Modifier.width(8.dp))
+        if (presence != null) { PresenceDot(presence); Spacer(Modifier.width(8.dp)) }
         KText(ch.name, if (ch.unread > 0) KokoType.mdMedium else KokoType.base, tint, Modifier.weight(1f), maxLines = 1)
         if (ch.unread > 0) Box(Modifier.clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.accent).padding(horizontal = 6.dp, vertical = 1.dp)) {
             KText(badge(ch.unread), KokoType.xs, c.onAccent)
@@ -180,7 +181,7 @@ private fun ChannelRow(prefix: String, ch: FfiChannel, on: Boolean, onClick: () 
 }
 
 @Composable
-fun MemberPanel(server: FfiServer, width: Dp, onMember: (String) -> Unit) {
+fun MemberPanel(server: FfiServer, width: Dp, online: (String) -> Boolean, onMember: (String) -> Unit) {
     val c = Koko.colors
     val list = remember(server.members) { orderedMembers(server.members) }
     Column(Modifier.width(width).fillMaxHeight().background(c.surface)) {
@@ -191,6 +192,7 @@ fun MemberPanel(server: FfiServer, width: Dp, onMember: (String) -> Unit) {
         LazyColumn {
             items(list, key = { it.username }) { mem ->
                 Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { onMember(mem.username) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PresenceDot(online(mem.username)); Spacer(Modifier.width(8.dp))
                     KText(mem.username, KokoType.base, userColor(c, mem.username), Modifier.weight(1f), maxLines = 1)
                     if (mem.role != uniffi.koko_ffi.FfiRole.MEMBER) KText(roleLabel(mem.role), KokoType.xs, c.ink3)
                 }
