@@ -3,14 +3,14 @@
   import { repoUrl } from '$lib/links';
   type Asset = { kind: string; name: string; url: string; size: number; sha256: string | null };
   const assets = releases.assets as Asset[];
-  const labels: Record<string, string> = { flatpak: 'Flatpak', deb: 'Debian, Ubuntu (deb)', rpm: 'Fedora, openSUSE (rpm)', arch: 'Arch Linux', appimage: 'AppImage', apk: 'Android (APK)' };
+  const labels: Record<string, string> = { flatpak: 'Flatpak', deb: 'Debian, Ubuntu (deb)', rpm: 'Fedora, openSUSE (rpm)', arch: 'Arch Linux (PKGBUILD, see below)', exe: 'Windows installer', appimage: 'AppImage', apk: 'Android (APK)' };
   const mb = (n: number) => (n / 1048576).toFixed(1) + ' MB';
 </script>
 
 <svelte:head>
   <title>Download, Koko</title>
   {#if assets.length}<script src="/detect-os.js" defer></script>{/if}
-  <meta name="description" content="Download Koko for Linux and Android, or run the server yourself." />
+  <meta name="description" content="Download Koko for Linux, Windows and Android, or run the server yourself." />
 </svelte:head>
 
 <div class="prose">
@@ -31,6 +31,16 @@
   {:else}
     <p>No release has been published yet, so there is nothing to download. This page lists packages from the latest GitHub release when the site is built.</p>
   {/if}
+  <h2>Install notes</h2>
+  <ul>
+    <li>Debian, Ubuntu: <code>sudo apt install ./koko_*_amd64.deb</code></li>
+    <li>Fedora: <code>sudo dnf install ./koko-*.rpm</code></li>
+    <li>AppImage: <code>chmod +x koko-x86_64.AppImage && ./koko-x86_64.AppImage</code></li>
+    <li>Flatpak: <code>flatpak install --user koko-x86_64.flatpak</code>, then <code>flatpak run chat.koko.koko</code></li>
+    <li>Arch: download <code>PKGBUILD-koko-bin</code> (prebuilt) or <code>PKGBUILD-koko</code> (builds from source), save it as <code>PKGBUILD</code> in an empty folder and run <code>makepkg -si</code>. It is not on the AUR yet.</li>
+    <li>Windows: run the installer. It adds a Start menu entry, and a desktop shortcut if you leave that box ticked. It is not code signed, so SmartScreen may warn.</li>
+  </ul>
+  <p>The Linux packages put koko in your app menu. The tray icon needs a StatusNotifier host: KDE has one, GNOME needs the AppIndicator extension.</p>
   <h2>Build from source</h2>
   <p>You need Rust stable and a C compiler.</p>
   <pre><code>git clone {repoUrl || '<repository url>'}

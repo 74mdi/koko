@@ -23,7 +23,7 @@ if (!res.ok) {
 const rel = await res.json();
 const kinds = [
   ['flatpak', /\.flatpak$/], ['deb', /\.deb$/], ['rpm', /\.rpm$/], ['arch', /PKGBUILD|\.pkg\.tar\./],
-  ['appimage', /\.AppImage$/], ['apk', /\.apk$/]
+  ['appimage', /\.AppImage$/], ['exe', /setup.*\.exe$/], ['apk', /\.apk$/]
 ];
 const sums = rel.assets.find((a) => /sha256/i.test(a.name));
 const checks = {};

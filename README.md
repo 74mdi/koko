@@ -50,7 +50,7 @@ Desktop client: `cargo run --release -p koko-client`.
 
 ## Downloads
 
-Pushing a `v*` tag makes GitHub build everything and attach it to the release: the server, desktop clients for Linux, Windows and macOS, the Android APK, and an unsigned iPhone `.ipa`, with a checksum file. The `.ipa` needs TrollStore, a jailbreak or your own signing before a phone will take it.
+Pushing a `v*` tag makes GitHub build everything and attach it to the release: the server, desktop clients for Linux, Windows and macOS, the Android APK, and an unsigned iPhone `.ipa`, with a checksum file. Desktop packages: `.deb`, `.rpm` (Fedora), AppImage, Flatpak bundle, Arch PKGBUILDs (`koko-bin` and from-source `koko`, not on the AUR) and a Windows installer with desktop and Start menu shortcuts. The Linux ones add koko to the app menu. Sources are in `packaging/`. Install commands are on the site's download page. The `.ipa` needs TrollStore, a jailbreak or your own signing before a phone will take it.
 
 ## Resource budgets
 
