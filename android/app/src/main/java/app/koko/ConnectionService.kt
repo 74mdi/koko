@@ -42,12 +42,14 @@ class ConnectionService : Service() {
     }
 
     private fun notify(e: FfiEvent.Notify) {
+        if (!app.prefs.notify) return
+        val hide = app.prefs.hideText
         val open = PendingIntent.getActivity(this, e.channelId.toInt(),
             Intent(this, MainActivity::class.java).putExtra("channel", e.channelId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(this, App.CH_MSG)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(e.author).setContentText(e.content)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(e.content))
+            .setContentTitle(if (hide) "New message" else e.author)
+            .apply { if (!hide) setContentText(e.content).setStyle(NotificationCompat.BigTextStyle().bigText(e.content)) }
             .setAutoCancel(true).setContentIntent(open)
             .setPriority(if (e.mention || e.direct) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .build()

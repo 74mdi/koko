@@ -10,11 +10,13 @@ import java.util.concurrent.CopyOnWriteArrayList
 class App : Application(), EventListener {
     lateinit var core: KokoCore
     lateinit var store: Store
+    lateinit var prefs: UiPrefs
     private val subs = CopyOnWriteArrayList<(FfiEvent) -> Unit>()
 
     override fun onCreate() {
         super.onCreate()
         store = Store(this)
+        prefs = UiPrefs(this)
         core = KokoCore.open(filesDir.resolve("koko").apply { mkdirs() }.path, false)
         store.load()?.let { (s, u, t) -> core.restoreSession(s, u, t) }
         core.startEvents(this)
