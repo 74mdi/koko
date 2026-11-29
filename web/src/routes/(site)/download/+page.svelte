@@ -9,7 +9,7 @@
   let tag = $state(releases.tag as string | null);
   let failed = $state(false);
   const repo = releases.repo ?? repoUrl.replace(/^https:\/\/github\.com\//, '');
-  const labels: Record<string, string> = { exe: 'Windows installer', deb: 'Debian, Ubuntu (.deb)', rpm: 'Fedora (.rpm)', appimage: 'AppImage', flatpak: 'Flatpak', arch: 'Arch (PKGBUILD)', apk: 'Android (APK)', ipa: 'iPhone (.ipa, unsigned)' };
+  const labels: Record<string, string> = { exe: 'Windows installer', exe7: 'Windows 7, 8.1 installer', deb: 'Debian, Ubuntu (.deb)', rpm: 'Fedora (.rpm)', appimage: 'AppImage', flatpak: 'Flatpak', arch: 'Arch (PKGBUILD)', apk: 'Android (APK)', ipa: 'iPhone (.ipa, unsigned)' };
   const order = Object.keys(labels);
   const sorted = $derived([...assets].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.name.localeCompare(b.name)));
   const size = (n: number) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
@@ -46,7 +46,7 @@
       {#each sorted as a}
         <li data-kind={a.kind}>
           <a href={a.url} title={a.sha256 ? 'sha256 ' + a.sha256 : a.name}>
-            <svg viewBox={icons[a.kind]?.viewBox} width="20" height="20" fill="currentColor" aria-hidden="true"><path d={icons[a.kind]?.d} /></svg>
+            <svg viewBox={icons[a.kind === 'exe7' ? 'exe' : a.kind]?.viewBox} width="20" height="20" fill="currentColor" aria-hidden="true"><path d={icons[a.kind === 'exe7' ? 'exe' : a.kind]?.d} /></svg>
             <span class="name">{label(a)}</span>
             <span class="meta">{size(a.size)}</span>
           </a>
@@ -67,6 +67,7 @@
     <li>Flatpak: <code>flatpak install --user koko-x86_64.flatpak</code></li>
     <li>Arch: save a PKGBUILD as <code>PKGBUILD</code> in an empty folder, run <code>makepkg -si</code>. Not on the AUR.</li>
     <li>iPhone: needs iOS 13 or newer. The .ipa is not signed, so iOS will not install it as is. Use TrollStore, a jailbreak, or sign it yourself with a sideloader. Built in CI, never run on a device.</li>
+    <li>Windows 7, 8.1, Server 2012 R2: use the Windows 7, 8.1 installer. It is a separate build for old Windows. Windows 10 and newer use the regular installer.</li>
     <li>Windows: run the installer. It adds a Start menu entry and an optional desktop shortcut. Not code signed, so SmartScreen may warn.</li>
   </ul>
   <p class="fine">Linux packages add koko to the app menu. The tray icon needs a StatusNotifier host: KDE has one, GNOME needs the AppIndicator extension.</p>

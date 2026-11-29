@@ -4,7 +4,7 @@ type GhAsset = { name: string; browser_download_url: string; size: number };
 /** Which download-page row a release file belongs to. Raw binaries are not listed. */
 const kinds: [string, RegExp][] = [
   ['flatpak', /\.flatpak$/], ['deb', /\.deb$/], ['rpm', /\.rpm$/], ['arch', /PKGBUILD|\.pkg\.tar\./],
-  ['appimage', /\.AppImage$/], ['exe', /setup.*\.exe$/], ['apk', /\.apk$/], ['ipa', /\.ipa$/]
+  ['appimage', /\.AppImage$/], ['exe7', /setup-windows7.*\.exe$/], ['exe', /setup-windows-.*\.exe$/], ['apk', /\.apk$/], ['ipa', /\.ipa$/]
 ];
 
 export function checksums(text: string): Record<string, string> {

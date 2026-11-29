@@ -98,6 +98,9 @@ jobs:
   ios-ipa:
     if: github.ref_type == 'tag'
     uses: ./.github/workflows/ios.yml
+  windows7:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/windows7.yml
   pkg-deb:
     needs: desktop
     runs-on: ubuntu-latest
@@ -262,7 +265,7 @@ jobs:
         with: { name: koko-pkg-windows, path: packaging/windows/out/koko-setup-windows-x64.exe }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [server, desktop, android-apk, ios-ipa, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
+    needs: [server, desktop, android-apk, ios-ipa, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
@@ -279,7 +282,8 @@ jobs:
           cp dist/koko-ipa-unsigned/koko-unsigned.ipa out/koko-unsigned.ipa
           cp dist/koko-pkg-deb/*.deb dist/koko-pkg-rpm/*.rpm out/
           cp dist/koko-pkg-appimage/koko-x86_64.AppImage dist/koko-pkg-flatpak/koko-x86_64.flatpak out/
-          cp dist/koko-pkg-windows/koko-setup-windows-x64.exe out/
+          cp dist/koko-pkg-windows/koko-setup-windows-x64.exe dist/koko-pkg-windows7/koko-setup-windows7-x64.exe out/
+          cp dist/koko-desktop-windows7/koko-client.exe out/koko-client-windows7.exe
           cp packaging/arch/koko-bin/PKGBUILD out/PKGBUILD-koko-bin
           cp packaging/arch/koko/PKGBUILD out/PKGBUILD-koko
           find dist/koko-apk -name '*.apk' -exec cp {} out/ \;
