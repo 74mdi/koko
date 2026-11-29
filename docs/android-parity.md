@@ -39,7 +39,7 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 
 ## Not verified
 
-- A real TalkBack pass.
+- A real TalkBack pass. TalkBack is not on the emulator (no Google services). What I did instead: dumped the accessibility tree with uiautomator on the chat screen. The top bar icon buttons carry descriptions (channels, online state, search this channel, members, appearance) and the send button says "send"; a tap 40px below the clipped bounds still hit the 48dp target. Message rows have no per-row description beyond their text. That is a tree check, not a screen reader session.
 - Predictive back animation.
 - UnifiedPush end to end, Doze behaviour.
 - Memory and size budgets. The emulator's memory numbers are mostly the emulator itself, so I can't claim the service under 50 MB, the UI under 120 MB, or the APK under 15 MB per ABI from here. The v1 release APK built by CI was 5.3 MB. The v2 number comes from CI.
