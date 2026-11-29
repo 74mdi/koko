@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Leave a server on every client. The owner can delete a server instead, by typing its name. It removes every channel and message for everyone. Both servers have the new `POST /api/servers/:id/delete`.
+- Desktop updates itself. Windows builds and AppImages check on start and daily, download after you click, check the SHA256SUMS hash, and install on the next launch. Other installs get a link. Releases are not code-signed. Only tested on Linux with a stand-in AppImage, never on Windows.
+- Markdown, right-to-left text and a username on every message on all clients. Settings are grouped. Unread counts no longer double count a live message.
 - Desktop packages: `.deb`, `.rpm` for Fedora, AppImage, Flatpak bundle, Arch PKGBUILDs, and a Windows installer (Start menu entry, optional desktop shortcut, dark wizard images). Linux packages add an app menu entry and icons. CI installs the deb, rpm and Arch packages in clean containers, installs the Windows one on a runner and checks the shortcuts, and installs the Flatpak. The AppImage is unpacked and checked, not run. The PKGBUILDs are not on the AUR (that needs an AUR account).
 - Tray icon on Linux too (StatusNotifierItem, no GTK). Windows and macOS use the same koko icon now. The Linux tray was unit tested only, never seen in a real panel.
 - Version is 0.4.0, matching the v4 tag.
