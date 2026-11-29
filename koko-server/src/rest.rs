@@ -222,6 +222,13 @@ pub async fn leave(State(st): S, h: HeaderMap, Path(sid): Path<i64>) -> Res<serd
     Ok(Json(json!({})))
 }
 
+pub async fn delete_server(State(st): S, h: HeaderMap, Path(sid): Path<i64>, Json(b): Json<NameBody>) -> Res<serde_json::Value> {
+    let (uid, _) = auth(&st, &h)?;
+    let members = st.db.delete_server(uid, sid, &b.name)?;
+    notify(&st, &members);
+    Ok(Json(json!({})))
+}
+
 #[derive(Deserialize)]
 pub struct RoleBody {
     role: String,

@@ -85,6 +85,22 @@ describe(`servers and channels (${KIND})`, () => {
     expect((await api.post(`/api/servers/${sid}/leave`, {}, m.token)).status).toBe(403);
   });
 
+  test("only the owner deletes a server, by typing its name, and everything goes", async () => {
+    const o = await makeUser(api);
+    const m = await makeUser(api);
+    const { sid, general } = await makeServer(api, o, "doomed");
+    await invite(api, o, sid, m);
+    await api.post(`/api/channels/${general}/messages`, { client_id: "c1", content: "hi" }, o.token);
+    const url = `/api/servers/${sid}/delete`;
+    expect((await api.post(url, { name: "doomed" }, m.token)).status).toBe(403);
+    const wrong = await api.post(url, { name: "Doomed" }, o.token);
+    expect(wrong.status).toBe(400);
+    expect(wrong.json).toEqual({ error: "the name does not match" });
+    expect((await api.post(url, { name: "doomed" }, o.token)).status).toBe(200);
+    for (const u of [o, m]) expect((await api.get("/api/state", u.token)).json.servers).toEqual([]);
+    expect((await api.post(url, { name: "doomed" }, o.token)).status).toBe(403);
+  });
+
   test("channels: names are lowercased with dashes, members cannot create", async () => {
     const o = await makeUser(api);
     const m = await makeUser(api);

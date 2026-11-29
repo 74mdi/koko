@@ -302,6 +302,23 @@ export class Db {
     this.run("DELETE FROM members WHERE server_id=? AND user_id=?", sid, uid);
   }
 
+  /** Owner only, and `name` must match the server's name. Returns the former members. */
+  deleteServer(uid: number, sid: number, name: string): number[] {
+    if (this.roleOf(uid, sid) !== "Owner") throw new DbError("forbidden");
+    const actual = this.get<{ name: string }>("SELECT name FROM servers WHERE id=?", sid)!.name;
+    if (actual !== name) throw new DbError("invalid", "the name does not match");
+    const members = this.serverMembers(sid);
+    this.tx(() => {
+      const chans = "SELECT id FROM channels WHERE server_id=?";
+      this.run(`DELETE FROM reads WHERE channel_id IN (${chans})`, sid);
+      this.run(`DELETE FROM webhooks WHERE channel_id IN (${chans})`, sid);
+      this.run(`DELETE FROM messages WHERE channel_id IN (${chans})`, sid);
+      for (const t of ["channels", "categories", "invites", "members"]) this.run(`DELETE FROM ${t} WHERE server_id=?`, sid);
+      this.run("DELETE FROM servers WHERE id=?", sid);
+    });
+    return members;
+  }
+
   /** Only the owner sets admin or member. */
   setRole(uid: number, sid: number, target: string, role: Role): void {
     if (this.roleOf(uid, sid) !== "Owner" || role === "Owner") throw new DbError("forbidden");

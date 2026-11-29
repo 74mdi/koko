@@ -215,6 +215,14 @@ route("POST", "/api/servers/:id/leave", ({ app, req, p }) => {
   return {};
 });
 
+route("POST", "/api/servers/:id/delete", async ({ app, req, p }) => {
+  const sid = pathInt(p[0]!);
+  const name = reqStr(await jsonBody(req), "name");
+  const uid = app.auth(req);
+  app.notify(app.db.deleteServer(uid, sid, name));
+  return {};
+});
+
 route("POST", "/api/servers/:id/members/:name/role", async ({ app, req, p }) => {
   const sid = pathInt(p[0]!);
   const name = dec(p[1]!);
