@@ -22,7 +22,7 @@ You can install the APK from the release page. It is built by GitHub. The memory
 
 A UIKit app on the same Rust core, built by GitHub on a macOS runner. The release has an `.ipa` that is **not signed**. That means a stock iPhone will refuse it. You can install it with TrollStore, on a jailbroken phone, or by signing it yourself with a sideloading tool such as Sideloadly or AltStore. Apple's own sign-up and fees apply if you go that route.
 
-What works: sign in, servers and channels, chat, send, reply, edit, delete, live updates, alerts while the app is open, settings. What doesn't exist yet: search, creating or joining servers, themes, loading older messages. And nobody has run this app. It compiles in CI and that is all I can say. It needs iOS 13 or newer, because the generated Rust bindings use Swift concurrency.
+What works: sign in, servers and channels, chat, send, reply, edit, delete, search in a channel, creating and joining servers, direct messages, invite codes, members (make or remove admin, remove from server), themes and accents, live updates, alerts while the app is open, settings. What doesn't exist yet: loading older messages, and a shape setting. And nobody has run this app. It compiles in CI and that is all I can say. It needs iOS 13 or newer, because the generated Rust bindings use Swift concurrency.
 
 iOS also has no background delivery here. Without Apple's push service (which needs a paid developer account and Apple's servers) an app that is suspended can't hear from your server. Alerts only show while koko is running.
 

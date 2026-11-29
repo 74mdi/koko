@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- iPhone: themes and accents (same palettes as the other clients, saved on your account), a members screen with make admin, remove admin and remove from server. Compiled in CI, never run on a device.
+- Android: placeholder rows while a channel's first page loads (seen on an emulator with the server paused), Compose UI tests in CI.
+
 ## v3
 
 - Android: older messages load as you scroll up. A members button and sheet on narrow screens. A search icon that searches the open channel (cached messages only).
