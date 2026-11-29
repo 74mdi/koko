@@ -195,6 +195,8 @@ struct App {
     menu_at: Point,
     /// Server whose settings a sub-dialog (rename, delete, new category) was opened from; closing it returns there.
     back_to: Option<i64>,
+    /// Channel whose category picker is open in server settings.
+    cat_menu: Option<i64>,
     ap: Appearance,
     pal: &'static Palette,
     pal_cache: Vec<(Appearance, &'static Palette)>,
@@ -279,7 +281,9 @@ enum Msg {
     DeleteCategory(i64),
     Cmd(Result<String, String>),
     JoinCode(String),
-    CycleCategory(i64),
+    /// Opens or closes the category picker for one channel in server settings.
+    CategoryMenu(Option<i64>),
+    SetCategory(i64, Option<i64>),
     Tick,
     MemberMenu(Option<String>),
     ToggleChannels,
@@ -416,6 +420,7 @@ impl App {
             height: 720.0,
             menu_at: Point::ORIGIN,
             back_to: None,
+            cat_menu: None,
             accent_in: ap.accent.map(hex).unwrap_or_default(),
             reduce_motion,
             notify: flag(&dir, "notify", true),
@@ -541,6 +546,10 @@ impl App {
     fn server(&self) -> Option<&ServerInfo> {
         let id = self.sel_server?;
         self.state.as_ref()?.servers.iter().find(|s| s.id == id)
+    }
+
+    fn server_of_channel(&self, cid: i64) -> Option<&ServerInfo> {
+        self.state.as_ref()?.servers.iter().find(|s| s.channels.iter().any(|c| c.id == cid))
     }
 
     fn channel_name(&self, id: i64) -> String {
@@ -960,7 +969,9 @@ impl App {
             Msg::TrayInit | Msg::Tray(_) | Msg::CloseRequested(_) => {}
             // Esc closes the topmost layer: member card, then dialog, then the error toast.
             Msg::Escape => {
-                if self.msg_menu.is_some() {
+                if self.cat_menu.is_some() {
+                    self.cat_menu = None;
+                } else if self.msg_menu.is_some() {
                     self.msg_menu = None;
                 } else if self.member_menu.is_some() {
                     self.member_menu = None;
@@ -1037,21 +1048,14 @@ impl App {
                 let core = self.core.clone();
                 return Task::perform(async move { core.delete_category(id).await }, Msg::Done);
             }
-            Msg::CycleCategory(cid) => {
-                // none -> first category -> second -> ... -> none
-                let next = self.state.as_ref().and_then(|st| {
-                    let s = st.servers.iter().find(|s| s.channels.iter().any(|c| c.id == cid))?;
-                    let cur = s.channels.iter().find(|c| c.id == cid)?.category;
-                    let pos = cur.and_then(|k| s.categories.iter().position(|c| c.id == k));
-                    Some(match pos {
-                        None => s.categories.first().map(|c| c.id),
-                        Some(i) => s.categories.get(i + 1).map(|c| c.id),
-                    })
-                });
-                if let Some(next) = next {
-                    let core = self.core.clone();
-                    return Task::perform(async move { core.set_channel_category(cid, next).await }, Msg::Done);
-                }
+            Msg::CategoryMenu(c) => {
+                self.cat_menu = c;
+                self.menu_at = pointer();
+            }
+            Msg::SetCategory(cid, cat) => {
+                self.cat_menu = None;
+                let core = self.core.clone();
+                return Task::perform(async move { core.set_channel_category(cid, cat).await }, Msg::Done);
             }
             Msg::Kick(sid, name) => {
                 let core = self.core.clone();
@@ -1383,6 +1387,9 @@ impl App {
         }
         if let Some(d) = &self.dialog {
             layers.push(self.view_dialog(d));
+        }
+        if let Some(cid) = self.cat_menu {
+            layers.push(self.view_category_menu(cid));
         }
         stack(layers).into()
     }
@@ -1763,6 +1770,33 @@ impl App {
         container(scrollable(c)).width(w).height(Fill).style(move |_| fill(p.surface)).into()
     }
 
+    /// Popup beside the category tag: every category and "no category", one click to pick. No dimming.
+    fn view_category_menu(&self, cid: i64) -> Element<'_, Msg> {
+        let p = self.pal();
+        let Some(s) = self.server_of_channel(cid) else { return space().into() };
+        let cur = s.channels.iter().find(|c| c.id == cid).and_then(|c| c.category);
+        let entry = move |label: String, on: bool, pick: Option<i64>| -> Element<'static, Msg> {
+            button(text(label).size(TEXT_BASE).color(if on { p.accent } else { p.ink })).on_press(Msg::SetCategory(cid, pick)).width(Fill).height(34).padding([0.0, SPACE_3]).style(move |_, st| btn_style(p, false, false, r_row(), st)).into()
+        };
+        let known = |k: Option<i64>| k.is_some_and(|k| s.categories.iter().any(|x| x.id == k));
+        let mut c = Column::new().spacing(0).padding(SPACE_1).push(entry("no category".into(), !known(cur), None));
+        for k in &s.categories {
+            c = c.push(entry(k.name.clone(), cur == Some(k.id), Some(k.id)));
+        }
+        let card = container(c).width(200).style(move |_| container::Style {
+            background: flat(p.surface2),
+            border: Border { radius: r_md().into(), width: 1.0, color: p.line },
+            shadow: iced::Shadow { color: Color { a: 0.3, ..Color::BLACK }, offset: iced::Vector::new(0.0, 8.0), blur_radius: 24.0 },
+            ..Default::default()
+        });
+        let at = self.menu_at;
+        let mh = 8.0 + 34.0 * (s.categories.len() as f32 + 1.0);
+        let x = at.x.min(self.width - 200.0 - SPACE_2).max(SPACE_2);
+        let y = if at.y + mh + SPACE_2 > self.height { (at.y - mh).max(SPACE_2) } else { at.y };
+        let place = container(mouse_area(card).on_press(Msg::Keep)).padding(iced::Padding { top: y, left: x, right: 0.0, bottom: 0.0 });
+        mouse_area(container(place).width(Fill).height(Fill)).on_press(Msg::CategoryMenu(None)).on_right_press(Msg::CategoryMenu(None)).into()
+    }
+
     /// Right-click menu for one message: reply, edit (own), copy text, delete (own, or admin).
     fn view_msg_menu(&self, id: i64) -> Element<'_, Msg> {
         let p = self.pal();
@@ -2098,7 +2132,7 @@ impl App {
         let mut chans = Column::new().spacing(2);
         for ch in &s.channels {
             let catname = ch.category.and_then(|k| s.categories.iter().find(|c| c.id == k)).map(|c| c.name.clone()).unwrap_or_else(|| "no category".into());
-            chans = chans.push(row![icon(HASH, SIZE_ICON, p.ink3), text(ch.name.clone()).size(TEXT_BASE).color(p.ink).width(Fill), button(text(catname).size(TEXT_SM).color(p.ink2)).on_press(Msg::CycleCategory(ch.id)).padding([3.0, 8.0]).style(move |_, st| btn_style(p, false, false, r_sm(), st)), self.ibtn(EDIT, "rename", Some(Msg::OpenDialogPrefill(Dialog::RenameChannel(ch.id), ch.name.clone()))), self.ibtn(TRASH, "delete", Some(Msg::OpenDialog(Dialog::DeleteChannel(ch.id))))].spacing(SPACE_2).align_y(iced::Center));
+            chans = chans.push(row![icon(HASH, SIZE_ICON, p.ink3), text(ch.name.clone()).size(TEXT_BASE).color(p.ink).width(Fill), button(text(catname).size(TEXT_SM).color(p.ink2)).on_press(Msg::CategoryMenu(Some(ch.id))).padding([3.0, 8.0]).style(move |_, st| btn_style(p, false, false, r_sm(), st)), self.ibtn(EDIT, "rename", Some(Msg::OpenDialogPrefill(Dialog::RenameChannel(ch.id), ch.name.clone()))), self.ibtn(TRASH, "delete", Some(Msg::OpenDialog(Dialog::DeleteChannel(ch.id))))].spacing(SPACE_2).align_y(iced::Center));
         }
         let mut members = Column::new().spacing(2);
         for (name, role) in &s.members {
