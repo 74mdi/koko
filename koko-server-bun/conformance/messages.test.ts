@@ -324,7 +324,7 @@ describe(`history and DMs (${KIND})`, () => {
         i--;
         continue;
       }
-      ids.push(r.message.id);
+      if (r.t === "Ack") ids.push(r.message.id);
     }
     a.s.close();
     return ids;
