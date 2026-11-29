@@ -7,7 +7,7 @@
     if (note) { note.textContent = 'No desktop package fits this device. Use the web app or the Android build.'; note.hidden = false; }
     return;
   }
-  var items = document.querySelectorAll('.pk li');
+  var items = document.querySelectorAll('.dl li');
   for (var i = 0; i < items.length; i++) {
     if (kinds.indexOf(items[i].getAttribute('data-kind')) >= 0) items[i].setAttribute('data-mine', '');
   }
