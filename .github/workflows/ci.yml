@@ -1,0 +1,50 @@
+name: ci
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'web/**', 'packaging/**', '.github/workflows/build.yml']
+  pull_request:
+    paths-ignore: ['**.md', 'web/**', 'packaging/**']
+  workflow_dispatch:
+# A newer push cancels the run it replaces, so quick follow-up commits are billed once.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev
+      - run: python3 design/tools/gen.py --check
+      - run: cargo build --workspace --locked
+      - run: cargo test --workspace --locked
+  bun-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+      - run: cargo build -p koko-server --locked
+      - working-directory: koko-server-bun
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run test
+          bun run conformance
+          bun run conformance:rust
+  # Gradle plus Robolectric is the slowest job, so it runs by hand (Actions tab, Run workflow), not on every push.
+  android-tests:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: JVM tests, including the Robolectric Compose tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon

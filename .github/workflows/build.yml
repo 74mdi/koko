@@ -1,0 +1,304 @@
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+# Heavy on purpose, so it never runs on a plain push: release tags or a manual run only.
+# macOS minutes cost ten times a Linux minute, so the macOS jobs only run for a tag.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-unknown-linux-musl }
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      # Static musl, so the server runs on any x86_64 Linux whatever its glibc, or none (Alpine).
+      - run: cargo build --release --locked -p koko-server --features push --target x86_64-unknown-linux-musl
+      - name: the server is a static binary
+        run: |
+          bin=target/x86_64-unknown-linux-musl/release/koko-server
+          file "$bin"
+          file "$bin" | grep -q "static"
+          if readelf -lW "$bin" | grep -q INTERP; then echo "has a dynamic loader"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-server-linux, path: target/x86_64-unknown-linux-musl/release/koko-server }
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t koko-server .
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(github.ref_type == 'tag' && '[{"os":"ubuntu-latest","name":"linux","file":"koko-client","container":"debian:11"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"},{"os":"macos-latest","name":"macos","file":"koko-client"}]' || '[{"os":"ubuntu-latest","name":"linux","file":"koko-client","container":"debian:11"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"}]') }}
+    runs-on: ${{ matrix.os }}
+    # Linux builds in Debian 11 (glibc 2.31), so the binary also runs on older distros. A runner image would link its own, much newer glibc.
+    container: ${{ matrix.container }}
+    steps:
+      - if: matrix.name == 'linux'
+        # Debian 11 is end of life, its packages live on archive.debian.org now.
+        run: |
+          printf 'deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n' > /etc/apt/sources.list
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y build-essential curl ca-certificates git libxkbcommon-dev libwayland-dev libx11-dev
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p koko-client
+      - name: binary needs glibc 2.31 or older
+        if: matrix.name == 'linux'
+        run: |
+          newest=$(objdump -T target/release/koko-client | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          echo "newest glibc symbol: $newest"
+          test "$(printf '%s\n2.31\n' "$newest" | sort -V | tail -1)" = "2.31"
+      - name: exe needs no Visual C++ runtime
+        if: matrix.name == 'windows'
+        shell: bash
+        run: |
+          exe=target/release/koko-client.exe
+          python packaging/windows/subsystem.py "$exe"
+          for dll in VCRUNTIME140 api-ms-win-crt MSVCP140; do
+            if grep -aqi "$dll" "$exe"; then echo "$exe still imports $dll"; exit 1; fi
+          done
+          echo "no Visual C++ runtime imports"
+      - uses: actions/upload-artifact@v4
+        with: { name: "koko-desktop-${{ matrix.name }}", path: "target/release/${{ matrix.file }}" }
+  ffi-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android" }
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-ndk --locked
+      - run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o android/app/src/main/jniLibs build --release -p koko-ffi
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-ffi-jnilibs, path: android/app/src/main/jniLibs }
+  ffi-bindings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p koko-ffi --features bindgen --locked
+      - run: cargo run -p koko-ffi --features bindgen --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.so --language kotlin --out-dir android/core-bindings/generated
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-kotlin-bindings, path: android/core-bindings/generated }
+  android-apk:
+    # Runs once an Android app project exists in android/app (none does yet).
+    needs: ffi-android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: has
+        run: |
+          if [ -f android/gradlew ] || [ -f android/settings.gradle.kts ]; then echo "app=yes" >> "$GITHUB_OUTPUT"; else echo "app=no" >> "$GITHUB_OUTPUT"; echo "No Android project yet, skipping APK build."; fi
+      - if: steps.has.outputs.app == 'yes'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - if: steps.has.outputs.app == 'yes'
+        uses: actions/download-artifact@v4
+        with: { name: koko-ffi-jnilibs, path: android/app/src/main/jniLibs }
+      - if: steps.has.outputs.app == 'yes'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.has.outputs.app == 'yes'
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - if: steps.has.outputs.app == 'yes'
+        run: |
+          ls -l android/app/build/outputs/apk/release/*.apk
+          for f in android/app/build/outputs/apk/release/*.apk; do echo "### $f $(stat -c %s "$f") bytes" >> "$GITHUB_STEP_SUMMARY"; done
+      - if: steps.has.outputs.app == 'yes'
+        uses: actions/upload-artifact@v4
+        with: { name: koko-apk, path: android/app/build/outputs/apk/**/*.apk }
+  ios-ipa:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/ios.yml
+  windows7:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/windows7.yml
+  pkg-deb:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: build .deb
+        run: |
+          chmod +x bin/koko-client
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          packaging/linux/deb.sh bin/koko-client "$VER" "koko_${VER}_amd64.deb"
+          dpkg-deb -I "koko_${VER}_amd64.deb"; dpkg-deb -c "koko_${VER}_amd64.deb"
+      - name: install it, check the menu entry, then remove it
+        run: |
+          sudo apt-get update && sudo apt-get install -y desktop-file-utils
+          sudo apt-get install -y ./koko_*_amd64.deb
+          test -x /usr/bin/koko
+          desktop-file-validate /usr/share/applications/chat.koko.koko.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/chat.koko.koko.png
+          if ldd /usr/bin/koko | grep 'not found'; then exit 1; fi
+          sudo apt-get remove -y koko
+          test ! -e /usr/bin/koko
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-deb, path: "koko_*_amd64.deb" }
+  pkg-rpm:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: build and install the .rpm inside Fedora
+        run: |
+          chmod +x bin/koko-client
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          docker run --rm -v "$PWD:/w" -e VER="$VER" fedora:latest bash -euxo pipefail -c '
+            dnf install -y rpm-build desktop-file-utils
+            rpmbuild -bb --define "_topdir /tmp/rpmb" --define "kokobin /w/bin/koko-client" --define "kokover $VER" --define "kokodir /w/packaging/linux" /w/packaging/linux/rpm/koko.spec
+            rpm=$(ls /tmp/rpmb/RPMS/x86_64/koko-*.rpm)
+            rpm -qpl "$rpm"
+            dnf install -y "$rpm"
+            test -x /usr/bin/koko
+            desktop-file-validate /usr/share/applications/chat.koko.koko.desktop
+            rpm -q koko
+            dnf remove -y koko
+            test ! -e /usr/bin/koko
+            cp "$rpm" /w/
+          '
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-rpm, path: "koko-*.rpm" }
+  pkg-appimage:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: build the AppImage
+        run: |
+          chmod +x bin/koko-client
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool && sudo mv appimagetool /usr/local/bin/appimagetool
+          packaging/linux/appimage.sh bin/koko-client "$VER" koko-x86_64.AppImage
+          ls -l koko-x86_64.AppImage
+      - name: unpack it and check what is inside
+        run: |
+          chmod +x koko-x86_64.AppImage
+          ./koko-x86_64.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/usr/bin/koko
+          test -f squashfs-root/chat.koko.koko.desktop
+          sudo apt-get install -y desktop-file-utils
+          desktop-file-validate squashfs-root/chat.koko.koko.desktop
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-appimage, path: koko-x86_64.AppImage }
+  pkg-flatpak:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: install flatpak tooling
+        run: |
+          sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: build the bundle
+        run: |
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          cp bin/koko-client koko-prebuilt && chmod +x koko-prebuilt
+          sed -i "s/ 0\.4\.0$/ $VER/" packaging/flatpak/chat.koko.koko.yml
+          flatpak-builder --user --force-clean --install-deps-from=flathub --repo=repo build-dir packaging/flatpak/chat.koko.koko.yml
+          flatpak build-bundle repo koko-x86_64.flatpak chat.koko.koko
+          ls -l koko-x86_64.flatpak
+      - name: install the bundle and look inside
+        run: |
+          flatpak --user install -y koko-x86_64.flatpak
+          flatpak info --user chat.koko.koko
+          flatpak run --user --command=ls chat.koko.koko /app/bin
+          flatpak run --user --command=ls chat.koko.koko /app/share/applications
+          flatpak uninstall --user -y chat.koko.koko
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-flatpak, path: koko-x86_64.flatpak }
+  pkg-arch:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-linux, path: bin }
+      - name: makepkg and install both PKGBUILDs inside Arch (sources swapped for local copies)
+        run: |
+          cp bin/koko-client koko-client-linux-x86_64
+          git archive --prefix=koko-4.2.1/ -o koko-4.2.1.tar.gz HEAD
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          docker run --rm -v "$PWD:/w" -e VER="$VER" archlinux:latest bash -euxo pipefail -c '
+            pacman -Syu --noconfirm base-devel git cargo libxkbcommon wayland libx11
+            useradd -m builder
+            for p in koko-bin koko; do
+              mkdir -p /home/builder/$p
+              cp /w/packaging/arch/$p/PKGBUILD /home/builder/$p/
+              cp /w/koko-client-linux-x86_64 /w/koko-4.2.1.tar.gz /home/builder/$p/
+              sed -i -E "s#https://github.com/74mdi/koko/releases/download/v4.2.1/koko-client-linux-x86_64#file:///home/builder/$p/koko-client-linux-x86_64#; s#https://github.com/74mdi/koko/archive/refs/tags/v4.2.1.tar.gz#file:///home/builder/$p/koko-4.2.1.tar.gz#; s#^pkgver=.*#pkgver=$VER#" /home/builder/$p/PKGBUILD
+              chown -R builder /home/builder/$p
+              su builder -c "cd /home/builder/$p && makepkg -f --nodeps"
+              pacman -U --noconfirm $(ls /home/builder/$p/*.pkg.tar.zst | grep -v debug)
+              test -x /usr/bin/koko
+              pacman -Ql $p | grep -E "bin/koko|applications"
+              pacman -R --noconfirm $p
+              test ! -e /usr/bin/koko
+            done
+          '
+  pkg-windows:
+    needs: desktop
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-windows, path: bin }
+      - name: build the installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1).Line.Split('"')[1]
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" "/DSourceExe=$PWD\bin\koko-client.exe" packaging\windows\koko.iss
+          Get-Item packaging\windows\out\koko-setup-windows-x64.exe | Select-Object Name, Length
+      - name: silent install, check the shortcuts, uninstall
+        shell: pwsh
+        run: ./packaging/windows/check-install.ps1 "$PWD\packaging\windows\out\koko-setup-windows-x64.exe"
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-pkg-windows, path: packaging/windows/out/koko-setup-windows-x64.exe }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [server, desktop, android-apk, ios-ipa, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist }
+      - name: gather files
+        run: |
+          mkdir out
+          cp dist/koko-server-linux/koko-server out/koko-server-linux-x86_64
+          cp dist/koko-desktop-linux/koko-client out/koko-client-linux-x86_64
+          cp dist/koko-desktop-macos/koko-client out/koko-client-macos
+          cp dist/koko-desktop-windows/koko-client.exe out/koko-client-windows.exe
+          cp dist/koko-ipa-unsigned/koko-unsigned.ipa out/koko-unsigned.ipa
+          cp dist/koko-pkg-deb/*.deb dist/koko-pkg-rpm/*.rpm out/
+          cp dist/koko-pkg-appimage/koko-x86_64.AppImage dist/koko-pkg-flatpak/koko-x86_64.flatpak out/
+          cp dist/koko-pkg-windows/koko-setup-windows-x64.exe dist/koko-pkg-windows7/koko-setup-windows7-x64.exe out/
+          cp dist/koko-desktop-windows7/koko-client.exe out/koko-client-windows7.exe
+          cp packaging/arch/koko-bin/PKGBUILD out/PKGBUILD-koko-bin
+          cp packaging/arch/koko/PKGBUILD out/PKGBUILD-koko
+          find dist/koko-apk -name '*.apk' -exec cp {} out/ \;
+          cd out && sha256sum * > SHA256SUMS && ls -l
+      - uses: softprops/action-gh-release@v2
+        with: { files: out/*, generate_release_notes: true }
