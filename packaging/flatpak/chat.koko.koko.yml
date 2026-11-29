@@ -1,0 +1,22 @@
+# Builds from the prebuilt release binary (CI puts it next to this file as koko-client).
+app-id: chat.koko.koko
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: koko
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+modules:
+  - name: koko
+    buildsystem: simple
+    build-commands:
+      - sh packaging/linux/stage.sh koko-client /app /app 0.4.0
+    sources:
+      - type: dir
+        path: ../..

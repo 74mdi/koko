@@ -2465,14 +2465,14 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "koko-client"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "koko-ui",
 ]
 
 [[package]]
 name = "koko-client-core"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -2490,11 +2490,11 @@ dependencies = [
 
 [[package]]
 name = "koko-core"
-version = "0.1.0"
+version = "0.4.0"
 
 [[package]]
 name = "koko-db"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "koko-core",
@@ -2506,7 +2506,7 @@ dependencies = [
 
 [[package]]
 name = "koko-ffi"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "koko-client-core",
  "uniffi",
@@ -2514,11 +2514,11 @@ dependencies = [
 
 [[package]]
 name = "koko-platform"
-version = "0.1.0"
+version = "0.4.0"
 
 [[package]]
 name = "koko-protocol"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "rmp-serde",
  "serde",
@@ -2526,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "koko-server"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -2548,7 +2548,7 @@ dependencies = [
 
 [[package]]
 name = "koko-ui"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "iced",
  "koko-client-core",
