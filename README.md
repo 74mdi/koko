@@ -4,6 +4,19 @@ Koko comes from "coucou", the friendly French hello.
 
 A small Discord-style chat app. Servers, channels, direct messages, invites and simple roles. Accounts are a username and a password. There are no profiles, avatars, display names or nicknames.
 
+## Screenshots
+
+Desktop client (Linux), a channel and the appearance dialog:
+
+![Desktop chat](docs/screenshots/desktop-chat.png)
+![Desktop appearance dialog](docs/screenshots/desktop-settings.png)
+
+Android app on an emulator (appearance dialog) and the website:
+
+<img src="docs/screenshots/android-appearance.png" alt="Android appearance dialog" width="270">
+
+![Website home](docs/screenshots/web-home.png)
+
 ## No end-to-end encryption
 
 Messages are not end-to-end encrypted. The server stores message text in plain form in SQLite, and whoever runs the server can read it. Use TLS in front of the server (a reverse proxy such as Caddy or nginx), because passwords and tokens cross the wire. Passwords are hashed with Argon2 on the server. End-to-end encryption is planned work, not shipped work.
@@ -59,7 +72,3 @@ Server idle under 30 MB, desktop client under 80 MB. Measured in a 1 CPU sandbox
 ## License
 
 MIT. Paper Mono is SIL OFL 1.1, see `design/fonts/OFL.txt`.
-
-## Upgrading from Cord
-
-Koko was called Cord. `CORD_*` environment variables still work (`KOKO_*` wins), and `cord.db`, the desktop data folder and the web storage are migrated on first start. Details in `web/docs/configuration.md`. The binaries are now `koko-server` and `koko-client`.
