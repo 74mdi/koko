@@ -28,7 +28,7 @@ class CrashGuard(private val s: GuardStore) {
     /** The app has stayed up long enough to trust. */
     fun stable() { s.strikes = 0; s.pending = false }
 
-        fun message(r: Recovery) = when (r) {
+    companion object {
             Recovery.NONE -> null
             Recovery.CACHE -> "koko crashed on start and cleared its local cache"
             Recovery.SESSION -> "koko kept crashing on start, so it cleared local data and signed you out"
