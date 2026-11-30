@@ -56,6 +56,7 @@ class Model(private val app: App) : ViewModel() {
     val drafts = HashMap<Long, String>()
 
     init {
+        error = app.recovered
         app.subscribe(listener)
         if (store.load() != null) { loggedIn = true; syncAppearance(); refresh(); ConnectionService.start(app); Push.register(app); checkUpdate() }
     }
