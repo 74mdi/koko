@@ -63,7 +63,7 @@ textarea{padding:var(--s3);resize:none;field-sizing:content;max-height:30vh;line
 .send:disabled{opacity:.35;cursor:default}
 @media (max-width:760px){
   .shell{grid-template-columns:var(--sz-rail) minmax(0,1fr)!important}
-  .grip,.members{display:none}
+  .grip,.members{display:none!important}
   .chans{position:fixed;inset:0 0 0 var(--sz-rail);z-index:var(--layer-sheet);transform:translateX(-120%);transition:transform var(--d-ui) var(--ease-out);box-shadow:var(--elev-menu)}
   .chans.open{transform:none}
   .menu-btn{display:grid!important}
