@@ -328,6 +328,7 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # the release notes are the changelog lines added since the previous tag
       - uses: actions/download-artifact@v4
         with: { path: dist }
       - name: gather files
@@ -350,11 +351,18 @@ jobs:
           cp packaging/arch/koko/PKGBUILD out/PKGBUILD-koko
           scripts/release-assets.sh dir out --pending pending.md
           ( cd out && sha256sum * > SHA256SUMS && ls -l )
-          if [ -s pending.md ]; then
-            { echo 'Not every artifact built for this tag:'; echo; cat pending.md; } > release-body.md
-          else
-            echo 'Every artifact built for this tag.' > release-body.md
-          fi
+          # What changed comes first, from the changelog: the page a person reads said what the build was and
+          # not what changed, and a compare link assumes the reader wants to read a diff.
+          scripts/release-notes.sh "${GITHUB_REF_NAME}" > notes.md
+          {
+            cat notes.md
+            echo
+            if [ -s pending.md ]; then
+              echo 'Not every artifact built for this tag:'; echo; cat pending.md
+            else
+              echo 'Every artifact built for this tag.'
+            fi
+          } > release-body.md
           cat release-body.md >> "$GITHUB_STEP_SUMMARY"
       - uses: softprops/action-gh-release@v2
         with:

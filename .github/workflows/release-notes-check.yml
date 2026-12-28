@@ -1,0 +1,25 @@
+name: release-notes-check
+
+# The release body is generated from the changelog lines added since the previous tag, so the page a person reads
+# and the record the repo keeps cannot disagree. This workflow proves the extraction on real git history - a tag
+# with a previous tag, a tag with none, a release that changed nothing, and a wrapped entry - because a release
+# page that silently loses its notes looks exactly like one that never had any.
+#
+# What this proves is the script. It does not prove the release job calls it with the tag: that wiring is
+# exercised by a tag that ships, and the check for it is reading the published page.
+on:
+  push:
+    paths:
+      - "scripts/release-notes.sh"
+      - "scripts/release-notes-test.sh"
+      - ".github/workflows/release-notes-check.yml"
+  workflow_dispatch:
+
+jobs:
+  extracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: the notes are the changelog lines added since the previous tag
+        run: scripts/release-notes-test.sh
