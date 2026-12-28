@@ -149,6 +149,9 @@ describe(`webhooks (${KIND})`, () => {
     await invite(api, o, sid, m);
     expect((await api.get(`/api/channels/${general}/webhooks`, o.token)).json).toEqual([]);
     const h = await api.post(`/api/channels/${general}/webhooks`, { name: uname("bot") }, o.token);
+    // The create reply carries a whole URL built by the server, not a path for the client to prefix.
+    expect(h.json.url.startsWith("http")).toBe(true);
+    expect(h.json.url.endsWith(h.json.path)).toBe(true);
     const list = (await api.get(`/api/channels/${general}/webhooks`, o.token)).json;
     expect(list.length).toBe(1);
     expect(list[0].id).toBe(h.json.id);

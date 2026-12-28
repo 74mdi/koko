@@ -390,15 +390,38 @@ fn role_str(r: &koko_protocol::Role) -> &'static str {
     }
 }
 
-/// Admins and owners create a webhook for a channel. The secret is returned once; the caller builds
-/// the URL as /hook/<id>/<secret>.
+/// Admins and owners create a webhook for a channel. The secret is returned once, with the whole URL
+/// built from the server's public address, so the copy button yields something that works from a
+/// laptop or CI rather than from the address the client happened to use.
 pub async fn create_webhook(State(st): S, h: HeaderMap, Path(cid): Path<i64>, Json(b): Json<NameBody>) -> Res<serde_json::Value> {
     let (uid, _) = auth(&st, &h)?;
     let (id, secret) = st.db.create_webhook(uid, cid, &b.name)?;
     if let Some(sid) = st.db.channel_server(cid) {
         notify(&st, &st.db.server_members(sid));
     }
-    Ok(Json(json!({ "id": id, "secret": secret, "path": format!("/hook/{id}/{secret}") })))
+    let path = format!("/hook/{id}/{secret}");
+    Ok(Json(json!({ "id": id, "secret": secret, "path": path, "url": public_base(&h) + &path })))
+}
+
+/// The address a webhook URL advertises: `KOKO_PUBLIC_URL` when the deployment sets one, else the host
+/// this request arrived on. The fallback is the request's own view of the server, which is why the
+/// setting exists: behind a proxy, or from an emulator, that view is the wrong thing to hand anyone.
+fn public_base(h: &HeaderMap) -> String {
+    if let Ok(v) = koko_core::env_var("KOKO_PUBLIC_URL") {
+        let v = v.trim().trim_end_matches('/');
+        if !v.is_empty() {
+            return v.to_string();
+        }
+    }
+    let proto = h
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.split(',').next().unwrap_or("http").trim().to_string())
+        .unwrap_or_else(|| "http".into());
+    match h.get("host").and_then(|v| v.to_str().ok()) {
+        Some(host) if !host.is_empty() => format!("{proto}://{host}"),
+        _ => "http://localhost".into(),
+    }
 }
 
 /// What hooks a channel has, so the app can offer to delete one. The secret is not re-readable: the
