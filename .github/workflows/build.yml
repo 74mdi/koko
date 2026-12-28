@@ -407,6 +407,8 @@ jobs:
             sha256sum koko-client-macos > SHA256SUMS
             gh release upload "$TAG" SHA256SUMS --clobber
           fi
+          # The notes said this file was pending. It is here now, so they stop saying it.
+          scripts/release-pending.sh clear "$TAG" koko-client-macos
           # Print what the release now says, so a sums file that names a file the release does not carry is
           # visible in the log instead of being discovered by someone downloading it.
           echo "SHA256SUMS on $TAG now reads:"
