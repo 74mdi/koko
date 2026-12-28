@@ -230,7 +230,7 @@ export class Db {
   /** Usernames starting with `prefix` (case-insensitive), at most `limit`. Literal match, no wildcards. */
   searchUsers(prefix: string, limit: number): string[] {
     const p = prefix.trim().replace(/^@+/, "").toLowerCase();
-    return this.all<{ username: string }>("SELECT username FROM users WHERE instr(username, ?1)=1 ORDER BY username LIMIT ?2", p, limit).map((r) => r.username);
+    return this.all<{ username: string }>("SELECT username FROM users WHERE pass<>'!' AND instr(username, ?1)=1 ORDER BY username LIMIT ?2", p, limit).map((r) => r.username);
   }
 
   uidOf(username: string): number | null {
@@ -359,6 +359,8 @@ export class Db {
   openDm(uid: number, other: string): [number, number] {
     const o = this.uidOf(other);
     if (o === null) throw new DbError("not_found");
+    // A bot cannot read a DM, so a DM to one is a dead channel.
+    if (this.get<{ pass: string }>("SELECT pass FROM users WHERE id=?", o)?.pass === "!") throw new DbError("not_found");
     const existing =
       o === uid
         ? this.get<{ channel_id: number }>("SELECT a.channel_id FROM dm_members a WHERE a.user_id=?1 AND (SELECT COUNT(*) FROM dm_members z WHERE z.channel_id=a.channel_id)=1", uid)

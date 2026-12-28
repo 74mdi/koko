@@ -172,6 +172,23 @@ describe(`webhooks (${KIND})`, () => {
     expect((await api.post(h.json.path, { content: "x" })).status).toBe(404);
   });
 
+  test("a bot is not someone you can mention or open a DM with, before or after the hook is deleted", async () => {
+    const o = await makeUser(api);
+    const { general } = await makeServer(api, o);
+    const name = uname("bot");
+    const h = await api.post(`/api/channels/${general}/webhooks`, { name }, o.token);
+    expect(h.status).toBe(200);
+    const found = async () => (await api.get(`/api/users?q=${encodeURIComponent(name)}`, o.token)).json as string[];
+    expect(await found()).toEqual([]);
+    expect((await api.post("/api/dms", { username: name }, o.token)).status).toBe(404);
+    const members = (await api.get("/api/state", o.token)).json.servers[0].members.map((m: any) => (Array.isArray(m) ? m[0] : m.username));
+    expect(members.includes(name)).toBe(false);
+    expect((await api.post(`/api/webhooks/${h.json.id}/delete`, {}, o.token)).status).toBe(200);
+    expect(await found()).toEqual([]);
+    expect((await api.post("/api/dms", { username: name }, o.token)).status).toBe(404);
+    expect((await api.get("/api/state", o.token)).json.servers[0].members.map((m: any) => (Array.isArray(m) ? m[0] : m.username)).includes(name)).toBe(false);
+  });
+
   test("a webhook is rate limited per hook", async () => {
     // A fresh server: hook ids restart there, and an id reused from a deleted hook would carry its limiter state.
     const fresh = await startServer();
