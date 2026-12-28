@@ -71,7 +71,7 @@ export class Api {
   /** Takes one invite code back. */
   revokeInvite = (server: number, code: string) => this.call<{ deleted: number }>('POST', `/api/servers/${server}/invites/delete`, { code });
   /** Takes every code on the server back. The only way to kill a link that is no longer on screen. */
-  revokeAllInvites = (server: number) => this.call<{ deleted: number }>('POST', `/api/servers/${server}/invites/delete`);
+  revokeAllInvites = (server: number) => this.call<{ deleted: number }>('POST', `/api/servers/${server}/invites/delete`, {});
   /** A channel's hooks. No secret comes back: the URL is shown once when the hook is made. */
   webhooks = (channel: number) => this.call<{ id: number; name: string; created: number }[]>('GET', `/api/channels/${channel}/webhooks`);
   deleteWebhook = (id: number) => this.call<unknown>('POST', `/api/webhooks/${id}/delete`);
