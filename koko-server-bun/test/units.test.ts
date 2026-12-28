@@ -6,6 +6,7 @@ import { Limiter } from "../src/limit.ts";
 import { Cors } from "../src/cors.ts";
 import { afterMessage } from "../src/push.ts";
 import { Db, DbError } from "../src/db.ts";
+import { Database } from "bun:sqlite";
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
@@ -183,6 +184,43 @@ describe("db", () => {
     const [missed, gap] = db.since(uid, m1.id);
     expect(gap).toBe(false);
     expect(missed.map((m) => m.id)).toEqual([m2.id]);
+  });
+
+  test("a deleted channel's id is never handed out again", async () => {
+    // Clients cache messages by channel id, so a reused id puts a dead channel's history inside a new one on
+    // every device that had the old one open. Same rule as the Rust server.
+    const db = new Db(":memory:");
+    await db.register("alice", "correct-horse");
+    const uid = db.uidOf("alice")!;
+    const sid = db.createServer(uid, "home");
+    const first = db.state(uid).servers[0]!.channels[0]!.id;
+    const second = db.createChannel(uid, sid, "second");
+    db.deleteChannel(uid, first);
+    const third = db.createChannel(uid, sid, "third");
+    expect(third).toBeGreaterThan(second);
+  });
+
+  test("an old database is rebuilt so its ids stop repeating", async () => {
+    const path = `${process.env.TMPDIR ?? "/tmp"}/koko-old-${Math.random().toString(36).slice(2)}.db`;
+    const raw = new Database(path);
+    raw.exec(
+      "CREATE TABLE users(id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, pass TEXT NOT NULL, created INTEGER NOT NULL);" +
+        "CREATE TABLE servers(id INTEGER PRIMARY KEY, name TEXT NOT NULL);" +
+        "CREATE TABLE channels(id INTEGER PRIMARY KEY, server_id INTEGER REFERENCES servers(id), name TEXT NOT NULL);" +
+        "INSERT INTO users(id,username,pass,created) VALUES(1,'alice','x',0);" +
+        "INSERT INTO servers(id,name) VALUES(1,'old');" +
+        "INSERT INTO channels(id,server_id,name) VALUES(7,1,'old-channel');",
+    );
+    raw.close();
+    const db = new Db(path);
+    expect(db.state(1).servers[0]!.channels.map((c) => c.id)).toEqual([7]);
+    const second = db.createChannel(1, 1, "second");
+    expect(second).toBeGreaterThan(7);
+    db.deleteChannel(1, 7);
+    const fresh = db.createChannel(1, 1, "new-one");
+    expect(fresh).toBeGreaterThan(second);
+    db.close();
+    for (const s of ["", "-wal", "-shm"]) await Bun.file(path + s).delete().catch(() => {});
   });
 
   test("a database made by this schema reopens with its data", async () => {

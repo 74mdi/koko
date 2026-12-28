@@ -53,9 +53,9 @@ pub struct MemberInfo {
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, pass TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), created INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS servers(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS servers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS members(server_id INTEGER NOT NULL REFERENCES servers(id), user_id INTEGER NOT NULL REFERENCES users(id), role INTEGER NOT NULL, PRIMARY KEY(server_id,user_id));
-CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY, server_id INTEGER REFERENCES servers(id), name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY AUTOINCREMENT, server_id INTEGER REFERENCES servers(id), name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY, server_id INTEGER NOT NULL REFERENCES servers(id), name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dm_members(channel_id INTEGER NOT NULL REFERENCES channels(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY(channel_id,user_id));
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id INTEGER NOT NULL REFERENCES channels(id), author_id INTEGER NOT NULL REFERENCES users(id), client_id TEXT NOT NULL, content TEXT NOT NULL, reply_to INTEGER, created INTEGER NOT NULL, edited INTEGER, deleted INTEGER NOT NULL DEFAULT 0, UNIQUE(author_id,client_id));
@@ -79,6 +79,44 @@ pub struct Appearance {
 
 pub struct Db {
     c: Mutex<Connection>,
+}
+
+/// Make sure a table's id column can never hand out a number twice.
+///
+/// SQLite's `INTEGER PRIMARY KEY` is a rowid alias and reuses the highest id after a delete. Adding AUTOINCREMENT
+/// keeps a sequence that only goes up. Tables created by this build already have it; this rewrites an older table
+/// in place, keeping every column it has by patching its own CREATE statement, so a column added by a later
+/// migration is carried over rather than dropped.
+fn ensure_autoincrement(c: &Connection, table: &str) -> R<()> {
+    let sql: String = match c.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", [table], |r| r.get(0)) {
+        Ok(s) => s,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    if sql.to_ascii_uppercase().contains("AUTOINCREMENT") {
+        return Ok(());
+    }
+    let patched = sql.replacen("INTEGER PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT", 1);
+    let tmp = format!("{table}_new_ids");
+    let patched = patched
+        .replacen(&format!("TABLE \"{table}\""), &format!("TABLE {tmp}"), 1)
+        .replacen(&format!("TABLE {table}"), &format!("TABLE {tmp}"), 1);
+    let cols: Vec<String> = c
+        .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<_, _>>()?;
+    let list = cols.join(", ");
+    c.execute_batch(&format!(
+        "PRAGMA foreign_keys=OFF;
+         BEGIN IMMEDIATE;
+         {patched};
+         INSERT INTO {tmp}({list}) SELECT {list} FROM {table};
+         DROP TABLE {table};
+         ALTER TABLE {tmp} RENAME TO {table};
+         COMMIT;
+         PRAGMA foreign_keys=ON;"
+    ))?;
+    Ok(())
 }
 
 fn now() -> i64 {
@@ -157,6 +195,13 @@ impl Db {
         if !has {
             c.execute_batch("ALTER TABLE channels ADD COLUMN category_id INTEGER")?;
         }
+        // Ids that are never handed out twice. A plain INTEGER PRIMARY KEY reuses the highest number after that
+        // row is deleted, so a new channel could be given a dead channel's id - and every client keeps messages
+        // in a cache keyed by channel id, which puts one channel's history inside another on every device that
+        // had the old one open. The fix belongs here rather than in each client: a client that was offline when
+        // the delete happened would keep the stale cache either way.
+        ensure_autoincrement(&c, "servers")?;
+        ensure_autoincrement(&c, "channels")?;
         Ok(Db { c: Mutex::new(c) })
     }
 
@@ -843,6 +888,57 @@ impl Db {
 
 #[cfg(test)]
 mod tests {
+    /// An older database - one whose tables were made before the ids were AUTOINCREMENT - gets rebuilt on open,
+    /// keeping its rows and every column it had. Without this the fix would only apply to servers created after it.
+    #[test]
+    fn an_old_database_is_rebuilt_so_ids_stop_repeating() {
+        let path = std::env::temp_dir().join(format!("koko-old-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(
+                "CREATE TABLE users(id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, pass TEXT NOT NULL, created INTEGER NOT NULL);
+                 CREATE TABLE servers(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+                 CREATE TABLE channels(id INTEGER PRIMARY KEY, server_id INTEGER REFERENCES servers(id), name TEXT NOT NULL);
+                 CREATE TABLE members(server_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role INTEGER NOT NULL, PRIMARY KEY(server_id,user_id));
+                 INSERT INTO users(id,username,pass,created) VALUES(1,'alice','x',0);
+                 INSERT INTO servers(id,name) VALUES(1,'old');
+                 INSERT INTO channels(id,server_id,name) VALUES(7,1,'old-channel');
+                 INSERT INTO members(server_id,user_id,role) VALUES(1,1,0);",
+            )
+            .unwrap();
+        }
+        let d = Db::open(path.to_str().unwrap()).unwrap();
+        assert_eq!(d.channel_server(7), Some(1), "the old channel must survive the rebuild");
+        let uid = d.uid_of("alice").unwrap();
+        // a server keeps at least one channel, so add one before taking the old one away
+        let second = d.create_channel(uid, 1, "second").unwrap();
+        assert!(second > 7, "the rebuilt table started below the ids it already had: {second}");
+        d.delete_channel(uid, 7).unwrap();
+        let fresh = d.create_channel(uid, 1, "new-one").unwrap();
+        assert!(fresh > second, "an old database handed out a used id again: {fresh}");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A deleted channel's id must never be handed out again: every client keeps messages in a cache keyed by
+    /// channel id, so a reused id puts one channel's history inside another on every device that had the old one.
+    #[test]
+    fn a_deleted_channel_id_is_never_reused() {
+        let d = db();
+        d.register("alice", "password123").unwrap();
+        let uid = d.uid_of("alice").unwrap();
+        let sid = d.create_server(uid, "srv").unwrap();
+        let a = d.create_channel(uid, sid, "first").unwrap();
+        d.delete_channel(uid, a).unwrap();
+        let b = d.create_channel(uid, sid, "second").unwrap();
+        assert!(b > a, "channel id went backwards or repeated: {a} then {b}");
+        let s2 = d.create_server(uid, "srv2").unwrap();
+        d.delete_server(uid, s2, "srv2").unwrap();
+        let s3 = d.create_server(uid, "srv3").unwrap();
+        assert!(s3 > s2, "server id went backwards or repeated: {s2} then {s3}");
+    }
+
+
     use super::*;
 
     fn db() -> Db {
