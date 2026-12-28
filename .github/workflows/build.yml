@@ -1,6 +1,10 @@
 name: build
 on:
   workflow_dispatch:
+    inputs:
+      attach_macos_to:
+        description: 'Tag to attach the macOS binary to, e.g. v4.3.15 (leave empty for a normal build)'
+        required: false
   push:
     tags: ["v*"]
 # Heavy on purpose, so it never runs on a plain push: release tags or a manual run only.
@@ -32,18 +36,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t koko-server .
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(github.ref_type == 'tag' && '[{"os":"ubuntu-latest","name":"linux","file":"koko-client","container":"debian:11"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"},{"os":"macos-latest","name":"macos","file":"koko-client"}]' || '[{"os":"ubuntu-latest","name":"linux","file":"koko-client","container":"debian:11"},{"os":"windows-latest","name":"windows","file":"koko-client.exe"}]') }}
-    runs-on: ${{ matrix.os }}
+  desktop-linux:
+    runs-on: ubuntu-latest
     # Linux builds in Debian 11 (glibc 2.31), so the binary also runs on older distros. A runner image would link its own, much newer glibc.
-    container: ${{ matrix.container }}
+    container: debian:11
     steps:
-      - if: matrix.name == 'linux'
-        # Debian 11 is end of life, its packages live on archive.debian.org now.
-        run: |
+      # Debian 11 is end of life, its packages live on archive.debian.org now.
+      - run: |
           printf 'deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n' > /etc/apt/sources.list
           apt-get -o Acquire::Check-Valid-Until=false update
           apt-get install -y build-essential curl ca-certificates git libxkbcommon-dev libwayland-dev libx11-dev
@@ -55,13 +54,22 @@ jobs:
           # The tag is the version the updater compares against. Untagged builds never check for updates.
           KOKO_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - name: binary needs glibc 2.31 or older
-        if: matrix.name == 'linux'
         run: |
           newest=$(objdump -T target/release/koko-client | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
           echo "newest glibc symbol: $newest"
           test "$(printf '%s\n2.31\n' "$newest" | sort -V | tail -1)" = "2.31"
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-desktop-linux, path: target/release/koko-client }
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p koko-client
+        env:
+          KOKO_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - name: exe needs no Visual C++ runtime
-        if: matrix.name == 'windows'
         shell: bash
         run: |
           exe=target/release/koko-client.exe
@@ -71,7 +79,21 @@ jobs:
           done
           echo "no Visual C++ runtime imports"
       - uses: actions/upload-artifact@v4
-        with: { name: "koko-desktop-${{ matrix.name }}", path: "target/release/${{ matrix.file }}" }
+        with: { name: koko-desktop-windows, path: target/release/koko-client.exe }
+  # Its own job, not a leg of a matrix. As a matrix leg, one cancelled macOS runner failed the whole desktop
+  # job that the packaging and release jobs needed, so an unavailable runner cost the entire release - twice.
+  desktop-macos:
+    if: github.ref_type == 'tag'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p koko-client
+        env:
+          KOKO_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-desktop-macos, path: target/release/koko-client }
   ffi-android:
     runs-on: ubuntu-latest
     steps:
@@ -145,7 +167,7 @@ jobs:
     if: github.ref_type == 'tag'
     uses: ./.github/workflows/windows7.yml
   pkg-deb:
-    needs: desktop
+    needs: desktop-linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -170,7 +192,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: koko-pkg-deb, path: "koko_*_amd64.deb" }
   pkg-rpm:
-    needs: desktop
+    needs: desktop-linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -196,7 +218,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: koko-pkg-rpm, path: "koko-*.rpm" }
   pkg-appimage:
-    needs: desktop
+    needs: desktop-linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -221,7 +243,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: koko-pkg-appimage, path: koko-x86_64.AppImage }
   pkg-flatpak:
-    needs: desktop
+    needs: desktop-linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -249,7 +271,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: koko-pkg-flatpak, path: koko-x86_64.flatpak }
   pkg-arch:
-    needs: desktop
+    needs: desktop-linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -278,7 +300,7 @@ jobs:
             done
           '
   pkg-windows:
-    needs: desktop
+    needs: desktop-windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -297,8 +319,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: koko-pkg-windows, path: packaging/windows/out/koko-setup-windows-x64.exe }
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [server, desktop, android-apk, ios-ipa, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
+    # A cancelled runner must not cost the release. This job needs only the jobs whose artifacts it attaches,
+    # it runs even when one of them produced nothing, and whatever is missing is named in the body instead of
+    # blocking the release. The files a release cannot be made without are checked explicitly below.
+    if: always() && !cancelled() && startsWith(github.ref, 'refs/tags/v')
+    needs: [server, desktop-linux, desktop-windows, android-apk, ios-ipa, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
@@ -307,19 +332,73 @@ jobs:
         with: { path: dist }
       - name: gather files
         run: |
-          mkdir out
-          cp dist/koko-server-linux/koko-server out/koko-server-linux-x86_64
-          cp dist/koko-desktop-linux/koko-client out/koko-client-linux-x86_64
-          cp dist/koko-desktop-macos/koko-client out/koko-client-macos
-          cp dist/koko-desktop-windows/koko-client.exe out/koko-client-windows.exe
-          cp dist/koko-ipa-unsigned/koko-unsigned.ipa out/koko-unsigned.ipa
-          cp dist/koko-pkg-deb/*.deb dist/koko-pkg-rpm/*.rpm out/
-          cp dist/koko-pkg-appimage/koko-x86_64.AppImage dist/koko-pkg-flatpak/koko-x86_64.flatpak out/
-          cp dist/koko-pkg-windows/koko-setup-windows-x64.exe dist/koko-pkg-windows7/koko-setup-windows7-x64.exe out/
-          cp dist/koko-desktop-windows7/koko-client.exe out/koko-client-windows7.exe
+          set -eu
+          mkdir -p out
+          required() {
+            test -f "$1" || { echo "::error::missing $1 - not publishing a release without it"; exit 1; }
+            cp "$1" "out/$2"
+          }
+          required dist/koko-server-linux/koko-server out/koko-server-linux-x86_64
+          required dist/koko-desktop-linux/koko-client out/koko-client-linux-x86_64
+          required dist/koko-desktop-windows/koko-client.exe out/koko-client-windows.exe
+          required dist/koko-ipa-unsigned/koko-unsigned.ipa out/koko-unsigned.ipa
+          find dist/koko-apk -name '*.apk' -exec cp {} out/ \;
+          ls out/*.apk > /dev/null || { echo "::error::no APK - not publishing a release without it"; exit 1; }
+
+          pending=""
+          optional() {
+            if [ -f "$1" ]; then cp "$1" "out/$2"; else pending="${pending}- \`$2\` is pending: the build did not produce it for this tag. $3"$'\n'; fi
+          }
+          optional dist/koko-desktop-macos/koko-client koko-client-macos "Re-run this workflow by hand with this tag in \`attach_macos_to\` and it is attached to this release."
+          optional dist/koko-desktop-windows7/koko-client.exe koko-client-windows7.exe "The Windows 7 build did not run or did not finish for this tag."
+          for f in dist/koko-pkg-deb/*.deb dist/koko-pkg-rpm/*.rpm dist/koko-pkg-appimage/*.AppImage dist/koko-pkg-flatpak/*.flatpak dist/koko-pkg-windows/*.exe; do
+            if [ -f "$f" ]; then cp "$f" out/; else pending="${pending}- \`$(basename "$(dirname "$f")")\` produced nothing for this tag."$'\n'; fi
+          done
           cp packaging/arch/koko-bin/PKGBUILD out/PKGBUILD-koko-bin
           cp packaging/arch/koko/PKGBUILD out/PKGBUILD-koko
-          find dist/koko-apk -name '*.apk' -exec cp {} out/ \;
           cd out && sha256sum * > SHA256SUMS && ls -l
+          cd ..
+          if [ -n "$pending" ]; then
+            printf 'Not every artifact built for this tag:\n\n%b\n' "$pending" > release-body.md
+          else
+            echo 'Every artifact built for this tag.' > release-body.md
+          fi
+          cat release-body.md >> "$GITHUB_STEP_SUMMARY"
       - uses: softprops/action-gh-release@v2
-        with: { files: out/*, generate_release_notes: true }
+        with:
+          files: out/*
+          generate_release_notes: true
+          body_path: release-body.md
+  attach-macos:
+    # The sweep: a tag that shipped without its macOS binary gets it here, without re-cutting the release.
+    if: github.event_name == 'workflow_dispatch' && inputs.attach_macos_to != ''
+    runs-on: macos-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.attach_macos_to }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p koko-client
+        env:
+          KOKO_RELEASE: ${{ inputs.attach_macos_to }}
+      - name: attach it to the release and fix the sums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.attach_macos_to }}
+        run: |
+          set -eu
+          cp target/release/koko-client koko-client-macos
+          gh release upload "$TAG" koko-client-macos --clobber
+          mkdir sums
+          if gh release download "$TAG" --pattern SHA256SUMS --dir sums; then
+            ( cd sums && grep -v 'koko-client-macos' SHA256SUMS > SHA256SUMS.new || true
+              sha256sum ../koko-client-macos | sed 's#  \.\./#  #' >> SHA256SUMS.new
+              sort -o SHA256SUMS.new SHA256SUMS.new
+              mv SHA256SUMS.new SHA256SUMS )
+            gh release upload "$TAG" sums/SHA256SUMS --clobber
+          else
+            sha256sum koko-client-macos > SHA256SUMS
+            gh release upload "$TAG" SHA256SUMS --clobber
+          fi
