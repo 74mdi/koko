@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Android: an invite link can be revoked. The code shown in server settings gets a revoke button, and "revoke every code" (two taps) kills every code on the server, which is the only way to take back a link that was pasted somewhere and is no longer on screen.
+- `GET /api/channels/:id/webhooks`, admins and owners only, returns id, name and when the hook was made. Never the secret: the database keeps only its hash, so the URL stays shown-once. Both servers, conformance test included.
+- Android: server settings lists the webhooks on each channel with a trash next to it, so a hook made with `/webhook` can be removed from the app instead of by hand against the API.
 - Invite codes can be taken back. `POST /api/servers/:id/invites/delete` kills one code by name, or every code on the server when the body leaves `code` out; admins and owners only. Both servers, with a conformance test and a unit test. A code that joins forever with no way to kill it is a permanent way in, so the route lands before the app button that uses it.
 - Android: a server with no categories showed every channel twice in its settings, once as an editable row and once as a plain "# name" line under it. The read-only label was hanging off the category-chips branch, so it rendered for admins too. Seen on the released 4.3.12 APK, fixed by branching on admin instead.
 - Android: "no server has that invite code" outlived the add-a-server sheet and came back as a banner over the channel a minute later. The sheet shows its own error, so it clears it on close now. Seen on the released 4.3.12 APK.

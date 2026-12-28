@@ -63,7 +63,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/dms", post(rest::open_dm))
         .route("/api/users", get(rest::users))
         .route("/api/appearance", get(rest::appearance_get).put(rest::appearance_put))
-        .route("/api/channels/:id/webhooks", post(rest::create_webhook))
+        .route("/api/channels/:id/webhooks", post(rest::create_webhook).get(rest::webhooks))
         .route("/api/webhooks/:id/delete", post(rest::delete_webhook))
         .route("/hook/:id/:secret", post(rest::hook_post))
         .route("/api/push", post(rest::push_add))

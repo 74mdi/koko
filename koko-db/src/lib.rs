@@ -3,7 +3,7 @@
 use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
 use koko_core::{normalize_username, password_ok, MESSAGE_MAX_BYTES};
-use koko_protocol::{CategoryInfo, ChannelInfo, Message, Role, ServerIcon, ServerInfo, State};
+use koko_protocol::{CategoryInfo, ChannelInfo, Message, Role, ServerIcon, ServerInfo, State, WebhookInfo};
 use rand::RngCore;
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -618,6 +618,16 @@ impl Db {
             Some((u, ch, h)) if h == hash_token(secret) => Ok((u, ch)),
             _ => Err(DbError::NotFound),
         }
+    }
+
+    /// The hooks on a channel, admins and owners only. The secret is stored as a hash and is not
+    /// readable, so there is nothing to leak here: name and age only.
+    pub fn webhooks(&self, uid: i64, cid: i64) -> R<Vec<WebhookInfo>> {
+        let c = self.c();
+        Self::channel_admin(&c, uid, cid)?;
+        let mut st = c.prepare("SELECT w.id, u.username, u.created FROM webhooks w JOIN users u ON u.id=w.user_id WHERE w.channel_id=? ORDER BY w.id")?;
+        let rows = st.query_map([cid], |r| Ok(WebhookInfo { id: r.get(0)?, name: r.get(1)?, created: r.get(2)? }))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
     pub fn delete_webhook(&self, uid: i64, id: i64) -> R<()> {

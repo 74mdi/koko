@@ -80,10 +80,14 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
     var fg by remember(s.icon) { mutableStateOf(s.icon?.fg ?: "#111110") }
     var bg by remember(s.icon) { mutableStateOf(s.icon?.bg ?: "#e6c274") }
     var invite by remember { mutableStateOf<String?>(null) }
+    // Revoking every code is the only way to kill a link that was pasted somewhere and is no longer on
+    // screen, so it takes a second tap before it happens.
+    var sureAll by remember { mutableStateOf(false) }
     val clip = LocalClipboardManager.current
     val iconValid = iconOk(letter, fg, bg)
 
     Sheet(s.name, "settings", close) {
+        LaunchedEffect(s.id) { if (admin) m.loadHooks(s.id) }
         if (admin) {
             Section("Name") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -126,6 +130,16 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
             }
             if (admin) AddRow("new channel") { n -> m.act { m.core.createChannel(s.id, n) } }
         }
+        if (admin) Section("Webhooks") {
+            val rows = s.channels.flatMap { ch -> (m.hooks[ch.id] ?: emptyList()).map { ch to it } }
+            if (rows.isEmpty()) Label("none", KokoType.sm, c.ink3)
+            for ((ch, hook) in rows) Row(Modifier.fillMaxWidth().heightIn(min = COMPACT), verticalAlignment = Alignment.CenterVertically) {
+                Label("# ${ch.name}", KokoType.sm, c.ink3, Modifier.padding(end = 6.dp))
+                Label(hook.name, KokoType.base, c.ink, Modifier.weight(1f))
+                IconBtn("trash", "delete webhook ${hook.name}", { m.deleteHook(s.id, hook.id) }, tint = c.danger)
+            }
+            Label("A hook's URL is shown once when it is made and cannot be read back, only deleted.", KokoType.xs, c.ink3)
+        }
         Section("Categories") {
             if (admin) AddRow("new category") { n -> m.act { m.core.createCategory(s.id, n) } }
             for (cat in s.categories.asReversed()) {
@@ -162,9 +176,16 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
         if (admin) Section("Invite link") {
             invite?.let { code ->
                 Label(code, KokoType.base, c.ink, Modifier.padding(bottom = 4.dp))
-                TextAction("copy", { clip.setText(AnnotatedString(code)) })
+                Row {
+                    TextAction("copy", { clip.setText(AnnotatedString(code)) })
+                    TextAction("revoke", { m.revokeInvites(s.id, code); invite = null }, danger = true)
+                }
             }
-            TextAction(if (invite == null) "create invite" else "new invite", { m.act { invite = m.core.createInvite(s.id) } }, primary = invite == null)
+            Row {
+                TextAction(if (invite == null) "create invite" else "new invite", { m.act { invite = m.core.createInvite(s.id) } }, primary = invite == null)
+                if (sureAll) TextAction("really revoke every code", { m.revokeInvites(s.id, null); invite = null; sureAll = false }, danger = true)
+                else TextAction("revoke every code", { sureAll = true }, danger = true)
+            }
         }
     }
 }
