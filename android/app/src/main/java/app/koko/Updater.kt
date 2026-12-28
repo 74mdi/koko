@@ -20,8 +20,21 @@ object Updater {
     private const val ASSET = "app-release.apk"
     private const val TIMEOUT_MS = 15_000
 
-    /** True when `latest` ("v4.2.5") is a higher version than `current` ("4.2.4"). Non-numbers count as 0. */
+    /** True when `v` ("4.2.4", "v4.2.4", "4.2.4-beta") reads as a version at all. */
+    fun isVersion(v: String): Boolean {
+        val p = v.trim().removePrefix("v").substringBefore('-').split('.')
+        return p.isNotEmpty() && p.all { it.isNotEmpty() && it.toIntOrNull() != null }
+    }
+
+    /**
+     * True when `latest` ("v4.2.5") is a higher version than `current` ("4.2.4").
+     *
+     * A build whose own version cannot be read shows no update rather than guessing: a dispatch build carries
+     * the branch name as its versionName, and prompting the person testing it to install a release they are
+     * already past is a tap that moves them onto a build nobody intended.
+     */
     fun newer(latest: String, current: String): Boolean {
+        if (!isVersion(current)) return false
         fun parts(v: String) = v.removePrefix("v").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
         val a = parts(latest)
         val b = parts(current)
