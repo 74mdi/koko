@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- web: revoke and delete. The web client's server settings can revoke the invite code it just made, revoke every code on the server (two clicks), and list the webhooks on each channel with a delete next to each. Same routes as Android. Typed and linted with svelte-check (0 errors, 0 warnings), not yet driven in a browser.
 - A webhook's URL is built by the server now, from `KOKO_PUBLIC_URL` when the deployment sets one and from the request's host otherwise. Before, the client prefixed its own address, so the URL copied from the emulator was the emulator's view of the server and worked nowhere else. The create reply carries `url`; `path` stays for older clients.
 - Android: an invite link can be revoked. The code shown in server settings gets a revoke button, and "revoke every code" (two taps) kills every code on the server, which is the only way to take back a link that was pasted somewhere and is no longer on screen.
 - `GET /api/channels/:id/webhooks`, admins and owners only, returns id, name and when the hook was made. Never the secret: the database keeps only its hash, so the URL stays shown-once. Both servers, conformance test included.

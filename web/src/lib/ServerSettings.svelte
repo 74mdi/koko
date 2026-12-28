@@ -16,6 +16,10 @@
   let renaming = $state<{ id: number; name: string } | null>(null);
   let confirmDel = $state<number | null>(null);
   let invite = $state('');
+  // Revoking every code is the only way to take back a link that was pasted somewhere and is no longer
+  // on screen, so it takes a second click before it happens.
+  let sureAll = $state(false);
+  let hooks = $state<{ channel: string; id: number; name: string }[]>([]);
   let leaving = $state(false);
   let typed = $state('');
   let newCat = $state('');
@@ -41,6 +45,32 @@
   const owner = $derived(server.role === 'Owner');
   const leave = () => run(() => (owner ? api().deleteServer(server.id, typed) : api().leaveServer(server.id))).then(() => !error && onclose());
   const makeInvite = () => run(async () => (invite = (await api().invite(server.id)).code));
+  const revoke = (code: string) =>
+    run(async () => {
+      await api().revokeInvite(server.id, code);
+      invite = '';
+    });
+  const revokeAll = () =>
+    run(async () => {
+      await api().revokeAllInvites(server.id);
+      invite = '';
+      sureAll = false;
+    });
+  /** Every channel's hooks, flattened, so one list shows what can be deleted. */
+  async function loadHooks() {
+    const lists = await Promise.all(
+      server.channels.map(async (ch) => (await api().webhooks(ch.id)).map((h) => ({ channel: ch.name, id: h.id, name: h.name }))),
+    );
+    hooks = lists.flat();
+  }
+  $effect(() => {
+    if (admin) loadHooks().catch(() => (hooks = []));
+  });
+  const dropHook = (id: number) =>
+    run(async () => {
+      await api().deleteWebhook(id);
+      await loadHooks();
+    });
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
@@ -107,7 +137,28 @@
       </div>
     {/each}
     <h3>Invite</h3>
-    <div class="srow"><button class="btn ghost" onclick={makeInvite}>New invite link</button>{#if invite}<code>{invite}</code>{/if}</div>
+    <div class="srow">
+      <button class="btn ghost" onclick={makeInvite}>New invite link</button>
+      {#if invite}<code>{invite}</code><button class="btn ghost danger" onclick={() => revoke(invite)}>Revoke</button>{/if}
+    </div>
+    <div class="srow">
+      {#if sureAll}
+        <button class="btn ghost danger" onclick={revokeAll}>Revoke every code</button>
+        <button class="btn ghost" onclick={() => (sureAll = false)}>Cancel</button>
+      {:else}
+        <button class="btn ghost danger" onclick={() => (sureAll = true)}>Revoke every invite code</button>
+      {/if}
+    </div>
+    <h3>Webhooks</h3>
+    {#if hooks.length === 0}
+      <p class="muted">None. A hook's URL is shown once when it is made and cannot be read back, only deleted.</p>
+    {:else}
+      {#each hooks as h (h.id)}
+        <div class="srow"><span>#{h.channel} · {h.name}</span>
+          <button class="ic" aria-label="Delete webhook {h.name}" title="Delete" onclick={() => dropHook(h.id)}><Icon name="close" /></button>
+        </div>
+      {/each}
+    {/if}
     <h3>{owner ? 'Delete server' : 'Leave server'}</h3>
     {#if !leaving}
       <div class="srow"><button class="btn ghost danger" onclick={() => (leaving = true)}>{owner ? 'Delete this server' : 'Leave this server'}</button></div>
