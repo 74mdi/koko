@@ -26,7 +26,16 @@ One design on web, desktop (iced), Android (Compose) and the site. It is the Scr
 Four themes, same roles: bg, surface, surface2, highlight, ink, ink2, ink3, line, accent, onAccent, ok, warn, danger, mention, scrim.
 - Dark is the default. Light follows Scrap's palette. AMOLED is true black. High contrast is black and white with a yellow accent and 60 percent lines.
 - Contrast: ink, ink2, accent, ok, warn, danger, mention and all 12 username colors are at least 4.5:1 on bg and surface in every theme, enforced by the generator. ink3 is for timestamps and placeholders and is not used for information that matters.
-- Mention is amber everywhere: badge, row edge, tint.
+- Mention is amber everywhere: badge, row edge, tint. It shares its hex with warn on purpose; they are the same
+  colour doing the same job in different places.
+- State colors and category colors, and never mix the two kinds. ok, warn, danger and mention name a state: a
+  thing is fine, degraded, broken or aimed at you. A state colour may carry several states that share a feeling -
+  warn covers "you are offline", "notifications are blocked" and "this person is away", because all three are
+  "something is degraded, look at it". A colour that names a category instead - unread, selected, unread-in-a-
+  server - must not be reused for another category, and a category colour must not be borrowed to say a state.
+  The server tile's unread dot was drawn in the mention colour, which read as "someone mentioned you in that
+  server" and was the only brown thing on a blue grey screen; unread is accent everywhere now. If a colour looks
+  wrong before anyone can say why, this is usually the reason.
 
 ## Space, radius, size
 Space 4, 8, 12, 16, 24, 32, 48, 64. Radius: 8 small, 10 row, 14 control, 22 panel, pill. Touch target 44. Row height 36 on pointer devices, 44 on touch. Icon 18.
