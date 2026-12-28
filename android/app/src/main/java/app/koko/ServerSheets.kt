@@ -145,7 +145,7 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
             if (!open) TextAction(if (s.role == FfiRole.OWNER) "delete this server" else "leave this server", { open = true }, danger = true)
             else if (s.role == FfiRole.OWNER) {
                 Label("Deletes ${s.name} with every channel and message, for everyone. This cannot be undone. Type its name to confirm.", KokoType.sm, c.ink2, Modifier.padding(bottom = 4.dp))
-                TextBox(typed, { typed = it }, "server name", Modifier.fillMaxWidth())
+                TextBox(typed, { typed = it }, "server name", Modifier.fillMaxWidth(), focus = true)
                 Row {
                     TextAction("delete", { m.act { m.core.deleteServer(s.id, s.name) } }, enabled = typed == s.name, danger = true)
                     TextAction("cancel", { open = false; typed = "" })
@@ -256,7 +256,7 @@ fun NewMessageSheet(m: Model) {
         found = r.getOrDefault(emptyList())
     }
     Sheet("new message", "dm", close) {
-        TextBox(q, { q = it }, "find a username", Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        TextBox(q, { q = it }, "find a username", Modifier.fillMaxWidth().padding(vertical = 8.dp), focus = true)
         for (u in found) Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { m.startDm(u) }, verticalAlignment = Alignment.CenterVertically) {
             Label(if (u.equals(me, true)) "$u (you)" else u, KokoType.base, userColor(c, u))
         }
