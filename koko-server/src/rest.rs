@@ -401,6 +401,13 @@ pub async fn create_webhook(State(st): S, h: HeaderMap, Path(cid): Path<i64>, Js
     Ok(Json(json!({ "id": id, "secret": secret, "path": format!("/hook/{id}/{secret}") })))
 }
 
+/// What hooks a channel has, so the app can offer to delete one. The secret is not re-readable: the
+/// URL is shown once at creation and the database keeps only its hash.
+pub async fn webhooks(State(st): S, h: HeaderMap, Path(cid): Path<i64>) -> Res<Vec<koko_protocol::WebhookInfo>> {
+    let (uid, _) = auth(&st, &h)?;
+    Ok(Json(st.db.webhooks(uid, cid)?))
+}
+
 pub async fn delete_webhook(State(st): S, h: HeaderMap, Path(id): Path<i64>) -> Res<serde_json::Value> {
     let (uid, _) = auth(&st, &h)?;
     st.db.delete_webhook(uid, id)?;

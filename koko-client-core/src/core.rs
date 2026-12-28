@@ -773,6 +773,43 @@ impl Core {
         Ok(format!("{}{path}", server.trim_end_matches('/')))
     }
 
+    /// The hooks on a channel, admins and owners only. No secret comes back: the URL is shown once
+    /// when the hook is made, so this is only enough to name one and delete it.
+    pub async fn webhooks(&self, channel_id: i64) -> Result<Vec<koko_protocol::WebhookInfo>, CoreError> {
+        let inner = self.inner.clone();
+        let path = format!("/api/channels/{channel_id}/webhooks");
+        let v = self
+            .run(async move {
+                let s = inner.need_session()?;
+                inner.blocking(move || rest::get_json(&s.server, &s.token, &path)).await
+            })
+            .await?;
+        let list = v.as_array().cloned().unwrap_or_default();
+        Ok(list
+            .into_iter()
+            .map(|h| koko_protocol::WebhookInfo {
+                id: h["id"].as_i64().unwrap_or(0),
+                name: h["name"].as_str().unwrap_or_default().into(),
+                created: h["created"].as_i64().unwrap_or(0),
+            })
+            .collect())
+    }
+
+    pub async fn delete_webhook(&self, id: i64) -> Result<(), CoreError> {
+        self.api_post(format!("/api/webhooks/{id}/delete"), serde_json::json!({})).await.map(|_| ())
+    }
+
+    /// Takes invite codes back: one when `code` names it, every code on the server when it is None.
+    /// Returns how many went.
+    pub async fn delete_invites(&self, server_id: i64, code: Option<&str>) -> Result<u32, CoreError> {
+        let body = match code {
+            Some(c) => serde_json::json!({ "code": c }),
+            None => serde_json::json!({}),
+        };
+        let v = self.api_post(format!("/api/servers/{server_id}/invites/delete"), body).await?;
+        Ok(v["deleted"].as_u64().unwrap_or(0) as u32)
+    }
+
     pub async fn create_invite(&self, server_id: i64) -> Result<String, CoreError> {
         let v = self.api_post(format!("/api/servers/{server_id}/invites"), serde_json::json!({})).await?;
         v["code"].as_str().map(String::from).ok_or_else(|| CoreError::Internal("bad reply".into()))

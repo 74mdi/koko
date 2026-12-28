@@ -176,6 +176,15 @@ pub struct FfiCategory {
     pub name: String,
 }
 
+/// A webhook on a channel. There is no secret here: the URL is shown once when the hook is made and
+/// the server keeps only a hash, so this is just enough to list one and delete it.
+#[derive(uniffi::Record)]
+pub struct FfiWebhook {
+    pub id: i64,
+    pub name: String,
+    pub created: i64,
+}
+
 #[derive(uniffi::Record)]
 pub struct FfiServer {
     pub id: i64,
@@ -491,6 +500,24 @@ net! {
 
     fn create_webhook(&self, channel_id: i64, name: String) -> Result<String, FfiError> {
         Ok(self.core.create_webhook(channel_id, &name).await?)
+    }
+
+    fn webhooks(&self, channel_id: i64) -> Result<Vec<FfiWebhook>, FfiError> {
+        Ok(self
+            .core
+            .webhooks(channel_id)
+            .await?
+            .into_iter()
+            .map(|w| FfiWebhook { id: w.id, name: w.name, created: w.created })
+            .collect())
+    }
+
+    fn delete_webhook(&self, id: i64) -> Result<(), FfiError> {
+        Ok(self.core.delete_webhook(id).await?)
+    }
+
+    fn delete_invites(&self, server_id: i64, code: Option<String>) -> Result<u32, FfiError> {
+        Ok(self.core.delete_invites(server_id, code.as_deref()).await?)
     }
 
     fn create_invite(&self, server_id: i64) -> Result<String, FfiError> {

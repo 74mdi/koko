@@ -141,6 +141,27 @@ describe(`webhooks (${KIND})`, () => {
     expect((await api.post(h.json.path, {})).status).toBe(422);
   });
 
+  test("listing a channel's webhooks gives id, name and age but never the secret", async () => {
+    const o = await makeUser(api);
+    const m = await makeUser(api);
+    const { sid } = await makeServer(api, o);
+    const general = (await api.get("/api/state", o.token)).json.servers.find((s: any) => s.id === sid).channels[0].id;
+    await invite(api, o, sid, m);
+    expect((await api.get(`/api/channels/${general}/webhooks`, o.token)).json).toEqual([]);
+    const h = await api.post(`/api/channels/${general}/webhooks`, { name: uname("bot") }, o.token);
+    const list = (await api.get(`/api/channels/${general}/webhooks`, o.token)).json;
+    expect(list.length).toBe(1);
+    expect(list[0].id).toBe(h.json.id);
+    expect(typeof list[0].name).toBe("string");
+    expect(list[0].name.length).toBeGreaterThan(0);
+    expect(typeof list[0].created).toBe("number");
+    const raw = JSON.stringify(list);
+    expect(raw.includes(h.json.secret)).toBe(false);
+    expect(raw.includes("secret")).toBe(false);
+    expect(raw.includes("token_hash")).toBe(false);
+    expect((await api.get(`/api/channels/${general}/webhooks`, m.token)).status).toBe(403);
+  });
+
   test("deleting the webhook stops it, and only an admin may", async () => {
     const { o, m, h } = await hook();
     expect((await api.post(`/api/webhooks/${h.json.id}/delete`, {}, m.token)).status).toBe(403);

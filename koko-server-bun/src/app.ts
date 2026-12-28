@@ -199,6 +199,11 @@ route("POST", "/api/servers/:id/invites", ({ app, req, p }) => {
   return { code: app.db.createInvite(app.auth(req), sid) };
 });
 
+route("GET", "/api/channels/:id/webhooks", ({ app, req, p }) => {
+  const cid = pathInt(p[0]!);
+  return app.db.webhooks(app.auth(req), cid);
+});
+
 route("POST", "/api/servers/:id/invites/delete", async ({ app, req, p }) => {
   const sid = pathInt(p[0]!);
   // No body means "every code on this server", so an empty or unreadable body is not an error here.

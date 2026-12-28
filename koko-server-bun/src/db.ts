@@ -439,6 +439,15 @@ export class Db {
   }
 
   /** [bot user, channel], or not_found when the id or secret is wrong. */
+  /** Hooks on a channel for an admin: id, name and when the bot account was made. Never the secret. */
+  webhooks(uid: number, cid: number): { id: number; name: string; created: number }[] {
+    this.channelAdmin(uid, cid);
+    return this.all<{ id: number; name: string; created: number }>(
+      "SELECT w.id AS id, u.username AS name, u.created AS created FROM webhooks w JOIN users u ON u.id=w.user_id WHERE w.channel_id=? ORDER BY w.id",
+      cid,
+    );
+  }
+
   webhookTarget(id: number, secret: string): [number, number] {
     const r = this.get<{ user_id: number; channel_id: number; token_hash: string }>("SELECT user_id,channel_id,token_hash FROM webhooks WHERE id=?", id);
     if (!r || r.token_hash !== hashToken(secret)) throw new DbError("not_found");

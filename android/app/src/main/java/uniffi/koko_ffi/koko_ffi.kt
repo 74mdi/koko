@@ -835,6 +835,12 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 
 
 
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -880,7 +886,11 @@ fun uniffi_koko_ffi_checksum_method_kokocore_delete_category(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_delete_channel(
 ): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_delete_invites(
+): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_delete_server(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_delete_webhook(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_edit(
 ): Short
@@ -939,6 +949,8 @@ fun uniffi_koko_ffi_checksum_method_kokocore_typing(
 fun uniffi_koko_ffi_checksum_method_kokocore_update_server(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_user_online(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_webhooks(
 ): Short
 fun uniffi_koko_ffi_checksum_constructor_kokocore_open(
 ): Short
@@ -1030,7 +1042,11 @@ fun uniffi_koko_ffi_fn_method_kokocore_delete_category(`ptr`: Pointer,`id`: Long
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_delete_channel(`ptr`: Pointer,`channelId`: Long,
 ): Long
+fun uniffi_koko_ffi_fn_method_kokocore_delete_invites(`ptr`: Pointer,`serverId`: Long,`code`: RustBuffer.ByValue,
+): Long
 fun uniffi_koko_ffi_fn_method_kokocore_delete_server(`ptr`: Pointer,`serverId`: Long,`name`: RustBuffer.ByValue,
+): Long
+fun uniffi_koko_ffi_fn_method_kokocore_delete_webhook(`ptr`: Pointer,`id`: Long,
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_edit(`ptr`: Pointer,`id`: Long,`content`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -1090,6 +1106,8 @@ fun uniffi_koko_ffi_fn_method_kokocore_update_server(`ptr`: Pointer,`serverId`: 
 ): Long
 fun uniffi_koko_ffi_fn_method_kokocore_user_online(`ptr`: Pointer,`username`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+fun uniffi_koko_ffi_fn_method_kokocore_webhooks(`ptr`: Pointer,`channelId`: Long,
+): Long
 fun uniffi_koko_ffi_fn_func_is_rtl(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 fun uniffi_koko_ffi_fn_func_parse_markdown(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1265,7 +1283,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete_channel() != 5813.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete_invites() != 15265.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete_server() != 59842.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_delete_webhook() != 21847.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_edit() != 59055.toShort()) {
@@ -1353,6 +1377,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_user_online() != 31501.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_webhooks() != 31584.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_constructor_kokocore_open() != 16620.toShort()) {
@@ -2099,7 +2126,11 @@ public interface KokoCoreInterface {
     
     suspend fun `deleteChannel`(`channelId`: kotlin.Long)
     
+    suspend fun `deleteInvites`(`serverId`: kotlin.Long, `code`: kotlin.String?): kotlin.UInt
+    
     suspend fun `deleteServer`(`serverId`: kotlin.Long, `name`: kotlin.String)
+    
+    suspend fun `deleteWebhook`(`id`: kotlin.Long)
     
     fun `edit`(`id`: kotlin.Long, `content`: kotlin.String)
     
@@ -2170,6 +2201,8 @@ public interface KokoCoreInterface {
     suspend fun `updateServer`(`serverId`: kotlin.Long, `name`: kotlin.String?, `icon`: FfiIcon?)
     
     fun `userOnline`(`username`: kotlin.String): kotlin.Boolean
+    
+    suspend fun `webhooks`(`channelId`: kotlin.Long): List<FfiWebhook>
     
     companion object
 }
@@ -2497,12 +2530,55 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     
     @Throws(FfiException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteInvites`(`serverId`: kotlin.Long, `code`: kotlin.String?) : kotlin.UInt {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_delete_invites(
+                thisPtr,
+                FfiConverterLong.lower(`serverId`),FfiConverterOptionalString.lower(`code`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_u32(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_u32(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_u32(future) },
+        // lift function
+        { FfiConverterUInt.lift(it) },
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `deleteServer`(`serverId`: kotlin.Long, `name`: kotlin.String) {
         return uniffiRustCallAsync(
         callWithPointer { thisPtr ->
             UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_delete_server(
                 thisPtr,
                 FfiConverterLong.lower(`serverId`),FfiConverterString.lower(`name`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteWebhook`(`id`: kotlin.Long) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_delete_webhook(
+                thisPtr,
+                FfiConverterLong.lower(`id`),
             )
         },
         { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_void(future, callback, continuation) },
@@ -3004,6 +3080,27 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     )
     }
     
+
+    
+    @Throws(FfiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `webhooks`(`channelId`: kotlin.Long) : List<FfiWebhook> {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_webhooks(
+                thisPtr,
+                FfiConverterLong.lower(`channelId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_koko_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeFfiWebhook.lift(it) },
+        // Error FFI converter
+        FfiException.ErrorHandler,
+    )
+    }
 
     
 
@@ -3606,6 +3703,46 @@ public object FfiConverterTypeFfiState: FfiConverterRustBuffer<FfiState> {
             FfiConverterString.write(value.`username`, buf)
             FfiConverterSequenceTypeFfiServer.write(value.`servers`, buf)
             FfiConverterSequenceTypeFfiChannel.write(value.`dms`, buf)
+    }
+}
+
+
+
+/**
+ * A webhook on a channel. There is no secret here: the URL is shown once when the hook is made and
+ * the server keeps only a hash, so this is just enough to list one and delete it.
+ */
+data class FfiWebhook (
+    var `id`: kotlin.Long, 
+    var `name`: kotlin.String, 
+    var `created`: kotlin.Long
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiWebhook: FfiConverterRustBuffer<FfiWebhook> {
+    override fun read(buf: ByteBuffer): FfiWebhook {
+        return FfiWebhook(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiWebhook) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterLong.allocationSize(value.`created`)
+    )
+
+    override fun write(value: FfiWebhook, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterLong.write(value.`created`, buf)
     }
 }
 
@@ -4527,6 +4664,34 @@ public object FfiConverterSequenceTypeFfiServer: FfiConverterRustBuffer<List<Ffi
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiServer.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiWebhook: FfiConverterRustBuffer<List<FfiWebhook>> {
+    override fun read(buf: ByteBuffer): List<FfiWebhook> {
+        val len = buf.getInt()
+        return List<FfiWebhook>(len) {
+            FfiConverterTypeFfiWebhook.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiWebhook>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiWebhook.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiWebhook>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiWebhook.write(it, buf)
         }
     }
 }

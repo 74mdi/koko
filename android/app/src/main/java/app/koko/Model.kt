@@ -38,6 +38,8 @@ class Model(private val app: App) : ViewModel() {
     var stayConnected by mutableStateOf(app.prefs.stayConnected)
     var update by mutableStateOf<UpdateUi>(UpdateUi.Idle)
     var settingsOpen by mutableStateOf(false)
+    /** Hooks per channel for the server whose settings are open. Loaded on open, admins only. */
+    var hooks by mutableStateOf<Map<Long, List<FfiWebhook>>>(emptyMap())
     var serverSettings by mutableStateOf<Long?>(null)
     var loadingFirst by mutableStateOf(false)
     var searchOpen by mutableStateOf(false)
@@ -298,6 +300,22 @@ class Model(private val app: App) : ViewModel() {
     }
 
     fun startDm(name: String) = act { open(core.openDm(name)); dmMode = true; newMessageOpen = false }
+
+    /** Reads every channel's hooks for the settings sheet. The server refuses a plain member, so this
+     *  is only called for admins and owners. */
+    fun loadHooks(serverId: Long) = act {
+        val s = state?.servers?.firstOrNull { it.id == serverId } ?: return@act
+        hooks = s.channels.associate { ch -> ch.id to core.webhooks(ch.id) }
+    }
+
+    fun deleteHook(serverId: Long, hookId: Long) = act {
+        core.deleteWebhook(hookId)
+        hooks = emptyMap()
+        loadHooks(serverId)
+    }
+
+    /** Takes back one invite code, or every code on the server when `code` is null. */
+    fun revokeInvites(serverId: Long, code: String?) = act { core.deleteInvites(serverId, code) }
 
     fun changeNotify(on: Boolean) { notifyOn = on; app.prefs.notify = on }
     fun changeHideText(on: Boolean) { hideText = on; app.prefs.hideText = on }

@@ -41,6 +41,16 @@ pub struct CategoryInfo {
     pub name: String,
 }
 
+/// A webhook on a channel, as listed back to an admin. The secret is not here and cannot be: it is
+/// stored as a hash, so the URL is shown once when the hook is made and never again.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WebhookInfo {
+    pub id: i64,
+    pub name: String,
+    /// Unix seconds the hook was made.
+    pub created: i64,
+}
+
 /// A server's custom rail icon. Set by admins, stored on the server, so every member sees the same one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ServerIcon {
