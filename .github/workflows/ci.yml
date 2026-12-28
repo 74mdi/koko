@@ -37,6 +37,10 @@ jobs:
           bun run conformance
           bun run conformance:rust
   # Gradle plus Robolectric is the slowest job, so it runs by hand (Actions tab, Run workflow), not on every push.
+  #
+  # Read that as a rule, not a note: this is the only job that compiles the Kotlin, so a green run on a push
+  # says nothing at all about the Android app - it only proves the Rust and the Bun server. Before tagging any
+  # release that touches android/, dispatch this workflow on the branch (or the commit) and wait for this job.
   android-tests:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
