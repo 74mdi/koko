@@ -385,12 +385,16 @@ jobs:
           gh release upload "$TAG" koko-client-macos --clobber
           mkdir sums
           if gh release download "$TAG" --pattern SHA256SUMS --dir sums; then
-            ( cd sums && grep -v 'koko-client-macos' SHA256SUMS > SHA256SUMS.new || true
-              sha256sum ../koko-client-macos | sed 's#  \.\./#  #' >> SHA256SUMS.new
-              sort -o SHA256SUMS.new SHA256SUMS.new
-              mv SHA256SUMS.new SHA256SUMS )
+            # Merge, never regenerate: every line that is not the macOS one keeps its exact bytes and its
+            # place, and the macOS line is dropped and appended. No sort, because sorting moves lines that
+            # are already right and would make an untouched file look changed.
+            hash=$(sha256sum koko-client-macos | cut -d' ' -f1)
+            grep -v '  koko-client-macos$' "sums/SHA256SUMS" > sums/SHA256SUMS.new || true
+            printf '%s  koko-client-macos\n' "$hash" >> sums/SHA256SUMS.new
+            mv sums/SHA256SUMS.new sums/SHA256SUMS
             gh release upload "$TAG" sums/SHA256SUMS --clobber
           else
+            # No sums file at all: this release predates them, so this one line is all there is to write.
             sha256sum koko-client-macos > SHA256SUMS
             gh release upload "$TAG" SHA256SUMS --clobber
           fi
