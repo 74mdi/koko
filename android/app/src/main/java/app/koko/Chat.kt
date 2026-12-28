@@ -190,10 +190,13 @@ private fun MessageItem(
                     Spacer(Modifier.width(GAP.dp))
                     // In a one-to-one DM your own name above your own message is noise; the header already says who
                     // you are talking to. Channels and group conversations keep it, where knowing who spoke is the point.
-                    Box(Modifier.width(whoW.dp), contentAlignment = Alignment.TopEnd) {
-                        if (showAuthor) Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1)
+                    // With no author the column goes too, otherwise the text starts where a name would have been.
+                    if (showAuthor) {
+                        Box(Modifier.width(whoW.dp), contentAlignment = Alignment.TopEnd) {
+                            Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1)
+                        }
+                        Spacer(Modifier.width(GAP.dp))
                     }
-                    Spacer(Modifier.width(GAP.dp))
                     Box(Modifier.weight(1f)) { body() }
                 }
             } else {
