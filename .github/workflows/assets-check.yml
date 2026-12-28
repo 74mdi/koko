@@ -1,0 +1,35 @@
+name: assets-check
+
+# The release job refuses a release that is missing a file it cannot ship without, and that refusal had never
+# fired - which by now is a familiar sentence: a check that has never failed is a step that has passed. This
+# workflow proves it fires, both ways: a complete directory is accepted, and a directory with one required file
+# taken away is refused and the refusal names it. It touches no release, costs seconds, and runs on any change to
+# the check itself or to this file, so it cannot quietly stop being true.
+on:
+  push:
+    paths:
+      - "scripts/release-assets.sh"
+      - ".github/workflows/assets-check.yml"
+  workflow_dispatch:
+
+jobs:
+  refuses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: the check refuses a release that is missing a file it cannot ship without
+        run: |
+          set -eu
+          d=$(mktemp -d)
+          for n in koko-server-linux-x86_64 koko-client-linux-x86_64 koko-client-windows.exe koko-unsigned.ipa app-release.apk koko-client-macos koko-client-windows7.exe koko-x86_64.AppImage; do : > "$d/$n"; done
+          scripts/release-assets.sh dir "$d"
+          echo "complete directory: accepted"
+          rm "$d/koko-unsigned.ipa"
+          set +e
+          out=$(scripts/release-assets.sh dir "$d" 2>&1)
+          code=$?
+          set -e
+          echo "$out"
+          [ "$code" -eq 1 ] || { echo "release-assets.sh accepted a release with no ipa (exit $code)"; exit 1; }
+          case "$out" in *koko-unsigned.ipa*) ;; *) echo "the refusal did not name the missing file"; exit 1 ;; esac
+          echo "missing file: refused, and the refusal names it"
