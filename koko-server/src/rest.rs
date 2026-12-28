@@ -207,8 +207,11 @@ pub struct InviteBody {
     code: Option<String>,
 }
 
-pub async fn delete_invites(State(st): S, h: HeaderMap, Path(sid): Path<i64>, Json(b): Json<InviteBody>) -> Res<serde_json::Value> {
+/// An empty body means every code, so the body is optional: a client that sends nothing gets the same
+/// answer as one that sends `{}`. Without that, revoking every code needed a JSON body to say nothing.
+pub async fn delete_invites(State(st): S, h: HeaderMap, Path(sid): Path<i64>, b: Option<Json<InviteBody>>) -> Res<serde_json::Value> {
     let (uid, _) = auth(&st, &h)?;
+    let b = b.map(|Json(b)| b).unwrap_or(InviteBody { code: None });
     let code = b.code.as_deref().map(str::trim).filter(|c| !c.is_empty());
     Ok(Json(json!({ "deleted": st.db.delete_invites(uid, sid, code)? })))
 }
