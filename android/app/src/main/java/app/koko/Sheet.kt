@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -71,7 +72,14 @@ fun TextBox(value: String, onChange: (String) -> Unit, hint: String, modifier: M
         textStyle = KokoType.base.copy(color = c.ink), cursorBrush = SolidColor(c.accent),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (onDone != null) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default, autoCorrectEnabled = false),
-        decorationBox = { inner -> Box(Modifier.heightIn(min = COMPACT), contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Label(hint, KokoType.base, c.ink3); inner() } },
+        decorationBox = { inner ->
+            // The hint is already the field's contentDescription; leaving the drawn placeholder in the
+            // semantics tree made a screen reader say it twice.
+            Box(Modifier.heightIn(min = COMPACT), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Box(Modifier.clearAndSetSemantics {}) { Label(hint, KokoType.base, c.ink3) }
+                inner()
+            }
+        },
     )
 }
 
