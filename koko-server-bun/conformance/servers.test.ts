@@ -72,6 +72,23 @@ describe(`servers and channels (${KIND})`, () => {
     expect((await api.post(`/api/servers/999999/invites`, {}, x.token)).status).toBe(403);
   });
 
+  test("an invite can be taken back, one code or every code", async () => {
+    const o = await makeUser(api);
+    const m = await makeUser(api);
+    const { sid } = await makeServer(api, o);
+    const one = (await api.post(`/api/servers/${sid}/invites`, {}, o.token)).json.code;
+    const two = (await api.post(`/api/servers/${sid}/invites`, {}, o.token)).json.code;
+    expect((await api.post(`/api/servers/${sid}/invites/delete`, { code: one }, o.token)).json).toEqual({ deleted: 1 });
+    expect((await api.post("/api/join", { code: one }, m.token)).status).toBe(404);
+    expect((await api.post("/api/join", { code: two }, m.token)).status).toBe(200);
+    const three = (await api.post(`/api/servers/${sid}/invites`, {}, o.token)).json.code;
+    // `two` was used but is still a live code: it is multi-use, so it is deleted here too.
+    expect((await api.post(`/api/servers/${sid}/invites/delete`, {}, o.token)).json).toEqual({ deleted: 2 });
+    const n = await makeUser(api);
+    expect((await api.post("/api/join", { code: three }, n.token)).status).toBe(404);
+    expect((await api.post(`/api/servers/${sid}/invites/delete`, {}, m.token)).status).toBe(403);
+  });
+
   test("members leave, the owner cannot", async () => {
     const o = await makeUser(api);
     const m = await makeUser(api);
