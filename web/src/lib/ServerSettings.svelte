@@ -151,13 +151,15 @@
     </div>
     <h3>Webhooks</h3>
     {#if hooks.length === 0}
-      <p class="muted">None. A hook's URL is shown once when it is made and cannot be read back, only deleted.</p>
+      <!-- With none, the explainer tells someone how to use a hook they do not have. Say how to make one. -->
+      <p class="muted">None. <code>/webhook name</code> in a channel makes one, and its URL is shown once.</p>
     {:else}
       {#each hooks as h (h.id)}
         <div class="srow"><span>#{h.channel} · {h.name}</span>
           <button class="ic" aria-label="Delete webhook {h.name}" title="Delete" onclick={() => dropHook(h.id)}><Icon name="close" /></button>
         </div>
       {/each}
+      <p class="muted">A hook's URL is shown once when it is made and cannot be read back, only deleted.</p>
     {/if}
     <h3>{owner ? 'Delete server' : 'Leave server'}</h3>
     {#if !leaving}

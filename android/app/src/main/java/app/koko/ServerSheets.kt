@@ -132,13 +132,15 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
         }
         if (admin) Section("Webhooks") {
             val rows = s.channels.flatMap { ch -> (m.hooks[ch.id] ?: emptyList()).map { ch to it } }
-            if (rows.isEmpty()) Label("none", KokoType.sm, c.ink3)
+            // The explainer is for a hook you have. With none it explains how to use something the person
+            // cannot see, so the empty state says how to make one instead.
+            if (rows.isEmpty()) Label("none. /webhook name in a channel makes one, and its URL is shown once.", KokoType.xs, c.ink3)
             for ((ch, hook) in rows) Row(Modifier.fillMaxWidth().heightIn(min = COMPACT), verticalAlignment = Alignment.CenterVertically) {
                 Label("# ${ch.name}", KokoType.sm, c.ink3, Modifier.padding(end = 6.dp))
                 Label(hook.name, KokoType.base, c.ink, Modifier.weight(1f))
                 IconBtn("trash", "delete webhook ${hook.name}", { m.deleteHook(s.id, hook.id) }, tint = c.danger)
             }
-            Label("A hook's URL is shown once when it is made and cannot be read back, only deleted.", KokoType.xs, c.ink3)
+            if (rows.isNotEmpty()) Label("A hook's URL is shown once when it is made and cannot be read back, only deleted.", KokoType.xs, c.ink3)
         }
         Section("Categories") {
             if (admin) AddRow("new category") { n -> m.act { m.core.createCategory(s.id, n) } }
