@@ -201,8 +201,10 @@ route("POST", "/api/servers/:id/invites", ({ app, req, p }) => {
 
 route("POST", "/api/servers/:id/invites/delete", async ({ app, req, p }) => {
   const sid = pathInt(p[0]!);
-  const b = await jsonBody(req).catch(() => ({}));
-  const code = typeof b.code === "string" && b.code.trim() ? b.code.trim() : undefined;
+  // No body means "every code on this server", so an empty or unreadable body is not an error here.
+  const b = await jsonBody(req).catch(() => ({}) as Record<string, unknown>);
+  const raw = b["code"];
+  const code = typeof raw === "string" && raw.trim() ? raw.trim() : undefined;
   return { deleted: app.db.deleteInvites(app.auth(req), sid, code) };
 });
 
