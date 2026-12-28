@@ -162,7 +162,9 @@ private fun Tile(icon: String?, server: FfiServer?, desc: String, on: Boolean, u
                 KIcon(icon ?: "dm", null, tint = if (on) c.onAccent else c.ink)
             }
         }
-        if (unread > 0 && !on) Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(c.mention))
+        // Unread is accent here as it is on the channel badges below. It was the mention colour, which meant the
+        // only brown thing on the drawer read as "someone mentioned you in that server", which it never said.
+        if (unread > 0 && !on) Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(c.accent))
     }
 }
 
