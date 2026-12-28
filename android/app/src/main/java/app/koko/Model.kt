@@ -111,11 +111,21 @@ class Model(private val app: App) : ViewModel() {
         "internal" to "the server had a problem",
     )
 
-    /** A sentence for a server answer: the table first, a real sentence as written, a bare code as the default. */
+    /**
+     * A sentence for a server answer, by this rule:
+     *  - the table first, so a known code gets its own words;
+     *  - anything with a space in it is a real sentence (the transport layer writes those) and passes through;
+     *  - a bare token of 24 characters or fewer with no spaces is a code, and an unknown one says the vague
+     *    default and is logged, so the next person can see which code produced it without a rebuild.
+     */
     private fun words(raw: String): String {
         val m = raw.trim()
         serverWords[m.lowercase()]?.let { return it }
-        return if (m.isNotEmpty() && m.none { it.isWhitespace() } && m.length <= 24) "something went wrong" else m
+        if (m.isNotEmpty() && m.none { it.isWhitespace() } && m.length <= 24) {
+            android.util.Log.w("koko", "no sentence for server code: $m")
+            return "something went wrong"
+        }
+        return m
     }
 
     /** The generated errors print as "reason=...", show only the reason. */
