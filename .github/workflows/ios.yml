@@ -5,7 +5,10 @@ on:
   workflow_call:
 jobs:
   ipa:
-    runs-on: macos-15
+    # macos-latest, not a pinned image: on 2026-12-28 two runs on macos-15 were cancelled while queued and never
+    # started a step, while the desktop-macos job in build.yml - which uses macos-latest - was picked up and finished
+    # in the same hour. A compile nobody can get is not a check.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
