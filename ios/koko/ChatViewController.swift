@@ -7,6 +7,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var messages: [FfiMessage] = []
     private var replyTo: Int64?
     private var editId: Int64?
+    /// The words of the last message this screen sent, so a refusal can give them back instead of dropping them.
+    private var lastSent: String?
     private var bottom = NSLayoutConstraint()
 
     init(channelId: Int64, name: String) {
@@ -52,6 +54,14 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         switch e {
         case let .messagesChanged(id) where id == channelId: reload()
         case let .outboxChanged(id) where id == channelId: reload()
+        // A message the server refuses leaves the outbox either way, so without this the words disappear from a
+        // list they were shown in as though they had been sent. Android learned this on the released 4.3.16 APK;
+        // iOS has never said anything here, and it is the client nobody can run on the owner's own phone.
+        case let .sendFailed(_, id, reason) where id == channelId:
+            navigationItem.prompt = "message not sent: \(reason)"
+            if let words = lastSent, !words.isEmpty { input.text = words }
+            lastSent = nil
+            reload()
         default: break
         }
     }
@@ -159,8 +169,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let text = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let core = Core.shared.core else { return false }
         textField.text = ""
+        navigationItem.prompt = nil   // the last refusal is about the last message; this one may be fine
         if let id = editId { try? core.edit(id: id, content: text); editId = nil }
-        else { _ = try? core.send(channelId: channelId, content: text, replyTo: replyTo) }
+        else { lastSent = text; _ = try? core.send(channelId: channelId, content: text, replyTo: replyTo) }
         replyTo = nil
         Theme.placeholder(textField, "message")
         reload()
