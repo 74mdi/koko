@@ -16,12 +16,16 @@ class Store(ctx: Context) {
     fun save(server: String, user: String, token: String) =
         prefs.edit().putString("server", server).putString("user", user).putString("token", token).apply()
 
-    fun load(): Triple<String, String, String>? {
-        val s = prefs.getString("server", null) ?: return null
-        val u = prefs.getString("user", null) ?: return null
-        val t = prefs.getString("token", null) ?: return null
-        return Triple(s, u, t)
-    }
+    /**
+     * A Keystore key can be invalidated behind the app's back (a lock screen change, a restore).
+     * Reading then throws, so a broken store reads as no session instead of crashing the start.
+     */
+    fun load(): Triple<String, String, String>? = try {
+        val s = prefs.getString("server", null)
+        val u = prefs.getString("user", null)
+        val t = prefs.getString("token", null)
+        if (s == null || u == null || t == null) null else Triple(s, u, t)
+    } catch (e: Exception) { null }
 
     fun endpoint(): String? = prefs.getString("endpoint", null)
     fun saveEndpoint(e: String?) = prefs.edit().apply { if (e == null) remove("endpoint") else putString("endpoint", e) }.apply()
