@@ -134,7 +134,7 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
             val rows = s.channels.flatMap { ch -> (m.hooks[ch.id] ?: emptyList()).map { ch to it } }
             // The explainer is for a hook you have. With none it explains how to use something the person
             // cannot see, so the empty state says how to make one instead.
-            if (rows.isEmpty()) Label("none. /webhook name in a channel makes one, and its URL is shown once.", KokoType.xs, c.ink3)
+            if (rows.isEmpty()) Label("none. /webhook <name> in a channel makes one, and its URL is shown once.", KokoType.xs, c.ink3)
             for ((ch, hook) in rows) Row(Modifier.fillMaxWidth().heightIn(min = COMPACT), verticalAlignment = Alignment.CenterVertically) {
                 Label("# ${ch.name}", KokoType.sm, c.ink3, Modifier.padding(end = 6.dp))
                 Label(hook.name, KokoType.base, c.ink, Modifier.weight(1f))

@@ -152,7 +152,7 @@
     <h3>Webhooks</h3>
     {#if hooks.length === 0}
       <!-- With none, the explainer tells someone how to use a hook they do not have. Say how to make one. -->
-      <p class="muted">None. <code>/webhook name</code> in a channel makes one, and its URL is shown once.</p>
+      <p class="muted">None. <code>/webhook &lt;name&gt;</code> in a channel makes one, and its URL is shown once.</p>
     {:else}
       {#each hooks as h (h.id)}
         <div class="srow"><span>#{h.channel} · {h.name}</span>
