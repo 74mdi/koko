@@ -74,7 +74,8 @@ type Ctx = { app: App; req: Request; url: URL; p: string[]; server: Server<unkno
 type Handler = (c: Ctx) => Promise<unknown> | unknown;
 
 const routes: { method: string; parts: string[]; h: Handler }[] = [];
-function /** The address a webhook URL advertises: KOKO_PUBLIC_URL when the deployment sets one, else the host
+
+/** The address a webhook URL advertises: KOKO_PUBLIC_URL when the deployment sets one, else the host
  *  this request arrived on. The fallback is the request's own view, which is why the setting exists. */
 function publicBase(req: Request): string {
   const set = process.env.KOKO_PUBLIC_URL?.trim().replace(/\/+$/, "");
@@ -84,7 +85,7 @@ function publicBase(req: Request): string {
   return host ? `${proto}://${host}` : "http://localhost";
 }
 
-route(method: string, pattern: string, h: Handler): void {
+function route(method: string, pattern: string, h: Handler): void {
   routes.push({ method, parts: pattern.split("/").slice(1), h });
 }
 
