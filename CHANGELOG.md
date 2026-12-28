@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Android: a server with no categories showed every channel twice in its settings, once as an editable row and once as a plain "# name" line under it. The read-only label was hanging off the category-chips branch, so it rendered for admins too. Seen on the released 4.3.12 APK, fixed by branching on admin instead.
+- Android: "no server has that invite code" outlived the add-a-server sheet and came back as a banner over the channel a minute later. The sheet shows its own error, so it clears it on close now. Seen on the released 4.3.12 APK.
 - A webhook no longer shows up as a member of the server. It posts as a bot account, and the member list and the mention suggestions now leave bot accounts out, in both servers.
 - A server that is not there says so in words: "cannot reach that server, check the address and that it is running" instead of ureq's "Connection Failed: Connect error: Connection refused (os error 111)". Found on the device, where the raw text was what a person saw when they typed a wrong address.
 - Android: a channel with no messages says "no messages yet" instead of showing a blank page, which read as broken on a fresh server. Creating or joining a server opens its first channel instead of leaving you on the list. Settings shows the build, and the crash report starts with it. The sign-in form starts at the server you used last instead of a placeholder emulator address. Seen on the Android 14 test machine, screenshots in the report.
