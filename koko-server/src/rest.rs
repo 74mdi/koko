@@ -202,6 +202,18 @@ pub async fn create_invite(State(st): S, h: HeaderMap, Path(sid): Path<i64>) -> 
 }
 
 #[derive(Deserialize)]
+pub struct InviteBody {
+    /// The code to take back. Left out, every code on the server goes.
+    code: Option<String>,
+}
+
+pub async fn delete_invites(State(st): S, h: HeaderMap, Path(sid): Path<i64>, Json(b): Json<InviteBody>) -> Res<serde_json::Value> {
+    let (uid, _) = auth(&st, &h)?;
+    let code = b.code.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    Ok(Json(json!({ "deleted": st.db.delete_invites(uid, sid, code)? })))
+}
+
+#[derive(Deserialize)]
 pub struct JoinBody {
     code: String,
 }

@@ -290,6 +290,15 @@ export class Db {
     return code;
   }
 
+  /** Takes one code back, or every code on the server when `code` is undefined. Admins and owners. */
+  deleteInvites(uid: number, sid: number, code?: string): number {
+    if (this.roleOf(uid, sid) === "Member") throw new DbError("forbidden");
+    const r = code === undefined
+      ? this.run("DELETE FROM invites WHERE server_id=?", sid)
+      : this.run("DELETE FROM invites WHERE code=? AND server_id=?", code, sid);
+    return Number(r.changes ?? 0);
+  }
+
   join(uid: number, code: string): number {
     const r = this.get<{ server_id: number }>("SELECT server_id FROM invites WHERE code=?", code);
     if (!r) throw new DbError("not_found");

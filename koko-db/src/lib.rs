@@ -408,6 +408,21 @@ impl Db {
         Ok(code)
     }
 
+    /// Takes invite codes back. `code` names one; `None` kills every code the server has. Admins and
+    /// owners only. A code that cannot be taken back is a permanent way into the server, which is why
+    /// this exists at all: creating a link is one click, so undoing it has to be one too.
+    pub fn delete_invites(&self, uid: i64, sid: i64, code: Option<&str>) -> R<u32> {
+        let c = self.c();
+        if Self::role_of(&c, uid, sid)? == Role::Member {
+            return Err(DbError::Forbidden);
+        }
+        let n = match code {
+            Some(code) => c.execute("DELETE FROM invites WHERE code=? AND server_id=?", params![code, sid])?,
+            None => c.execute("DELETE FROM invites WHERE server_id=?", [sid])?,
+        };
+        Ok(n as u32)
+    }
+
     pub fn join(&self, uid: i64, code: &str) -> R<i64> {
         let c = self.c();
         let sid: i64 = c.query_row("SELECT server_id FROM invites WHERE code=?", [code], |r| r.get(0)).optional()?.ok_or(DbError::NotFound)?;
@@ -827,6 +842,25 @@ mod tests {
         assert_eq!(d.search_users("bob_", 8), vec!["bob_x"], "underscore is literal, not a wildcard");
         assert_eq!(d.search_users("al", 1).len(), 1);
         assert!(d.search_users("zz", 8).is_empty());
+    }
+
+    #[test]
+    fn invite_codes_can_be_taken_back_one_at_a_time_or_all_at_once() {
+        let d = db();
+        d.register("alice", "password1").unwrap();
+        d.register("bob", "password1").unwrap();
+        let (a, b) = (d.uid_of("alice").unwrap(), d.uid_of("bob").unwrap());
+        let sid = d.create_server(a, "Home").unwrap();
+        let one = d.create_invite(a, sid).unwrap();
+        let two = d.create_invite(a, sid).unwrap();
+        assert_eq!(d.delete_invites(a, sid, Some(&one)).unwrap(), 1, "one code goes");
+        assert!(d.join(b, &one).is_err(), "a revoked code cannot join");
+        assert!(d.join(b, &two).is_ok(), "the other code still works");
+        let three = d.create_invite(a, sid).unwrap();
+        assert_eq!(d.delete_invites(a, sid, None).unwrap(), 2, "every remaining code goes");
+        assert!(d.join(b, &two).is_err());
+        assert!(d.join(b, &three).is_err());
+        assert!(matches!(d.delete_invites(b, sid, None), Err(DbError::Forbidden)), "a plain member cannot revoke");
     }
 
     #[test]

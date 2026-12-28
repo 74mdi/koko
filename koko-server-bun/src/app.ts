@@ -199,6 +199,13 @@ route("POST", "/api/servers/:id/invites", ({ app, req, p }) => {
   return { code: app.db.createInvite(app.auth(req), sid) };
 });
 
+route("POST", "/api/servers/:id/invites/delete", async ({ app, req, p }) => {
+  const sid = pathInt(p[0]!);
+  const b = await jsonBody(req).catch(() => ({}));
+  const code = typeof b.code === "string" && b.code.trim() ? b.code.trim() : undefined;
+  return { deleted: app.db.deleteInvites(app.auth(req), sid, code) };
+});
+
 route("POST", "/api/join", async ({ app, req }) => {
   const code = reqStr(await jsonBody(req), "code");
   const uid = app.auth(req);

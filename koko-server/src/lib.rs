@@ -47,6 +47,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/servers", post(rest::create_server))
         .route("/api/servers/:id/channels", post(rest::create_channel))
         .route("/api/servers/:id/invites", post(rest::create_invite))
+        .route("/api/servers/:id/invites/delete", post(rest::delete_invites))
         .route("/api/servers/:id/settings", post(rest::server_settings))
         .route("/api/servers/:id/categories", post(rest::create_category))
         .route("/api/categories/:id/rename", post(rest::rename_category))
