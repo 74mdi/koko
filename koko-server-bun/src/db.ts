@@ -581,14 +581,18 @@ export class Db {
     return sid;
   }
 
-  /** A server keeps at least one channel. */
+  /**
+   * A server keeps at least one channel. Everything that names the channel goes with it, in one transaction:
+   * messages, reads, webhooks and dm_members are the four tables that carry a channel id. Webhooks were the one
+   * left out, and because this connection enforces foreign keys the channel delete then failed outright with a
+   * constraint error instead of deleting anything - the same trap as the Rust server.
+   */
   deleteChannel(uid: number, cid: number): number {
     const sid = this.channelAdmin(uid, cid);
     const n = this.get<{ n: number }>("SELECT count(*) AS n FROM channels WHERE server_id=?", sid)!.n;
     if (n <= 1) throw new DbError("invalid", "a server needs at least one channel");
     this.tx(() => {
-      this.run("DELETE FROM reads WHERE channel_id=?", cid);
-      this.run("DELETE FROM messages WHERE channel_id=?", cid);
+      for (const t of ["reads", "webhooks", "dm_members", "messages"]) this.run(`DELETE FROM ${t} WHERE channel_id=?`, cid);
       this.run("DELETE FROM channels WHERE id=?", cid);
     });
     return sid;

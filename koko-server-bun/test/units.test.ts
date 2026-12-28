@@ -200,6 +200,27 @@ describe("db", () => {
     expect(third).toBeGreaterThan(second);
   });
 
+  test("deleting a channel takes every row that names it", async () => {
+    // Webhooks were the one table left out of the delete, and because this connection enforces foreign keys the
+    // delete did not leave an orphan row: it failed, and the admin was told "internal error" with no way to learn
+    // that a hook on the channel they were removing was the reason.
+    const db = new Db(":memory:");
+    await db.register("alice", "correct-horse");
+    const uid = db.uidOf("alice")!;
+    const sid = db.createServer(uid, "home");
+    const keep = db.state(uid).servers[0]!.channels[0]!.id;
+    const doomed = db.createChannel(uid, sid, "doomed");
+    const [first] = db.insertMessage(uid, doomed, "c1", "a message", null);
+    db.markRead(uid, doomed, first.id);
+    db.createWebhook(uid, doomed, "deploybot");
+    db.run("INSERT INTO dm_members(channel_id,user_id) VALUES(?,?)", doomed, uid);
+    const count = (t: string) => db.get<{ n: number }>(`SELECT count(*) AS n FROM ${t} WHERE channel_id=?`, doomed)!.n;
+    expect([count("messages"), count("reads"), count("webhooks"), count("dm_members")]).toEqual([1, 1, 1, 1]);
+    expect(() => db.deleteChannel(uid, doomed)).not.toThrow();
+    expect([count("messages"), count("reads"), count("webhooks"), count("dm_members")]).toEqual([0, 0, 0, 0]);
+    expect(db.state(uid).servers[0]!.channels.map((c) => c.id)).toEqual([keep]);
+  });
+
   test("an old database is rebuilt so its ids stop repeating", async () => {
     const path = `${process.env.TMPDIR ?? "/tmp"}/koko-old-${Math.random().toString(36).slice(2)}.db`;
     const raw = new Database(path);

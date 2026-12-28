@@ -7,6 +7,18 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * "internal error" is where a bug goes to become invisible: the person who hit it cannot tell whether they did
+ * something wrong or the server did. A database constraint that reaches the client names itself instead. The log
+ * keeps the raw text.
+ */
+export function saysWhatFailed(raw: string): string {
+  if (raw.includes("FOREIGN KEY constraint failed")) return "the server could not finish that: a record still points at something that is being removed";
+  if (raw.includes("UNIQUE constraint failed")) return "the server could not finish that: that value is already taken";
+  if (raw.includes("NOT NULL constraint failed")) return "the server could not finish that: something required was missing";
+  return "internal error";
+}
+
 export function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
   if (e instanceof DbError) {
@@ -16,7 +28,7 @@ export function toApiError(e: unknown): ApiError {
       case "not_found": return new ApiError(404, "not found");
       case "forbidden": return new ApiError(403, "forbidden");
       case "auth": return new ApiError(401, "invalid username or password");
-      default: console.error("internal error:", e.message); return new ApiError(500, "internal error");
+      default: console.error("internal error:", e.message); return new ApiError(500, saysWhatFailed(e.message));
     }
   }
   console.error("internal error:", e);

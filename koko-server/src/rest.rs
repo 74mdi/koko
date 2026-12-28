@@ -29,9 +29,37 @@ impl From<DbError> for ApiError {
             DbError::Auth => ApiError(StatusCode::UNAUTHORIZED, "invalid username or password".into()),
             DbError::Internal(m) => {
                 eprintln!("internal error: {m}");
-                ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into())
+                ApiError(StatusCode::INTERNAL_SERVER_ERROR, says_what_failed(&m))
             }
         }
+    }
+}
+
+/// "internal error" is where a bug goes to become invisible: the person who hit it cannot tell whether they did
+/// something wrong or the server did. A database constraint that reaches the client names itself instead, and the
+/// log keeps the raw text. Nothing here quotes SQL back to the caller.
+fn says_what_failed(raw: &str) -> String {
+    let said = if raw.contains("FOREIGN KEY constraint failed") {
+        "a record still points at something that is being removed"
+    } else if raw.contains("UNIQUE constraint failed") {
+        "that value is already taken"
+    } else if raw.contains("NOT NULL constraint failed") {
+        "something required was missing"
+    } else {
+        return "internal error".into();
+    };
+    format!("the server could not finish that: {said}")
+}
+
+#[cfg(test)]
+mod says_what_failed_tests {
+    use super::says_what_failed;
+
+    #[test]
+    fn a_constraint_names_itself_and_anything_else_stays_generic() {
+        assert!(says_what_failed("FOREIGN KEY constraint failed").contains("still points at"));
+        assert!(says_what_failed("UNIQUE constraint failed: users.username").contains("already taken"));
+        assert_eq!(says_what_failed("disk I/O error"), "internal error");
     }
 }
 
