@@ -19,10 +19,13 @@ object Push {
 
     /** Registers with the user's chosen distributor. Returns false when none is installed. */
     fun register(ctx: Context): Boolean {
-        val ds = UnifiedPush.getDistributors(ctx)
+        // A missing or broken distributor app is normal; it must not take the app down with it.
+        val ds = runCatching { UnifiedPush.getDistributors(ctx) }.getOrNull() ?: return false
         if (ds.isEmpty()) return false
-        if (UnifiedPush.getSavedDistributor(ctx) == null) UnifiedPush.saveDistributor(ctx, ds.first())
-        UnifiedPush.registerApp(ctx)
+        runCatching {
+            if (UnifiedPush.getSavedDistributor(ctx) == null) UnifiedPush.saveDistributor(ctx, ds.first())
+            UnifiedPush.registerApp(ctx)
+        }.onFailure { Log.w(TAG, "register failed: $it") }
         return true
     }
 
