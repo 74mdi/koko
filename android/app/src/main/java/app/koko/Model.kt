@@ -97,7 +97,16 @@ class Model(private val app: App) : ViewModel() {
     }
 
     /** The generated errors print as "reason=...", show only the reason. */
-    private fun clean(e: Exception): String? = e.message?.removePrefix("reason=")
+    private fun clean(e: Exception): String? {
+        val m = e.message?.removePrefix("reason=")?.trim() ?: return null
+        // The server answers in codes. A person reading the sheet gets a sentence.
+        return when (m.lowercase()) {
+            "forbidden" -> "you are not allowed to do that"
+            "unauthorized" -> "sign in again"
+            "conflict" -> "that name is taken"
+            else -> m
+        }
+    }
 
     private fun refresh() { state = core.state(); online = core.isOnline() }
 
@@ -230,8 +239,11 @@ class Model(private val app: App) : ViewModel() {
     }
 
     /** Runs a server call, shows its error in the notice bar, and refreshes state after. */
-    fun act(done: () -> Unit = {}, call: suspend () -> Unit) = viewModelScope.launch {
-        try { call(); refresh(); done() } catch (e: Exception) { error = clean(e) }
+    fun act(inWords: ((String) -> String)? = null, done: () -> Unit = {}, call: suspend () -> Unit) = viewModelScope.launch {
+        try { call(); refresh(); done() } catch (e: Exception) {
+            val m = clean(e)
+            error = if (m != null && inWords != null) inWords(m) else m
+        }
     }
 
     suspend fun memberInfo(server: Long, name: String): FfiMemberInfo = core.memberInfo(server, name)
@@ -253,12 +265,12 @@ class Model(private val app: App) : ViewModel() {
 
     fun createServer(name: String) {
         pending = "create"
-        act { landOn(core.createServer(name)) }.invokeOnCompletion { pending = null }
+        act(inWords = { if (it == "that name is taken") "a server with that name is already here" else it }) { landOn(core.createServer(name)) }.invokeOnCompletion { pending = null }
     }
 
     fun joinWithCode(code: String) {
         pending = "join"
-        act { landOn(core.joinServer(code)) }.invokeOnCompletion { pending = null }
+        act(inWords = { if (it == "not found") "no server has that invite code" else it }) { landOn(core.joinServer(code)) }.invokeOnCompletion { pending = null }
     }
 
     fun startDm(name: String) = act { open(core.openDm(name)); dmMode = true; newMessageOpen = false }
