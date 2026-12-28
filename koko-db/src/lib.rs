@@ -333,7 +333,9 @@ impl Db {
     pub fn search_users(&self, prefix: &str, limit: usize) -> Vec<String> {
         let p = prefix.trim().trim_start_matches('@').to_lowercase();
         let c = self.c();
-        let Ok(mut st) = c.prepare("SELECT username FROM users WHERE instr(username, ?1)=1 ORDER BY username LIMIT ?2") else { return vec![] };
+        // A webhook's bot account is a way in for a script, not a person: it must not turn up as a
+        // mention or as someone to open a DM with. Bots carry the password marker '!'.
+        let Ok(mut st) = c.prepare("SELECT username FROM users WHERE pass<>'!' AND instr(username, ?1)=1 ORDER BY username LIMIT ?2") else { return vec![] };
         st.query_map(rusqlite::params![p, limit as i64], |r| r.get::<_, String>(0)).map(|it| it.filter_map(|x| x.ok()).collect()).unwrap_or_default()
     }
 
@@ -500,6 +502,10 @@ impl Db {
     pub fn open_dm(&self, uid: i64, other: &str) -> R<(i64, i64)> {
         let o = self.uid_of(other).ok_or(DbError::NotFound)?;
         let mut c = self.c();
+        // A bot cannot read a DM, so a DM to one is a dead channel. Say the user is not there.
+        if c.query_row("SELECT pass FROM users WHERE id=?", [o], |r| r.get::<_, String>(0)).map(|p| p == "!").unwrap_or(false) {
+            return Err(DbError::NotFound);
+        }
         // A DM with yourself is a notes-to-self channel: one member row. Match only single-member channels for it.
         let existing: Option<i64> = if o == uid {
             c.query_row("SELECT a.channel_id FROM dm_members a WHERE a.user_id=?1 AND (SELECT COUNT(*) FROM dm_members z WHERE z.channel_id=a.channel_id)=1", [uid], |r| r.get(0)).optional()?
@@ -873,6 +879,22 @@ mod tests {
         assert!(d.join(b, &two).is_err());
         assert!(d.join(b, &three).is_err());
         assert!(matches!(d.delete_invites(b, sid, None), Err(DbError::Forbidden)), "a plain member cannot revoke");
+    }
+
+    #[test]
+    fn a_bot_is_not_someone_you_can_mention_or_message() {
+        let d = db();
+        d.register("alice", "password1").unwrap();
+        let a = d.uid_of("alice").unwrap();
+        let sid = d.create_server(a, "Home").unwrap();
+        let cid = d.state(a).unwrap().servers[0].channels[0].id;
+        d.create_webhook(a, cid, "deploybot").unwrap();
+        assert!(d.search_users("dep", 8).is_empty(), "a bot is not a mention suggestion");
+        assert!(matches!(d.open_dm(a, "deploybot"), Err(DbError::NotFound)), "a bot cannot be messaged");
+        assert!(d.search_users("ali", 8).contains(&"alice".to_string()), "people are still found");
+        d.delete_webhook(a, 1).unwrap();
+        assert!(d.search_users("dep", 8).is_empty(), "and still not after the hook is deleted");
+        let _ = sid;
     }
 
     #[test]
