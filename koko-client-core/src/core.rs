@@ -226,13 +226,36 @@ impl Inner {
     async fn refresh_state(self: &Arc<Self>) {
         let Some(s) = self.session() else { return };
         match self.blocking(move || rest::state(&s.server, &s.token)).await {
-            Ok(st) => {
+            Ok(mut st) => {
+                self.settle_foreground(&mut st);
                 self.save_state(&st);
                 *lock(&self.state) = Some(st);
                 self.emit(Event::StateChanged);
             }
             Err(CoreError::Auth(_)) => self.sign_out_local("Your session ended. Sign in again."),
             Err(_) => {}
+        }
+    }
+
+    /// The channel on screen is read. A state that was built before our read landed still counts it,
+    /// which leaves a badge on the channel the user is looking at and never clears by itself, so
+    /// clear it here and send the read again for the server's own count.
+    fn settle_foreground(&self, st: &mut State) {
+        let Some(fg) = *lock(&self.foreground) else { return };
+        let mut stale = false;
+        for s in &mut st.servers {
+            for c in &mut s.channels {
+                if c.id == fg && c.unread > 0 { c.unread = 0; stale = true; }
+            }
+        }
+        for d in &mut st.dms {
+            if d.id == fg && d.unread > 0 { d.unread = 0; stale = true; }
+        }
+        if stale {
+            let newest = self.cache.newest_id(fg);
+            if newest > 0 {
+                self.frame(ClientMsg::Read { channel_id: fg, message_id: newest });
+            }
         }
     }
 
