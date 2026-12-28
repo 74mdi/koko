@@ -388,9 +388,14 @@ jobs:
             # Merge, never regenerate: every line that is not the macOS one keeps its exact bytes and its
             # place, and the macOS line is dropped and appended. No sort, because sorting moves lines that
             # are already right and would make an untouched file look changed.
+            # Replace the line where it stands; append only if there was none. Appending moves it to the end,
+            # which makes a file whose contents did not change look changed to anyone comparing.
             hash=$(sha256sum koko-client-macos | cut -d' ' -f1)
-            grep -v '  koko-client-macos$' "sums/SHA256SUMS" > sums/SHA256SUMS.new || true
-            printf '%s  koko-client-macos\n' "$hash" >> sums/SHA256SUMS.new
+            awk -v line="$hash  koko-client-macos" '
+              $0 ~ /  koko-client-macos$/ { print line; seen = 1; next }
+              { print }
+              END { if (!seen) print line }
+            ' "sums/SHA256SUMS" > sums/SHA256SUMS.new
             mv sums/SHA256SUMS.new sums/SHA256SUMS
             gh release upload "$TAG" sums/SHA256SUMS --clobber
           else
