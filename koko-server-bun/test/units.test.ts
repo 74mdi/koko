@@ -208,6 +208,8 @@ describe("db", () => {
         "CREATE TABLE servers(id INTEGER PRIMARY KEY, name TEXT NOT NULL);" +
         "CREATE TABLE channels(id INTEGER PRIMARY KEY, server_id INTEGER REFERENCES servers(id), name TEXT NOT NULL);" +
         "INSERT INTO users(id,username,pass,created) VALUES(1,'alice','x',0);" +
+        "CREATE TABLE members(server_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role INTEGER NOT NULL, PRIMARY KEY(server_id,user_id));" +
+        "INSERT INTO members(server_id,user_id,role) VALUES(1,1,0);" +
         "INSERT INTO servers(id,name) VALUES(1,'old');" +
         "INSERT INTO channels(id,server_id,name) VALUES(7,1,'old-channel');",
     );
