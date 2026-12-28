@@ -6,7 +6,7 @@ import android.content.Context
 import android.os.Build
 
 /** How the previous process ended, as the OS recorded it. */
-data class LastExit(val at: Long, val crashed: Boolean, val text: String)
+data class Exit(val at: Long, val crashed: Boolean, val text: String)
 
 /**
  * The system's own record of the last exit (Android 11+), so the crash guard counts real crashes
@@ -39,7 +39,7 @@ object LastExit {
     }
 
     /** The newest exit after [since], or null when there is none or the OS keeps no record. */
-    fun since(ctx: Context, since: Long): LastExit? {
+    fun since(ctx: Context, since: Long): Exit? {
         if (!supported()) return null
         val am = ctx.getSystemService(ActivityManager::class.java) ?: return null
         val list = runCatching { am.getHistoricalProcessExitReasons(ctx.packageName, 0, 4) }.getOrNull() ?: return null
@@ -51,6 +51,6 @@ object LastExit {
             last.description?.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
             if (!trace.isNullOrBlank()) append("\n").append(trace)
         }
-        return LastExit(last.timestamp, isCrash(last.reason), text)
+        return Exit(last.timestamp, isCrash(last.reason), text)
     }
 }
