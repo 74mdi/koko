@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UserNotifications
 
 extension Notification.Name {
@@ -11,7 +12,23 @@ final class Listener: EventListener {
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .kokoEvent, object: nil, userInfo: ["event": event])
             if case let .notify(channelId, _, author, content, _, _) = event { Alerts.show(channelId: channelId, author: author, content: content) }
+            if case let .signedOut(reason) = event { Session.ended(reason: reason) }
         }
+    }
+}
+
+/// A session that ends by itself must not leave the last conversation on screen. The core clears its own cache -
+/// messages, outbox and the stored token - before it reports the end, but each screen holds its own copy of what it
+/// was showing and only reloads on a message event, so the screen would keep the previous account's conversation
+/// readable until someone navigated away or the app restarted. Handing a phone over and letting the session expire
+/// would leave it there. Signing out by hand already rebuilds the root; this does the same for the event, and says
+/// why on the login screen.
+enum Session {
+    static func ended(reason: String) {
+        guard let win = UIApplication.shared.keyWindow else { return }
+        let login = LoginViewController()
+        login.endedReason = reason
+        win.rootViewController = UINavigationController(rootViewController: login)
     }
 }
 

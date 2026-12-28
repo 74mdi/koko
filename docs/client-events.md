@@ -19,7 +19,7 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 | --- | --- | --- | --- |
 | `Connected` | handled - the header's dot and the composer's state follow it | handled | **not handled** - the iOS app shows no connection state anywhere |
 | `Disconnected` | handled | handled | **not handled** - same reason |
-| `SignedOut` | handled - the stored session is cleared and the reason shown | handled | **not handled** - a session the server ends leaves the screen as it was |
+| `SignedOut` | handled - the stored session is cleared and the reason shown | handled | handled - the root is rebuilt as the login screen with the reason, so a session that ends by itself does not leave the last conversation on screen (v4.3.23) |
 | `StateChanged` | handled - reloads the state | handled | handled - the channel list reloads |
 | `MessagesChanged` | handled - reloads the open channel | handled | handled - the open chat reloads |
 | `OutboxChanged` | handled - reloads the open channel | **not handled, deliberately** - the list reloads on `MessagesChanged`, and an outbox change is always followed by one | handled - the open chat reloads |
