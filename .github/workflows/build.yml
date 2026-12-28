@@ -334,34 +334,24 @@ jobs:
         run: |
           set -eu
           mkdir -p out
-          required() {
-            test -f "$1" || { echo "::error::missing $1 - not publishing a release without it"; exit 1; }
-            cp "$1" "out/$2"
-          }
-          # Not seen to fire yet: no run has been without one of these files, so treat this as the intended
-          # behaviour, not as proof. The first release that loses a required artifact is its test.
-          required dist/koko-server-linux/koko-server out/koko-server-linux-x86_64
-          required dist/koko-desktop-linux/koko-client out/koko-client-linux-x86_64
-          required dist/koko-desktop-windows/koko-client.exe out/koko-client-windows.exe
-          required dist/koko-ipa-unsigned/koko-unsigned.ipa out/koko-unsigned.ipa
-          find dist/koko-apk -name '*.apk' -exec cp {} out/ \;
-          ls out/*.apk > /dev/null || { echo "::error::no APK - not publishing a release without it"; exit 1; }
-
-          pending=""
-          optional() {
-            if [ -f "$1" ]; then cp "$1" "out/$2"; else pending="${pending}- \`$2\` is pending: the build did not produce it for this tag. $3"$'\n'; fi
-          }
-          optional dist/koko-desktop-macos/koko-client koko-client-macos "Re-run this workflow by hand with this tag in \`attach_macos_to\` and it is attached to this release."
-          optional dist/koko-desktop-windows7/koko-client.exe koko-client-windows7.exe "The Windows 7 build did not run or did not finish for this tag."
-          for f in dist/koko-pkg-deb/*.deb dist/koko-pkg-rpm/*.rpm dist/koko-pkg-appimage/*.AppImage dist/koko-pkg-flatpak/*.flatpak dist/koko-pkg-windows/*.exe; do
-            if [ -f "$f" ]; then cp "$f" out/; else pending="${pending}- \`$(basename "$(dirname "$f")")\` produced nothing for this tag."$'\n'; fi
-          done
+          # Copies are tolerant: the check that decides what a release cannot ship without is the script, so
+          # the same code runs here and by hand (scripts/release-assets.sh dir out).
+          cp -f dist/koko-server-linux/koko-server out/koko-server-linux-x86_64 || true
+          cp -f dist/koko-desktop-linux/koko-client out/koko-client-linux-x86_64 || true
+          cp -f dist/koko-desktop-windows/koko-client.exe out/koko-client-windows.exe || true
+          cp -f dist/koko-desktop-macos/koko-client out/koko-client-macos || true
+          cp -f dist/koko-ipa-unsigned/koko-unsigned.ipa out/koko-unsigned.ipa || true
+          cp -f dist/koko-desktop-windows7/koko-client.exe out/koko-client-windows7.exe || true
+          cp -f dist/koko-pkg-deb/*.deb dist/koko-pkg-rpm/*.rpm out/ 2>/dev/null || true
+          cp -f dist/koko-pkg-appimage/*.AppImage dist/koko-pkg-flatpak/*.flatpak out/ 2>/dev/null || true
+          cp -f dist/koko-pkg-windows/*.exe out/ 2>/dev/null || true
+          find dist/koko-apk -name '*.apk' -exec cp {} out/ \; 2>/dev/null || true
           cp packaging/arch/koko-bin/PKGBUILD out/PKGBUILD-koko-bin
           cp packaging/arch/koko/PKGBUILD out/PKGBUILD-koko
-          cd out && sha256sum * > SHA256SUMS && ls -l
-          cd ..
-          if [ -n "$pending" ]; then
-            printf 'Not every artifact built for this tag:\n\n%b\n' "$pending" > release-body.md
+          scripts/release-assets.sh dir out --pending pending.md
+          ( cd out && sha256sum * > SHA256SUMS && ls -l )
+          if [ -s pending.md ]; then
+            { echo 'Not every artifact built for this tag:'; echo; cat pending.md; } > release-body.md
           else
             echo 'Every artifact built for this tag.' > release-body.md
           fi
