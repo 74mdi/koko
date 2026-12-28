@@ -105,6 +105,12 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
         val dotDesc = if (dm) (if (personOnline) "online" else "offline") else "offline, messages send when you are back"
         TopBar(if (gone) "this channel is gone" else name, dot, dotDesc, onMenu = onMenu, onSearch = { m.searchOpen = true }, onMembers = if (compact && server != null) ({ m.membersOf = server.id }) else null, onSettings = { m.settingsOpen = true })
         (m.notice ?: m.error)?.let { Notice(it) { m.notice = null; m.error = null } }
+        // No composer here to give the words back to, so they stay on the screen instead of going with the notice.
+        if (gone) m.failedText?.let { words ->
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2).padding(12.dp)) {
+                KText("not sent: $words", KokoType.sm, c.ink, Modifier.fillMaxWidth())
+            }
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val fs = LocalDensity.current.fontScale
             val longest = remember(rows) { rows.maxOfOrNull { it.msg.author.length } ?: 4 }
@@ -304,7 +310,7 @@ private fun InviteChip(onJoin: () -> Unit) {
 private fun Composer(m: Model, name: String, members: List<String>, iAmAdmin: Boolean) {
     val c = Koko.colors
     val channelId = m.channelId ?: return
-    var tfv by remember(channelId) { mutableStateOf((m.drafts[channelId] ?: "").let { TextFieldValue(it, TextRange(it.length)) }) }
+    var tfv by remember(channelId, m.failedText) { mutableStateOf((m.drafts[channelId] ?: "").let { TextFieldValue(it, TextRange(it.length)) }) }
     fun set(text: String) { tfv = TextFieldValue(text, TextRange(text.length)); if (text.isEmpty()) m.drafts.remove(channelId) else m.drafts[channelId] = text }
     LaunchedEffect(m.editing) { m.editing?.let { set(it.content) } }
     var lastTyping by remember { mutableStateOf(0L) }
