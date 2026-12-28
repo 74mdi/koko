@@ -16,6 +16,17 @@ class UpdaterTest {
         assertFalse(Updater.newer("v4.2", "4.2.0"))
     }
 
+    @Test fun aBuildWhoseVersionCannotBeReadIsNeverToldToUpdate() {
+        // A dispatch build carries its branch name as versionName. It must not be offered any release.
+        assertFalse(Updater.newer("v4.3.14", "main"))
+        assertFalse(Updater.newer("v4.3.14", ""))
+        assertFalse(Updater.newer("v4.3.14", "4.3.x"))
+        assertTrue(Updater.newer("v4.3.15", "4.3.14"))
+        assertTrue(Updater.isVersion("4.3.14"))
+        assertTrue(Updater.isVersion("v4.3.14-rc1"))
+        assertFalse(Updater.isVersion("main"))
+    }
+
     @Test fun hashIsReadFromTheSumsFile() {
         val sums = "AAA111  koko-4.2.5.deb\nbbb222 *app-release.apk\nccc333  other\n"
         assertEquals("bbb222", Updater.hashFor(sums, "app-release.apk"))
