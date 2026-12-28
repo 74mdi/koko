@@ -817,7 +817,12 @@ impl Db {
         Ok(sid)
     }
 
-    /// Admins and owners delete a server channel and its messages. A server keeps at least one channel.
+    /// Admins and owners delete a server channel and everything that names it. A server keeps at least one
+    /// channel. Four tables carry a channel id - messages, reads, webhooks and dm_members - and every one of them
+    /// loses its rows here, in the same transaction, before the channel itself goes. Webhooks used to be left out,
+    /// and because this connection enforces foreign keys the channel delete then failed outright: an admin was told
+    /// "internal error" and had no way to learn that a webhook was the reason. Deleting a channel means the
+    /// contents are gone, so nothing may survive it in a table keyed by its id.
     pub fn delete_channel(&self, uid: i64, cid: i64) -> R<i64> {
         let mut c = self.c();
         let sid = Self::channel_admin(&c, uid, cid)?;
@@ -826,8 +831,9 @@ impl Db {
             return Err(DbError::Invalid("a server needs at least one channel".into()));
         }
         let tx = c.transaction()?;
-        tx.execute("DELETE FROM reads WHERE channel_id=?", [cid])?;
-        tx.execute("DELETE FROM messages WHERE channel_id=?", [cid])?;
+        for t in ["reads", "webhooks", "dm_members", "messages"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE channel_id=?"), [cid])?;
+        }
         tx.execute("DELETE FROM channels WHERE id=?", [cid])?;
         tx.commit()?;
         Ok(sid)
@@ -944,6 +950,42 @@ mod tests {
         d.delete_server(uid, s2, "srv2").unwrap();
         let s3 = d.create_server(uid, "srv3").unwrap();
         assert!(s3 > s2, "server id went backwards or repeated: {s2} then {s3}");
+    }
+
+    /// Deleting a channel takes its rows with it, in every table that names it. Webhooks were the one left out,
+    /// and with foreign keys enforced the channel delete did not leave an orphan: it failed, and the person who
+    /// asked was told "internal error" with no way to learn that a webhook was the reason.
+    #[test]
+    fn deleting_a_channel_takes_every_row_that_names_it() {
+        let d = db();
+        d.register("alice", "password123").unwrap();
+        let uid = d.uid_of("alice").unwrap();
+        let sid = d.create_server(uid, "srv").unwrap();
+        let cid = d.create_channel(uid, sid, "doomed").unwrap();
+        let (first, _) = d.insert_message(uid, cid, "c1", "a message", None).unwrap();
+        d.mark_read(uid, cid, first.id).unwrap();
+        d.create_webhook(uid, cid, "deploybot").unwrap();
+        // A dm_members row on a server channel is not something the API creates, so plant it directly. The
+        // connection is dropped before the delete: holding it would keep the delete's transaction waiting.
+        {
+            let c = d.c();
+            c.execute("INSERT INTO dm_members(channel_id,user_id) VALUES(?,?)", [cid, uid]).unwrap();
+            let count = |t: &str| -> i64 {
+                c.query_row(&format!("SELECT count(*) FROM {t} WHERE channel_id=?"), [cid], |r| r.get(0)).unwrap()
+            };
+            assert_eq!((count("messages"), count("reads"), count("webhooks"), count("dm_members")), (1, 1, 1, 1));
+        }
+        d.delete_channel(uid, cid).unwrap();
+        let c = d.c();
+        let count = |t: &str| -> i64 {
+            c.query_row(&format!("SELECT count(*) FROM {t} WHERE channel_id=?"), [cid], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(
+            (count("messages"), count("reads"), count("webhooks"), count("dm_members")),
+            (0, 0, 0, 0),
+            "a row that names the channel outlived it"
+        );
+        assert!(c.query_row("SELECT 1 FROM channels WHERE id=?", [cid], |r| r.get::<_, i64>(0)).optional().unwrap().is_none());
     }
 
 
