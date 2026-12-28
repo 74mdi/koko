@@ -112,13 +112,17 @@ fun ServerSettingsSheet(m: Model, serverId: Long) {
         }
         Section("Channels") {
             for (ch in s.channels) {
-                if (admin) EditRow("#", ch.name, { n -> m.act { m.core.renameChannel(ch.id, n) } }, { m.act { if (m.channelId == ch.id) m.open(null); m.core.deleteChannel(ch.id) } })
-                if (admin && s.categories.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val placed = s.categories.any { it.id == ch.category }
-                    Chip("none", !placed) { if (placed) m.act { m.core.setChannelCategory(ch.id, null) } }
-                    for (cat in s.categories.asReversed()) Chip(cat.name, ch.category == cat.id) { if (ch.category != cat.id) m.act { m.core.setChannelCategory(ch.id, cat.id) } }
-                }
-                else Label("# ${ch.name}", KokoType.base, c.ink, Modifier.heightIn(min = COMPACT).padding(top = 8.dp))
+                // An admin edits the channel in place; everyone else just reads its name. The read-only
+                // label used to hang off the category-chips branch, so an admin on a server with no
+                // categories saw every channel twice, once as a box and once as a plain line.
+                if (admin) {
+                    EditRow("#", ch.name, { n -> m.act { m.core.renameChannel(ch.id, n) } }, { m.act { if (m.channelId == ch.id) m.open(null); m.core.deleteChannel(ch.id) } })
+                    if (s.categories.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val placed = s.categories.any { it.id == ch.category }
+                        Chip("none", !placed) { if (placed) m.act { m.core.setChannelCategory(ch.id, null) } }
+                        for (cat in s.categories.asReversed()) Chip(cat.name, ch.category == cat.id) { if (ch.category != cat.id) m.act { m.core.setChannelCategory(ch.id, cat.id) } }
+                    }
+                } else Label("# ${ch.name}", KokoType.base, c.ink, Modifier.heightIn(min = COMPACT).padding(top = 8.dp))
             }
             if (admin) AddRow("new channel") { n -> m.act { m.core.createChannel(s.id, n) } }
         }
@@ -220,7 +224,9 @@ fun AddServerSheet(m: Model) {
     var name by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { m.error = null }
-    Sheet("add a server", "plus", { m.addServerOpen = false }) {
+    // The error is shown inside this sheet, so it must not outlive it: the chat screen renders the same
+    // field as a banner, and a failed join left "no server has that invite code" hanging over the channel.
+    Sheet("add a server", "plus", { m.addServerOpen = false; m.error = null }) {
         Section("Create a server") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextBox(name, { name = it }, "server name", Modifier.weight(1f), onDone = { if (name.isNotBlank()) m.createServer(name.trim()) })
