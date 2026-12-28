@@ -108,6 +108,9 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
                 }
             }
             if (rows.isEmpty() && m.loadingFirst) Skeleton()
+            else if (rows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                KText("no messages yet", KokoType.sm, c.ink3)
+            }
             if (away) Box(
                 Modifier.align(Alignment.BottomEnd).padding(12.dp).size(COMPACT).clip(RoundedCornerShape(Koko.shape.md.dp))
                     .background(c.surface2).border(1.dp, c.line, RoundedCornerShape(Koko.shape.md.dp))

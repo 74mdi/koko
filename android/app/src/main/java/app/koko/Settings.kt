@@ -150,6 +150,8 @@ fun AppearanceSheet(m: Model) {
         Toggle("Stay connected after I close the app", m.stayConnected) { m.changeStayConnected(it) }
         Note("With this off, swiping Koko away disconnects you, so you show as offline and get no notifications until you open it again.")
         CrashSection(ctx)
+        val version = remember { runCatching { Updater.currentVersion(ctx) }.getOrDefault("unknown") }
+        Label("koko $version", KokoType.xs, c.ink3, Modifier.padding(top = 12.dp, bottom = 4.dp))
     }
 }
 
@@ -161,6 +163,8 @@ private fun CrashSection(ctx: android.content.Context) {
     var crash by remember { mutableStateOf(log.text()) }
     var copied by remember { mutableStateOf(false) }
     val text = crash ?: return
+    // The report starts with what it was running, so a pasted crash names the build it came from.
+    val report = remember(text) { "koko ${runCatching { Updater.currentVersion(ctx) }.getOrDefault("unknown")} on Android ${android.os.Build.VERSION.RELEASE}\n\n$text" }
     Group("Last crash")
     Note("Koko crashed the last time it started. This is what it said, kept on this device; copy it and send it so the cause can be fixed.")
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2).padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -169,7 +173,7 @@ private fun CrashSection(ctx: android.content.Context) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextAction(if (copied) "copied" else "copy", {
             val clip = ctx.getSystemService(android.content.ClipboardManager::class.java)
-            clip?.setPrimaryClip(android.content.ClipData.newPlainText("koko crash", text))
+            clip?.setPrimaryClip(android.content.ClipData.newPlainText("koko crash", report))
             copied = true
         }, primary = true)
         Spacer(Modifier.width(4.dp))
