@@ -213,8 +213,13 @@ describe("db", () => {
     const [first] = db.insertMessage(uid, doomed, "c1", "a message", null);
     db.markRead(uid, doomed, first.id);
     db.createWebhook(uid, doomed, "deploybot");
-    db.run("INSERT INTO dm_members(channel_id,user_id) VALUES(?,?)", doomed, uid);
-    const count = (t: string) => db.get<{ n: number }>(`SELECT count(*) AS n FROM ${t} WHERE channel_id=?`, doomed)!.n;
+    // No public method creates a dm_members row on a server channel, so plant one with the private helpers.
+    const raw = db as unknown as {
+      run: (sql: string, ...p: (string | number | null)[]) => unknown;
+      get: <T>(sql: string, ...p: (string | number | null)[]) => T | null;
+    };
+    raw.run("INSERT INTO dm_members(channel_id,user_id) VALUES(?,?)", doomed, uid);
+    const count = (t: string) => raw.get<{ n: number }>(`SELECT count(*) AS n FROM ${t} WHERE channel_id=?`, doomed)!.n;
     expect([count("messages"), count("reads"), count("webhooks"), count("dm_members")]).toEqual([1, 1, 1, 1]);
     expect(() => db.deleteChannel(uid, doomed)).not.toThrow();
     expect([count("messages"), count("reads"), count("webhooks"), count("dm_members")]).toEqual([0, 0, 0, 0]);
