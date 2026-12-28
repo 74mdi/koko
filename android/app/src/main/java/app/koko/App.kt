@@ -29,13 +29,19 @@ class App : Application(), EventListener {
                 get() = gp.getBoolean("pending", false)
                 set(v) { gp.edit().putBoolean("pending", v).commit() }
         })
-        val log = filesDir.resolve("last-crash.txt")
+        val log = CrashLog(filesDir)
         val prior = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            runCatching { log.writeText("${t.name}\n${e.stackTraceToString()}") }
+            log.writeKotlin("${t.name}\n${e.stackTraceToString()}")
             prior?.uncaughtException(t, e)
         }
-        val recovery = guard.begin()
+        // How the last process ended decides whether this start is a strike. The system's record is
+        // exact from Android 11 (a crash, an ANR, a low-memory kill); older devices fall back to
+        // counting launches that never reached stable.
+        val exit = LastExit.since(this, gp.getLong("exit_at", 0L))
+        if (exit != null) gp.edit().putLong("exit_at", exit.at).commit()
+        if (exit != null && exit.crashed) log.writeKotlin(exit.text)
+        val recovery = if (LastExit.supported()) guard.resume(exit?.crashed == true) else guard.begin()
         recovered = CrashGuard.message(recovery)
         val dir = filesDir.resolve("koko")
         if (recovery != Recovery.NONE) dir.deleteRecursively()

@@ -149,6 +149,31 @@ fun AppearanceSheet(m: Model) {
         Group("Connection")
         Toggle("Stay connected after I close the app", m.stayConnected) { m.changeStayConnected(it) }
         Note("With this off, swiping Koko away disconnects you, so you show as offline and get no notifications until you open it again.")
+        CrashSection(ctx)
+    }
+}
+
+/** The last crash, on this device only, with a copy button so it can be reported. */
+@Composable
+private fun CrashSection(ctx: android.content.Context) {
+    val c = Koko.colors
+    val log = remember { CrashLog(ctx.filesDir) }
+    var crash by remember { mutableStateOf(log.text()) }
+    var copied by remember { mutableStateOf(false) }
+    val text = crash ?: return
+    Group("Last crash")
+    Note("Koko crashed the last time it started. This is what it said, kept on this device; copy it and send it so the cause can be fixed.")
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2).padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Label(CrashLog.head(text), KokoType.xs, c.ink2)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextAction(if (copied) "copied" else "copy", {
+            val clip = ctx.getSystemService(android.content.ClipboardManager::class.java)
+            clip?.setPrimaryClip(android.content.ClipData.newPlainText("koko crash", text))
+            copied = true
+        }, primary = true)
+        Spacer(Modifier.width(4.dp))
+        TextAction("clear", { log.clear(); crash = null; copied = false }, danger = true)
     }
 }
 

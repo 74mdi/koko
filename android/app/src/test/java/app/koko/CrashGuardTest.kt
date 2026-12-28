@@ -36,4 +36,21 @@ class CrashGuardTest {
         assertEquals(0, m.strikes)
         assertNull(CrashGuard.message(Recovery.NONE))
     }
+
+    @Test fun theSystemRecordCountsCrashesOnly() {
+        val m = Mem()
+        assertEquals(Recovery.NONE, CrashGuard(m).resume(true))
+        assertEquals(Recovery.CACHE, CrashGuard(m).resume(true))
+        assertEquals(Recovery.CACHE, CrashGuard(m).resume(true))
+        assertEquals(Recovery.SESSION, CrashGuard(m).resume(true))
+        assertEquals(0, m.strikes)
+    }
+
+    @Test fun closingTheAppByHandClearsTheCount() {
+        val m = Mem()
+        CrashGuard(m).resume(true)
+        assertEquals(Recovery.NONE, CrashGuard(m).resume(false))
+        assertEquals(0, m.strikes)
+        assertEquals(Recovery.NONE, CrashGuard(m).resume(true))
+    }
 }

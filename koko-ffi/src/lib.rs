@@ -276,12 +276,31 @@ pub struct KokoCore {
     listener_started: Mutex<bool>,
 }
 
+/// The release profile aborts on a panic, so the app's own crash handler never sees one. This writes
+/// the message and the place to `rust-panic.txt` in the cache directory first, where the app reads it
+/// back and shows it in settings. Installed once per process, on the first open.
+fn log_panics(data_dir: Option<&str>) {
+    let Some(dir) = data_dir else { return };
+    let path = std::path::Path::new(dir).join("rust-panic.txt");
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(move || {
+        let prior = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_else(|| "unknown".into());
+            let msg = info.payload_as_str().unwrap_or("panic");
+            let _ = std::fs::write(&path, format!("{at}\n{msg}\n"));
+            prior(info);
+        }));
+    });
+}
+
 #[uniffi::export]
 impl KokoCore {
     /// `data_dir` holds the SQLite cache. With `persist_token` false the token never touches disk;
     /// Android keeps it in a Keystore-backed store and calls `restore_session`.
     #[uniffi::constructor]
     pub fn open(data_dir: Option<String>, persist_token: bool) -> Result<Arc<Self>, FfiError> {
+        log_panics(data_dir.as_deref());
         let core = core::Core::open(data_dir.as_deref(), persist_token)?;
         Ok(Arc::new(KokoCore { core, listener_started: Mutex::new(false) }))
     }
