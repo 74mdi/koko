@@ -96,17 +96,30 @@ class Model(private val app: App) : ViewModel() {
         typingJob = viewModelScope.launch { kotlinx.coroutines.delay(3000); typing = null }
     }
 
-    /** The generated errors print as "reason=...", show only the reason. */
-    private fun clean(e: Exception): String? {
-        val m = e.message?.removePrefix("reason=")?.trim() ?: return null
-        // The server answers in codes. A person reading the sheet gets a sentence.
-        return when (m.lowercase()) {
-            "forbidden" -> "you are not allowed to do that"
-            "unauthorized" -> "sign in again"
-            "conflict" -> "that name is taken"
-            else -> m
-        }
+    /**
+     * The server answers in codes, and every code gets a sentence here.
+     *
+     * When the server grows a new code and nobody adds a line, the code must not reach a person raw:
+     * a bare word with no spaces falls to the vague default, which is visible in a screenshot and
+     * gets fixed, where "forbidden" in the middle of a sentence looks like the app's own words.
+     */
+    private val serverWords = mapOf(
+        "forbidden" to "you are not allowed to do that",
+        "unauthorized" to "sign in again",
+        "conflict" to "that name is taken",
+        "not found" to "that is not there any more",
+        "internal" to "the server had a problem",
+    )
+
+    /** A sentence for a server answer: the table first, a real sentence as written, a bare code as the default. */
+    private fun words(raw: String): String {
+        val m = raw.trim()
+        serverWords[m.lowercase()]?.let { return it }
+        return if (m.isNotEmpty() && m.none { it.isWhitespace() } && m.length <= 24) "something went wrong" else m
     }
+
+    /** The generated errors print as "reason=...", show only the reason. */
+    private fun clean(e: Exception): String? = e.message?.removePrefix("reason=")?.let { words(it) }
 
     private fun refresh() { state = core.state(); online = core.isOnline() }
 
@@ -242,8 +255,8 @@ class Model(private val app: App) : ViewModel() {
     fun act(inWords: ((String) -> String)? = null, done: () -> Unit = {}, call: suspend () -> Unit) = viewModelScope.launch {
         // A successful action makes the last failure stale; leaving it up shows an error for something that worked.
         try { call(); error = null; refresh(); done() } catch (e: Exception) {
-            val m = clean(e)
-            error = if (m != null && inWords != null) inWords(m) else m
+            val raw = e.message?.removePrefix("reason=")?.trim()
+            error = if (raw != null && inWords != null) inWords(raw) else clean(e)
         }
     }
 
@@ -266,12 +279,12 @@ class Model(private val app: App) : ViewModel() {
 
     fun createServer(name: String) {
         pending = "create"
-        act(inWords = { if (it == "that name is taken") "a server with that name is already here" else it }) { landOn(core.createServer(name)) }.invokeOnCompletion { pending = null }
+        act(inWords = { if (it.equals("conflict", true)) "a server with that name is already here" else words(it) }) { landOn(core.createServer(name)) }.invokeOnCompletion { pending = null }
     }
 
     fun joinWithCode(code: String) {
         pending = "join"
-        act(inWords = { if (it == "not found") "no server has that invite code" else it }) { landOn(core.joinServer(code)) }.invokeOnCompletion { pending = null }
+        act(inWords = { if (it.equals("not found", true)) "no server has that invite code" else words(it) }) { landOn(core.joinServer(code)) }.invokeOnCompletion { pending = null }
     }
 
     fun startDm(name: String) = act { open(core.openDm(name)); dmMode = true; newMessageOpen = false }
