@@ -93,7 +93,13 @@ private fun Content(m: Model, onMenu: (() -> Unit)?) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             KText("koko", KokoType.xl, c.ink)
             Spacer(Modifier.height(8.dp))
-            KText(if (onMenu != null) "open the menu and pick a channel" else "pick a channel", KokoType.sm, c.ink3)
+            // With no channel open the top bar is gone, so say where the channels are and give the
+            // button that opens them: the old line pointed at a menu that was not on screen.
+            if (onMenu != null) {
+                KText("no channel open", KokoType.sm, c.ink3)
+                Spacer(Modifier.height(12.dp))
+                TextAction("open the channels", onMenu, primary = true)
+            } else KText("pick a channel", KokoType.sm, c.ink3)
         }
     }
 }
