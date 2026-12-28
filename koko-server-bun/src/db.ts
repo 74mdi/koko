@@ -43,9 +43,9 @@ export interface Appearance {
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, pass TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), created INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS servers(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS servers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS members(server_id INTEGER NOT NULL REFERENCES servers(id), user_id INTEGER NOT NULL REFERENCES users(id), role INTEGER NOT NULL, PRIMARY KEY(server_id,user_id));
-CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY, server_id INTEGER REFERENCES servers(id), name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY AUTOINCREMENT, server_id INTEGER REFERENCES servers(id), name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY, server_id INTEGER NOT NULL REFERENCES servers(id), name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dm_members(channel_id INTEGER NOT NULL REFERENCES channels(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY(channel_id,user_id));
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id INTEGER NOT NULL REFERENCES channels(id), author_id INTEGER NOT NULL REFERENCES users(id), client_id TEXT NOT NULL, content TEXT NOT NULL, reply_to INTEGER, created INTEGER NOT NULL, edited INTEGER, deleted INTEGER NOT NULL DEFAULT 0, UNIQUE(author_id,client_id));
@@ -89,6 +89,31 @@ function rowMsg(r: MsgRow): Message {
 }
 
 // Argon2id with the Rust crate's default cost, so hashes made by either server verify on the other.
+/** Rewrite an older table so its id can never be handed out twice, keeping every column it already has. */
+function ensureAutoincrement(c: Database, table: string): void {
+  const row = c.query("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table) as { sql: string } | null;
+  if (!row || row.sql.toUpperCase().includes("AUTOINCREMENT")) return;
+  const patched = row.sql.replace("INTEGER PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT");
+  const tmp = `${table}_new_ids`;
+  const create = patched.replace(`TABLE "${table}"`, `TABLE ${tmp}`).replace(`TABLE ${table}`, `TABLE ${tmp}`);
+  const cols = (c.query(`SELECT name FROM pragma_table_info('${table}')`).all() as { name: string }[]).map((r) => r.name);
+  const list = cols.join(", ");
+  c.exec("PRAGMA foreign_keys=OFF;");
+  c.exec("BEGIN IMMEDIATE;");
+  try {
+    c.exec(create);
+    c.exec(`INSERT INTO ${tmp}(${list}) SELECT ${list} FROM ${table}`);
+    c.exec(`DROP TABLE ${table}`);
+    c.exec(`ALTER TABLE ${tmp} RENAME TO ${table}`);
+    c.exec("COMMIT;");
+  } catch (e) {
+    c.exec("ROLLBACK;");
+    throw e;
+  } finally {
+    c.exec("PRAGMA foreign_keys=ON;");
+  }
+}
+
 const ARGON = { algorithm: "argon2id", memoryCost: 19456, timeCost: 2 } as const;
 
 export class Db {
@@ -102,6 +127,11 @@ export class Db {
     if (!has("members", "joined")) this.c.exec("ALTER TABLE members ADD COLUMN joined INTEGER");
     for (const col of ["icon_letter", "icon_font", "icon_fg", "icon_bg"]) if (!has("servers", col)) this.c.exec(`ALTER TABLE servers ADD COLUMN ${col} TEXT`);
     if (!has("channels", "category_id")) this.c.exec("ALTER TABLE channels ADD COLUMN category_id INTEGER");
+    // Ids that are never handed out twice: a plain INTEGER PRIMARY KEY reuses the highest number after a delete,
+    // and every client keeps messages in a cache keyed by channel id, so a reused id puts one channel's history
+    // inside another on every device that had the old one open. Same rule as the Rust server, same reason.
+    ensureAutoincrement(this.c, "servers");
+    ensureAutoincrement(this.c, "channels");
   }
 
   close(): void {
