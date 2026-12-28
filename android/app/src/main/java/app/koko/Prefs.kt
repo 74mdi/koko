@@ -27,6 +27,10 @@ class UiPrefs(ctx: Context) {
     var stayConnected: Boolean
         get() = p.getBoolean("stay_connected", false)
         set(v) = p.edit().putBoolean("stay_connected", v).apply()
+    /** The server this device signed in to last: the sign-in form starts there, not at a placeholder. */
+    var lastServer: String
+        get() = p.getString("last_server", "") ?: ""
+        set(v) = p.edit().putString("last_server", v).apply()
     /** Notifications say "New message" and nothing else. */
     var hideText: Boolean
         get() = p.getBoolean("hide_text", false)

@@ -54,6 +54,8 @@ class Model(private val app: App) : ViewModel() {
     var openUnread by mutableStateOf(0)
     /** Unsent text per channel. Kept for the life of the process. */
     val drafts = HashMap<Long, String>()
+    /** The server this device signed in to last, prefilled on the sign-in form. */
+    val lastServer: String get() = app.prefs.lastServer
 
     init {
         error = app.recovered
@@ -127,6 +129,7 @@ class Model(private val app: App) : ViewModel() {
             try {
                 core.signIn(server.trim(), user.trim(), pass, register)
                 core.sessionToken()?.let { store.save(server.trim(), user.trim(), it) }
+                app.prefs.lastServer = server.trim()
                 loggedIn = true; syncAppearance(); refresh(); ConnectionService.start(app); Push.register(app); checkUpdate()
             } catch (e: Exception) { error = clean(e) ?: "sign in failed" }
             busy = false

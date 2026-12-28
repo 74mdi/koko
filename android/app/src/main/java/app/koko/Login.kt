@@ -27,7 +27,8 @@ import app.koko.design.KokoType
 @Composable
 fun Login(m: Model) {
     val c = Koko.colors
-    var server by remember { mutableStateOf("http://10.0.2.2:8080") }
+    // The address you used last, so a phone never has to retype it. Empty on a first run.
+    var server by remember { mutableStateOf(m.lastServer) }
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.Center) {
