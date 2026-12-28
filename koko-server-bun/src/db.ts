@@ -397,7 +397,7 @@ export class Db {
     const rows = this.all<{ id: number; name: string; role: number }>("SELECT s.id AS id,s.name AS name,m.role AS role FROM servers s JOIN members m ON m.server_id=s.id WHERE m.user_id=? ORDER BY s.id", uid);
     for (const { id: sid, name, role } of rows) {
       const channels = chan(`${base} WHERE ch.server_id=?1 ORDER BY ch.id`, sid);
-      const members = this.all<{ username: string; role: number }>("SELECT u.username AS username,m.role AS role FROM members m JOIN users u ON u.id=m.user_id WHERE m.server_id=? ORDER BY m.role,u.username", sid).map((r): [string, Role] => [r.username, roleFrom(r.role)]);
+      const members = this.all<{ username: string; role: number }>("SELECT u.username AS username,m.role AS role FROM members m JOIN users u ON u.id=m.user_id WHERE m.server_id=? AND NOT EXISTS(SELECT 1 FROM webhooks w WHERE w.user_id=u.id) ORDER BY m.role,u.username", sid).map((r): [string, Role] => [r.username, roleFrom(r.role)]);
       const ic = this.get<{ icon_letter: string | null; icon_font: string | null; icon_fg: string | null; icon_bg: string | null }>("SELECT icon_letter,icon_font,icon_fg,icon_bg FROM servers WHERE id=?", sid)!;
       const icon = ic.icon_letter !== null && ic.icon_font !== null && ic.icon_fg !== null && ic.icon_bg !== null ? { letter: ic.icon_letter, font: ic.icon_font, fg: ic.icon_fg, bg: ic.icon_bg } : null;
       const categories = this.all<CategoryInfo>("SELECT id,name FROM categories WHERE server_id=? ORDER BY id", sid);

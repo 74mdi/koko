@@ -551,7 +551,9 @@ impl Db {
         let rows: Vec<(i64, String, i64)> = s.query_map([uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
         for (sid, name, role) in rows {
             let channels = chan(&c, &format!("{base} WHERE ch.server_id=?1 ORDER BY ch.id"), sid)?;
-            let mut ms = c.prepare("SELECT u.username,m.role FROM members m JOIN users u ON u.id=m.user_id WHERE m.server_id=? ORDER BY m.role,u.username")?;
+            // A webhook posts as a bot account, and a bot is not a member of the server: it is a way in for
+            // a script. Leaving it out keeps the member list and the mention suggestions to people.
+            let mut ms = c.prepare("SELECT u.username,m.role FROM members m JOIN users u ON u.id=m.user_id WHERE m.server_id=? AND NOT EXISTS(SELECT 1 FROM webhooks w WHERE w.user_id=u.id) ORDER BY m.role,u.username")?;
             let members = ms.query_map([sid], |r| Ok((r.get::<_, String>(0)?, role_from(r.get(1)?))))?.collect::<Result<_, _>>()?;
             let icon = c
                 .query_row("SELECT icon_letter,icon_font,icon_fg,icon_bg FROM servers WHERE id=?", [sid], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?)))?;

@@ -1,5 +1,5 @@
 //! Two real cores against the real server over real sockets.
-use koko_client_core::{Core, Event};
+use koko_client_core::{Core, CoreError, Event};
 use koko_server::{router, AppState};
 use std::sync::Arc;
 use std::time::Duration;
@@ -151,6 +151,21 @@ fn rejected_send_leaves_outbox_and_reports() {
         let Event::SendFailed { channel_id, .. } = wait(&mut w.ra, "send failed", |e| matches!(e, Event::SendFailed { .. })).await else { unreachable!() };
         assert_eq!(channel_id, 999);
         assert!(w.alice.outbox(None).is_empty());
+    });
+}
+
+/// A dead server has to say something a person can act on, not ureq's transport dump.
+#[test]
+fn a_server_that_is_not_there_says_so_in_words() {
+    let rt = Runtime::new().unwrap();
+    let c = Core::open(None, true).unwrap();
+    rt.block_on(async {
+        let e = c.sign_in("http://127.0.0.1:1".into(), "alice".into(), "password123".into(), false).await.unwrap_err();
+        let CoreError::Network(m) = e else { panic!("expected a network error, got {e:?}") };
+        assert!(m.contains("cannot reach"), "{m}");
+        for jargon in ["os error", "Connection Failed", "Connect error", "111"] {
+            assert!(!m.contains(jargon), "{jargon} leaked into {m}");
+        }
     });
 }
 
