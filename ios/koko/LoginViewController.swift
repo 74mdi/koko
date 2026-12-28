@@ -1,6 +1,10 @@
 import UIKit
 
 final class LoginViewController: UIViewController {
+    /// Why the last session ended, when it ended by itself rather than because someone signed out. A session the
+    /// server ends is the one thing a person needs to be told about instead of being quietly returned here.
+    var endedReason: String?
+
     private let server = UITextField()
     private let user = UITextField()
     private let pass = UITextField()
@@ -36,6 +40,7 @@ final class LoginViewController: UIViewController {
         Core.shared.open { [weak self] err in
             if let err = err { self?.status.text = "could not open: \(err)" }
         }
+        if let why = endedReason { status.text = "signed out: \(why)" }
     }
 
     @objc private func applyTheme() {
