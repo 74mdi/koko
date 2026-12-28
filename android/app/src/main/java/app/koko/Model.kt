@@ -240,7 +240,8 @@ class Model(private val app: App) : ViewModel() {
 
     /** Runs a server call, shows its error in the notice bar, and refreshes state after. */
     fun act(inWords: ((String) -> String)? = null, done: () -> Unit = {}, call: suspend () -> Unit) = viewModelScope.launch {
-        try { call(); refresh(); done() } catch (e: Exception) {
+        // A successful action makes the last failure stale; leaving it up shows an error for something that worked.
+        try { call(); error = null; refresh(); done() } catch (e: Exception) {
             val m = clean(e)
             error = if (m != null && inWords != null) inWords(m) else m
         }
