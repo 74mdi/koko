@@ -74,7 +74,20 @@ class ConnectionService : Service() {
     }
 
     companion object {
-        fun start(c: Context) = c.startForegroundService(Intent(c, ConnectionService::class.java))
+        /**
+         * Android 12+ refuses a foreground service started from the background, and a UnifiedPush
+         * message arrives in exactly that state. A refusal is not worth killing the app over: log it
+         * and let the next launch sync, the server keeps the message.
+         */
+        fun start(c: Context) {
+            try {
+                c.startForegroundService(Intent(c, ConnectionService::class.java))
+            } catch (e: IllegalStateException) {
+                android.util.Log.w("koko-service", "background start refused: ${e.message}")
+            } catch (e: SecurityException) {
+                android.util.Log.w("koko-service", "no permission to start: ${e.message}")
+            }
+        }
     }
 }
 
