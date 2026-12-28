@@ -102,7 +102,7 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
                 items(rows, key = { it.msg.clientId.ifEmpty { it.msg.id.toString() } }) { r ->
                     val mention = r.msg.author != me && !r.msg.deleted && mentionsMe(r.msg.content, me)
                     SwipeToReply(r.msg.deleted.not(), { m.editing = null; m.reply = r.msg }) {
-                        MessageItem(r, rows, me, mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }, onQuote = jump,
+                        MessageItem(r, rows, me, !(m.dmMode && r.msg.author == me), mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }, onQuote = jump,
                             actions = MsgActions(r.msg, me, iAmAdmin, onReply = { m.editing = null; m.reply = r.msg }, onEdit = { m.reply = null; m.editing = r.msg }, onDelete = { m.delete(r.msg) }))
                     }
                 }
@@ -163,7 +163,7 @@ private fun Typing(who: String?) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageItem(
-    r: MsgRow, all: List<MsgRow>, me: String, mention: Boolean, known: Set<String>, authorAdmin: Boolean,
+    r: MsgRow, all: List<MsgRow>, me: String, showAuthor: Boolean, mention: Boolean, known: Set<String>, authorAdmin: Boolean,
     gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, onJoin: (String) -> Unit, onQuote: (Long) -> Unit, actions: MsgActions,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -188,8 +188,10 @@ private fun MessageItem(
                 Row(Modifier.semantics(mergeDescendants = true) {}) {
                     Box(Modifier.width((TIME_W * fs).dp).padding(top = 2.dp)) { Text(time, KokoType.xs, c.ink3, maxLines = 1) }
                     Spacer(Modifier.width(GAP.dp))
+                    // In a one-to-one DM your own name above your own message is noise; the header already says who
+                    // you are talking to. Channels and group conversations keep it, where knowing who spoke is the point.
                     Box(Modifier.width(whoW.dp), contentAlignment = Alignment.TopEnd) {
-                        Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1)
+                        if (showAuthor) Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1)
                     }
                     Spacer(Modifier.width(GAP.dp))
                     Box(Modifier.weight(1f)) { body() }
@@ -197,7 +199,7 @@ private fun MessageItem(
             } else {
                 Column(Modifier.semantics(mergeDescendants = true) {}) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                        if (showAuthor) Text(msg.author, KokoType.mdMedium.copy(fontSize = KokoType.base.fontSize), userColor(c, msg.author), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(GAP.dp))
                         Text(time, KokoType.xs, c.ink3, maxLines = 1)
                     }
