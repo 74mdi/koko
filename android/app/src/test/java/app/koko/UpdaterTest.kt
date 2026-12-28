@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdaterTest {
+    // Runs on every push that touches android/ or the crates the app links, from .github/workflows/android-tests.yml.
     @Test fun versionsCompareNumerically() {
         assertTrue(Updater.newer("v4.2.5", "4.2.4"))
         assertTrue(Updater.newer("v4.10.0", "4.9.9"))

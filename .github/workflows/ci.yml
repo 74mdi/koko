@@ -36,23 +36,6 @@ jobs:
           bun run test
           bun run conformance
           bun run conformance:rust
-  # Gradle plus Robolectric is the slowest job, so it runs by hand (Actions tab, Run workflow), not on every push.
-  #
-  # Pushing and then immediately dispatching does not work: a dispatch on main and a push to main share a
-  # concurrency group with cancel-in-progress, so the push run cancels the dispatch. Push, wait for the push
-  # run to finish, then dispatch.
-  #
-  # Read that as a rule, not a note: this is the only job that compiles the Kotlin, so a green run on a push
-  # says nothing at all about the Android app - it only proves the Rust and the Bun server. Before tagging any
-  # release that touches android/, dispatch this workflow on the branch (or the commit) and wait for this job.
-  android-tests:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-      - name: JVM tests, including the Robolectric Compose tests
-        working-directory: android
-        run: ./gradlew testDebugUnitTest --no-daemon
+  # The Kotlin is not built here. It lives in its own workflow (android-tests.yml) so that a push touching
+  # android/ or the crates the app links runs it without anyone remembering to dispatch it. A green run on a
+  # push still says nothing about the Android app from this file: this one proves the Rust and the Bun server.
