@@ -602,4 +602,35 @@ mod tests {
         assert!(matches!(c.create_server("x".into()), Err(FfiError::NotSignedIn)));
         assert!(c.search_users("a".into()).is_empty());
     }
+
+    /// Every event the core can emit is named in `docs/client-events.md`. A client that does not handle a variant
+    /// does not crash - it silently does nothing, and in a chat nothing looks like it worked. Android shipped that
+    /// with a refused message and iOS shipped it for two releases. The page is the guard, so the page has to know
+    /// about every variant: this test reads the enum out of this file and fails when one is missing from it.
+    #[test]
+    fn every_event_is_named_in_the_client_table() {
+        let src = include_str!("lib.rs");
+        let start = src.find("pub enum FfiEvent {").expect("the enum moved; update this test");
+        // The enum's own closing brace is the first line that is nothing but "}", which is what lets a variant with
+        // fields (`SignedOut { reason: String }`) stay one line here.
+        let variants: Vec<&str> = src[start..]
+            .lines()
+            .skip(1)
+            .take_while(|l| l.trim() != "}")
+            .filter_map(|l| {
+                let t = l.trim().trim_end_matches(',');
+                let name = t.split(|c: char| !c.is_alphanumeric() && c != '_').next()?;
+                (!name.is_empty()).then_some(name)
+            })
+            .collect();
+        assert!(variants.len() >= 11, "the enum parse found too few variants: {variants:?}");
+
+        let doc = include_str!("../../docs/client-events.md");
+        let missing: Vec<&&str> = variants.iter().filter(|v| !doc.contains(&format!("`{v}`"))).collect();
+        assert!(
+            missing.is_empty(),
+            "these events are not in docs/client-events.md: {missing:?} - say what each client does with them, \
+             including 'not handled, deliberately' when that is the answer"
+        );
+    }
 }
