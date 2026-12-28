@@ -68,6 +68,8 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
     val server = st?.servers?.firstOrNull { sv -> sv.channels.any { it.id == channelId } }
     val name = server?.channels?.firstOrNull { it.id == channelId }?.name?.let { "# $it" }
         ?: st?.dms?.firstOrNull { it.id == channelId }?.name ?: ""
+    // A channel deleted on another device leaves this screen with no name, and a composer that can never send.
+    val gone = st != null && server == null && st.dms.none { it.id == channelId }
     val members = server?.members ?: emptyList()
     val known = remember(members) { members.map { it.username.lowercase() }.toSet() }
     val admins = remember(members) { members.filter { it.role != FfiRole.MEMBER }.map { it.username }.toSet() }
@@ -101,7 +103,7 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
             else -> c.warn
         }
         val dotDesc = if (dm) (if (personOnline) "online" else "offline") else "offline, messages send when you are back"
-        TopBar(name, dot, dotDesc, onMenu = onMenu, onSearch = { m.searchOpen = true }, onMembers = if (compact && server != null) ({ m.membersOf = server.id }) else null, onSettings = { m.settingsOpen = true })
+        TopBar(if (gone) "this channel is gone" else name, dot, dotDesc, onMenu = onMenu, onSearch = { m.searchOpen = true }, onMembers = if (compact && server != null) ({ m.membersOf = server.id }) else null, onSettings = { m.settingsOpen = true })
         (m.notice ?: m.error)?.let { Notice(it) { m.notice = null; m.error = null } }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val fs = LocalDensity.current.fontScale
@@ -129,7 +131,7 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
             ) { KIcon("chevron-down", "jump to latest", tint = c.ink) }
         }
         Typing(m.typing)
-        Composer(m, name, members.map { it.username }, iAmAdmin)
+        if (!gone) Composer(m, name, members.map { it.username }, iAmAdmin)
     }
 }
 

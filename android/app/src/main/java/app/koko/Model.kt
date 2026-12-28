@@ -78,6 +78,14 @@ class Model(private val app: App) : ViewModel() {
                 is FfiEvent.MessagesChanged -> if (event.channelId == channelId) { typingJob?.cancel(); typing = null; reload() }
                 is FfiEvent.PresenceChanged -> presenceTick++
                 is FfiEvent.Typing -> if (event.channelId == channelId) showTyping(event.username)
+                // A message the server refused leaves the outbox either way. The desktop says so in a notice and
+                // the web sets its error; without this the message simply vanished from a list it had been
+                // shown in as though it had been sent, which is the one thing a chat must never do.
+                is FfiEvent.SendFailed -> {
+                    error = "message not sent: ${event.message}"
+                    if (event.channelId == channelId) reload()
+                }
+                is FfiEvent.OutboxChanged -> if (event.channelId == channelId) reload()
                 else -> {}
             }
         }
