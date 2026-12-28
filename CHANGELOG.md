@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Android crash handling that reports back. From Android 11 the app asks the system how the last run ended, so a crash counts as one and closing the app does not; before, a crash after 8 seconds was invisible and a quick swipe away counted as a crash. The crash text is kept on the device and shown in settings with a copy button. The core writes its panic message to `rust-panic.txt` before aborting, so a Rust crash is readable too. Unit tested, compiled in CI, not yet run on a device.
+- Android: two crashes found by reading the code. A UnifiedPush message arriving while the app was closed asked for a foreground service from the background, which Android 12+ refuses, and that refusal was uncaught. An invalidated Keystore (a lock screen change or a restore) threw while reading the session and took the start down; it now reads as signed out.
+
 - Leave a server on every client. The owner can delete a server instead, by typing its name. It removes every channel and message for everyone. Both servers have the new `POST /api/servers/:id/delete`.
 - Desktop updates itself. Windows builds and AppImages check on start and daily, download after you click, check the SHA256SUMS hash, and install on the next launch. Other installs get a link. Releases are not code-signed. Only tested on Linux with a stand-in AppImage, never on Windows.
 - Markdown, right-to-left text and a username on every message on all clients. Settings are grouped. Unread counts no longer double count a live message.
