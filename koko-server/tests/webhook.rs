@@ -33,6 +33,9 @@ async fn webhook_posts_as_a_bot_and_rejects_bad_secrets_and_members() {
     let (id, secret) = db.create_webhook(a, cid, "deploybot").unwrap();
     assert!(db.create_webhook(a, cid, "deploybot").is_err(), "name is taken");
     assert!(db.login("deploybot", "anything-here").is_err(), "bot accounts cannot sign in");
+    // A webhook is a way in for a script, not a person: it must not show up as a member.
+    let members: Vec<String> = db.state(a).unwrap().servers[0].members.iter().map(|m| m.0.clone()).collect();
+    assert_eq!(members, vec!["alice".to_string(), "bob".to_string()], "the bot is not a member");
 
     let st = Arc::new(AppState::new(db, false));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

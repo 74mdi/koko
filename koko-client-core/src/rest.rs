@@ -28,7 +28,22 @@ fn map_err(e: ureq::Error) -> CoreError {
             CoreError::Auth(m.unwrap_or_else(|| "not signed in".into()))
         }
         ureq::Error::Status(_, r) => CoreError::Server(r.into_json::<serde_json::Value>().ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or_else(|| "request failed".into())),
-        ureq::Error::Transport(t) => CoreError::Network(t.to_string()),
+        ureq::Error::Transport(t) => CoreError::Network(transport_reason(&t)),
+    }
+}
+
+/// What a person can act on. ureq's own text for a refused connection is
+/// "Connection Failed: Connect error: Connection refused (os error 111)", which is a log line, not
+/// something to put in front of someone trying to sign in.
+fn transport_reason(t: &ureq::Transport) -> String {
+    use ureq::ErrorKind;
+    match t.kind() {
+        ErrorKind::Dns => "cannot find that server, check the address".into(),
+        ErrorKind::ConnectionFailed => "cannot reach that server, check the address and that it is running".into(),
+        ErrorKind::TooManyRedirects => "that server keeps redirecting, check the address".into(),
+        ErrorKind::InvalidUrl | ErrorKind::UnknownScheme | ErrorKind::InvalidProxyUrl => "that does not look like a server address".into(),
+        ErrorKind::Io => "the connection dropped, try again".into(),
+        _ => "the server did not answer, try again".into(),
     }
 }
 
