@@ -239,8 +239,12 @@ class Model(private val app: App) : ViewModel() {
 
     suspend fun searchUsers(q: String): List<String> = core.searchUsers(q)
 
-    /** Opens the server the user just made or joined. */
-    private fun landOn(id: Long) { serverId = id; dmMode = false; addServerOpen = false }
+    /** Opens the server the user just made or joined, on its first channel: landing on an empty list reads as nothing happening. */
+    private fun landOn(id: Long) {
+        serverId = id; dmMode = false; addServerOpen = false
+        val first = core.state()?.servers?.firstOrNull { it.id == id }?.channels?.firstOrNull()
+        if (first != null) open(first.id) else channelId = null
+    }
     fun createServer(name: String) = act { landOn(core.createServer(name)) }
     fun joinWithCode(code: String) = act { landOn(core.joinServer(code)) }
 
