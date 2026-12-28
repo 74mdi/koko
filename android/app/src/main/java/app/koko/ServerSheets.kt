@@ -216,8 +216,10 @@ private fun Fact(k: String, v: String) {
 
 @Composable
 fun AddServerSheet(m: Model) {
+    val c = Koko.colors
     var name by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { m.error = null }
     Sheet("add a server", "plus", { m.addServerOpen = false }) {
         Section("Create a server") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,6 +233,9 @@ fun AddServerSheet(m: Model) {
                 TextAction("join", { m.joinWithCode(code.trim()) }, enabled = code.isNotBlank(), primary = true)
             }
         }
+        // A join or a create that fails sets the notice, and the notice lives on the channel behind this
+        // sheet: the person tapping join saw nothing happen. Say it here instead.
+        m.error?.let { KText(it, KokoType.sm, c.danger, Modifier.padding(top = 10.dp)) }
     }
 }
 
@@ -240,18 +245,23 @@ fun NewMessageSheet(m: Model) {
     val close = { m.newMessageOpen = false }
     var q by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<String>>(emptyList()) }
+    var failed by remember { mutableStateOf(false) }
     val me = m.state?.username
     LaunchedEffect(q) {
-        if (q.isBlank()) { found = emptyList(); return@LaunchedEffect }
+        if (q.isBlank()) { found = emptyList(); failed = false; return@LaunchedEffect }
         kotlinx.coroutines.delay(200)
-        found = m.searchUsers(q)
+        // A failed search must not throw out of the composition: that is an app crash while typing.
+        val r = runCatching { m.searchUsers(q) }
+        failed = r.isFailure
+        found = r.getOrDefault(emptyList())
     }
     Sheet("new message", "dm", close) {
         TextBox(q, { q = it }, "find a username", Modifier.fillMaxWidth().padding(vertical = 8.dp))
         for (u in found) Row(Modifier.fillMaxWidth().heightIn(min = COMPACT).clickable(role = Role.Button) { m.startDm(u) }, verticalAlignment = Alignment.CenterVertically) {
             Label(if (u.equals(me, true)) "$u (you)" else u, KokoType.base, userColor(c, u))
         }
-        if (q.isNotBlank() && found.isEmpty()) Label("no one found", KokoType.sm, c.ink3, Modifier.padding(top = 8.dp))
+        if (q.isNotBlank() && failed) Label("could not search, check the connection", KokoType.sm, c.warn, Modifier.padding(top = 8.dp))
+        else if (q.isNotBlank() && found.isEmpty()) Label("no one found", KokoType.sm, c.ink3, Modifier.padding(top = 8.dp))
     }
 }
 
