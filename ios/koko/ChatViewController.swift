@@ -2,8 +2,14 @@ import UIKit
 
 final class ChatViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate {
     private let channelId: Int64
+    private let channelName: String
     private let table = UITableView()
     private let input = UITextField()
+    /// Shown in place of the composer when the channel is gone: the words of the message that could not be sent.
+    private let lost = UILabel()
+    private var gone = false
+    private var tableBottomInput = NSLayoutConstraint()
+    private var tableBottomLost = NSLayoutConstraint()
     private var messages: [FfiMessage] = []
     private var replyTo: Int64?
     private var editId: Int64?
@@ -13,6 +19,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     init(channelId: Int64, name: String) {
         self.channelId = channelId
+        self.channelName = name
         super.init(nibName: nil, bundle: nil)
         title = name
     }
@@ -30,22 +37,31 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         Theme.placeholder(input, "message")
         input.returnKeyType = .send
         input.delegate = self
-        for v in [table, input] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
+        lost.numberOfLines = 0
+        lost.isHidden = true
+        for v in [table, input, lost] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
         bottom = input.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6)
+        tableBottomInput = table.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -6)
+        tableBottomLost = table.bottomAnchor.constraint(equalTo: lost.topAnchor, constant: -6)
         NSLayoutConstraint.activate([
             table.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             table.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            table.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -6),
+            tableBottomInput,
             input.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             input.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
             bottom,
+            lost.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            lost.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+            lost.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(event(_:)), name: .kokoEvent, object: nil)
         table.delegate = self
         Alerts.looking = channelId
         Core.shared.core?.setForeground(channelId: channelId)
+        gone = channelGone()
+        if gone { applyGone() }
         reload()
     }
 
@@ -59,9 +75,18 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // iOS has never said anything here, and it is the client nobody can run on the owner's own phone.
         case let .sendFailed(_, id, reason) where id == channelId:
             navigationItem.prompt = "message not sent: \(reason)"
-            if let words = lastSent, !words.isEmpty { input.text = words }
+            gone = channelGone()
+            if gone {
+                // No composer to give the words back to, so they stay on the screen under the reason.
+                applyGone()
+            } else if let words = lastSent, !words.isEmpty {
+                input.text = words
+            }
             lastSent = nil
             reload()
+        case .stateChanged:
+            let now = channelGone()
+            if now != gone { gone = now; applyGone() }
         default: break
         }
     }
@@ -85,6 +110,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let p = Theme.palette
         view.backgroundColor = p.bg
         table.backgroundColor = p.bg
+        lost.textColor = p.ink
         input.backgroundColor = p.surface2
         input.textColor = p.ink
         Theme.placeholder(input, input.placeholder)
@@ -108,6 +134,24 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if query != nil { a.addAction(UIAlertAction(title: "clear", style: .destructive) { _ in self.query = nil; self.reload() }) }
         a.addAction(UIAlertAction(title: "cancel", style: .cancel))
         present(a, animated: true)
+    }
+
+    /// A channel that no longer exists has no box to type in: offering one is a promise the app cannot keep.
+    /// Android learned this on 4.3.16 and drops the composer; this is the same rule for the same reason.
+    private func channelGone() -> Bool {
+        guard let st = Core.shared.core?.state() else { return false }
+        if st.dms.contains(where: { $0.id == channelId }) { return false }
+        return !st.servers.contains { $0.channels.contains { $0.id == channelId } }
+    }
+
+    private func applyGone() {
+        title = gone ? "this channel is gone" : channelName
+        input.isHidden = gone
+        lost.isHidden = !gone
+        tableBottomInput.isActive = !gone
+        tableBottomLost.isActive = gone
+        if gone { lost.text = lastSent.map { "not sent: \($0)" } ?? "this channel is gone" }
+        applyTheme()
     }
 
     func reload() {

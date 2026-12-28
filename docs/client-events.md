@@ -20,7 +20,7 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 | `Connected` | handled - the header's dot and the composer's state follow it | handled | **not handled** - the iOS app shows no connection state anywhere |
 | `Disconnected` | handled | handled | **not handled** - same reason |
 | `SignedOut` | handled - the stored session is cleared and the reason shown | handled | handled - the root is rebuilt as the login screen with the reason, so a session that ends by itself does not leave the last conversation on screen (v4.3.23) |
-| `StateChanged` | handled - reloads the state | handled | handled - the channel list reloads |
+| `StateChanged` | handled - reloads the state | handled | handled - the channel list reloads, and the chat screen notices a channel that has gone |
 | `MessagesChanged` | handled - reloads the open channel | handled | handled - the open chat reloads |
 | `OutboxChanged` | handled - reloads the open channel | **not handled, deliberately** - the list reloads on `MessagesChanged`, and an outbox change is always followed by one | handled - the open chat reloads |
 | `ChannelRead` | **not handled, deliberately** - the core emits `StateChanged` first whenever the read changed anything visible (unread above zero), so the badge is already right (`koko-client-core/src/core.rs`, `mark_read` and `ReadUpTo`) | **not handled, deliberately** - same reason | handled - the channel list reloads |
@@ -34,5 +34,4 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 - **Handled** means the client has a branch for the variant, not that the branch has been run on a device. The iOS
   column in particular is compiled by the iOS workflow and has not been run on a phone.
 - The web client's own event handling is not audited here. It has its own tests (`web/`) and its own transport.
-- iOS losing the composer for a channel that is gone - Android's "a channel that is gone has no box to type in" -
-  is still open. A refusal there puts the words back in a composer that cannot send.
+- iOS now drops the composer for a channel that is gone (v4.3.23), the same rule Android has had since v4.3.18.
