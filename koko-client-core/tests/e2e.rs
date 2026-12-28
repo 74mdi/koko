@@ -8,7 +8,26 @@ use tokio::sync::broadcast::Receiver;
 
 fn start_server(st: Arc<AppState>, port: u16) -> (Runtime, u16) {
     let rt = Runtime::new().unwrap();
-    let l = rt.block_on(tokio::net::TcpListener::bind(("127.0.0.1", port))).unwrap();
+    // A fixed port is retried for a few seconds: the test that restarts a server shuts the old one down and asks
+    // for the same port back, and the socket is not always free the instant the shutdown returns. Failing there
+    // said "Address already in use", which is a fact about the operating system's timing, not about the server.
+    let mut l = None;
+    for attempt in 0..80 {
+        match rt.block_on(tokio::net::TcpListener::bind(("127.0.0.1", port))) {
+            Ok(l0) => {
+                l = Some(l0);
+                break;
+            }
+            Err(e) if port != 0 && attempt < 79 => {
+                std::thread::sleep(Duration::from_millis(50));
+                if attempt == 78 {
+                    panic!("could not take port {port} back after the shutdown: {e}");
+                }
+            }
+            Err(e) => panic!("bind on port {port}: {e}"),
+        }
+    }
+    let l = l.unwrap();
     let port = l.local_addr().unwrap().port();
     let app = router(st).into_make_service_with_connect_info::<std::net::SocketAddr>();
     rt.spawn(async move { axum::serve(l, app).await.unwrap() });
