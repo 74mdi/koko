@@ -1,10 +1,16 @@
 name: assets-check
 
-# The release job refuses a release that is missing a file it cannot ship without, and that refusal had never
-# fired - which by now is a familiar sentence: a check that has never failed is a step that has passed. This
-# workflow proves it fires, both ways: a complete directory is accepted, and a directory with one required file
-# taken away is refused and the refusal names it. It touches no release, costs seconds, and runs on any change to
-# the check itself or to this file, so it cannot quietly stop being true.
+# The release job refuses a release that is missing a file it cannot ship without, and says which files may be
+# missing instead. Neither half had fired in anger before it mattered: the check had never refused, and the
+# pending list had never been read by anyone but the release job. This workflow proves all three behaviours on
+# every change to the script or to this file, so neither can quietly stop being true:
+#   complete directory              -> accepted
+#   one required file taken away    -> refused, and the refusal names it
+#   one pending-allowed file gone   -> accepted, and the notes carry the line that says so
+#
+# The two lists, and the difference is what the words mean:
+#   required: a release is broken without it. The job refuses and names it.
+#   pending:  it may be missing. The notes say so, with no date, and the release still ships.
 #
 # What this proves is the script. It does not prove that the release job calls it, or calls it with the right
 # list: that wiring is exercised by a tag that ships and by nothing else, so a green run here is not a green
@@ -21,19 +27,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: the check refuses a release that is missing a file it cannot ship without
+      - name: the check refuses a required file and accepts a pending one
         run: |
           set -eu
           d=$(mktemp -d)
           for n in koko-server-linux-x86_64 koko-client-linux-x86_64 koko-client-windows.exe koko-unsigned.ipa app-release.apk koko-client-macos koko-client-windows7.exe koko-x86_64.AppImage; do : > "$d/$n"; done
           scripts/release-assets.sh dir "$d"
           echo "complete directory: accepted"
-          rm "$d/koko-unsigned.ipa"
+
+          rm "$d/koko-client-windows.exe"
           set +e
           out=$(scripts/release-assets.sh dir "$d" 2>&1)
           code=$?
           set -e
           echo "$out"
-          [ "$code" -eq 1 ] || { echo "release-assets.sh accepted a release with no ipa (exit $code)"; exit 1; }
-          case "$out" in *koko-unsigned.ipa*) ;; *) echo "the refusal did not name the missing file"; exit 1 ;; esac
-          echo "missing file: refused, and the refusal names it"
+          [ "$code" -eq 1 ] || { echo "release-assets.sh accepted a release with no Windows client (exit $code)"; exit 1; }
+          case "$out" in *koko-client-windows.exe*) ;; *) echo "the refusal did not name the missing file"; exit 1 ;; esac
+          echo "required file missing: refused, and the refusal names it"
+          : > "$d/koko-client-windows.exe"
+
+          rm "$d/koko-unsigned.ipa"
+          set +e
+          out=$(scripts/release-assets.sh dir "$d" --pending "$d/pending.md" 2>&1)
+          code=$?
+          set -e
+          echo "$out"
+          [ "$code" -eq 0 ] || { echo "release-assets.sh refused a release that is only missing the ipa (exit $code)"; exit 1; }
+          grep -q 'koko-unsigned.ipa` is pending' "$d/pending.md" || { echo "the notes do not say the ipa is pending"; exit 1; }
+          echo "pending file missing: accepted, and the notes say so"

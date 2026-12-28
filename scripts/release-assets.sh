@@ -40,7 +40,12 @@ case "$mode" in
 esac
 
 # A release without these is wrong, not incomplete.
-required=(koko-server-linux-x86_64 koko-client-linux-x86_64 koko-client-windows.exe koko-unsigned.ipa)
+# Two lists, and the difference is what the words mean.
+#   required: a release is broken without it. The job refuses and names it.
+#   pending:  it may be missing. The notes say so, with no date, and the release still ships.
+# The iOS build needs a macOS runner and so does the macOS binary, and that runner is a lottery; an artifact for
+# a client that cannot be tested on the owner's phone must not be able to block every release behind the queue.
+required=(koko-server-linux-x86_64 koko-client-linux-x86_64 koko-client-windows.exe)
 missing=()
 for name in "${required[@]}"; do
   grep -qxF "$name" <<<"$names" || missing+=("$name")
@@ -55,6 +60,7 @@ fi
 pending=()
 grep -qxF koko-client-macos <<<"$names" || pending+=("- \`koko-client-macos\` is pending: the build did not produce it for this tag. Re-run the build with this tag in \`attach_macos_to\` and it is attached to the release.")
 grep -qxF koko-client-windows7.exe <<<"$names" || pending+=("- \`koko-client-windows7.exe\` is pending: the Windows 7 build did not run or did not finish for this tag.")
+grep -qxF koko-unsigned.ipa <<<"$names" || pending+=("- \`koko-unsigned.ipa\` is pending: the iOS build did not run or did not finish for this tag. Re-run the build for this tag when a macOS runner is free and it is attached to the release.")
 grep -qE '\.(deb|rpm|flatpak|AppImage)$' <<<"$names" || pending+=("- no Linux package (.deb, .rpm, AppImage or Flatpak) was produced for this tag.")
 
 if [ ${#pending[@]} -gt 0 ]; then
