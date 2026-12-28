@@ -98,6 +98,9 @@ function ensureAutoincrement(c: Database, table: string): void {
   const create = patched.replace(`TABLE "${table}"`, `TABLE ${tmp}`).replace(`TABLE ${table}`, `TABLE ${tmp}`);
   const cols = (c.query(`SELECT name FROM pragma_table_info('${table}')`).all() as { name: string }[]).map((r) => r.name);
   const list = cols.join(", ");
+  // Anything else that hangs off the table comes back with it: an index added by a later migration would be
+  // dropped with the old table and nobody would notice until a query got slow.
+  const indexes = (c.query("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL").all(table) as { sql: string }[]).map((r) => r.sql);
   c.exec("PRAGMA foreign_keys=OFF;");
   c.exec("BEGIN IMMEDIATE;");
   try {
@@ -105,6 +108,7 @@ function ensureAutoincrement(c: Database, table: string): void {
     c.exec(`INSERT INTO ${tmp}(${list}) SELECT ${list} FROM ${table}`);
     c.exec(`DROP TABLE ${table}`);
     c.exec(`ALTER TABLE ${tmp} RENAME TO ${table}`);
+    for (const idx of indexes) c.exec(idx);
     c.exec("COMMIT;");
   } catch (e) {
     c.exec("ROLLBACK;");
