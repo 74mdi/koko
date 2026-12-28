@@ -22,6 +22,9 @@ class Model(private val app: App) : ViewModel() {
     var loggedIn by mutableStateOf(false)
     var online by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+    /** The words of a message the server refused, so they survive the notice that says it failed. */
+    var failedText by mutableStateOf<String?>(null)
+    private val lastSent = HashMap<Long, String>()
     var busy by mutableStateOf(false)
     var serverId by mutableStateOf<Long?>(null)
     var channelId by mutableStateOf<Long?>(null)
@@ -83,6 +86,12 @@ class Model(private val app: App) : ViewModel() {
                 // shown in as though it had been sent, which is the one thing a chat must never do.
                 is FfiEvent.SendFailed -> {
                     error = "message not sent: ${event.message}"
+                    // The words are the part a person cares about: put them back where they can be read and
+                    // copied, in the composer when the channel still has one, on the screen when it does not.
+                    lastSent.remove(event.channelId)?.let { words ->
+                        failedText = words
+                        drafts[event.channelId] = words
+                    }
                     if (event.channelId == channelId) reload()
                 }
                 is FfiEvent.OutboxChanged -> if (event.channelId == channelId) reload()
@@ -186,7 +195,7 @@ class Model(private val app: App) : ViewModel() {
     fun open(channel: Long?) {
         openUnread = state?.let { st -> (st.servers.flatMap { it.channels } + st.dms).firstOrNull { it.id == channel }?.unread?.toInt() } ?: 0
         channelId = channel
-        reply = null; editing = null
+        reply = null; editing = null; failedText = null
         core.setForeground(channel)
         window = 100u
         messages.clear()
@@ -246,9 +255,11 @@ class Model(private val app: App) : ViewModel() {
         val id = channelId ?: return
         if (text.isBlank()) return
         if (text.startsWith("/") && editing == null && slash(id, text)) return
+        failedText = null
         try {
             val e = editing
-            if (e != null) core.edit(e.id, text.trim()) else core.send(id, text.trim(), reply?.id?.takeIf { it > 0 })
+            if (e != null) core.edit(e.id, text.trim())
+            else { lastSent[id] = text.trim(); core.send(id, text.trim(), reply?.id?.takeIf { it > 0 }) }
             reply = null; editing = null; reload()
         } catch (e: Exception) { error = clean(e) }
     }
