@@ -106,6 +106,13 @@ fn ensure_autoincrement(c: &Connection, table: &str) -> R<()> {
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<Result<_, _>>()?;
     let list = cols.join(", ");
+    // Anything else that hangs off the table comes back with it: an index written by a later migration would be
+    // dropped with the old table and nobody would notice until a query got slow.
+    let indexes: Vec<String> = c
+        .prepare("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL")?
+        .query_map([table], |r| r.get::<_, String>(0))?
+        .collect::<Result<_, _>>()?;
+    let reindex = indexes.join(";\n");
     c.execute_batch(&format!(
         "PRAGMA foreign_keys=OFF;
          BEGIN IMMEDIATE;
@@ -113,6 +120,7 @@ fn ensure_autoincrement(c: &Connection, table: &str) -> R<()> {
          INSERT INTO {tmp}({list}) SELECT {list} FROM {table};
          DROP TABLE {table};
          ALTER TABLE {tmp} RENAME TO {table};
+         {reindex};
          COMMIT;
          PRAGMA foreign_keys=ON;"
     ))?;
