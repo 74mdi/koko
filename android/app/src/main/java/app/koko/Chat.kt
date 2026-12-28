@@ -91,7 +91,17 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
         val compact = !Panes.of(LocalConfiguration.current.screenWidthDp.toFloat()).members
-        TopBar(name, m.online, onMenu = onMenu, onSearch = { m.searchOpen = true }, onMembers = if (compact && server != null) ({ m.membersOf = server.id }) else null, onSettings = { m.settingsOpen = true })
+        // A DM's dot is about the person you are writing to, a channel's only ever about your own connection.
+        // The header used to show this device's connection next to the other person's name and call it "online".
+        val dm = server == null
+        val personOnline = dm && m.userOnline(name)
+        val dot: Color? = when {
+            dm -> if (personOnline) c.ok else c.ink3
+            m.online -> null
+            else -> c.warn
+        }
+        val dotDesc = if (dm) (if (personOnline) "online" else "offline") else "offline, messages send when you are back"
+        TopBar(name, dot, dotDesc, onMenu = onMenu, onSearch = { m.searchOpen = true }, onMembers = if (compact && server != null) ({ m.membersOf = server.id }) else null, onSettings = { m.settingsOpen = true })
         (m.notice ?: m.error)?.let { Notice(it) { m.notice = null; m.error = null } }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val fs = LocalDensity.current.fontScale
@@ -124,14 +134,13 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
 }
 
 @Composable
-private fun TopBar(title: String, online: Boolean, onMenu: (() -> Unit)?, onSearch: () -> Unit, onMembers: (() -> Unit)?, onSettings: () -> Unit) {
+private fun TopBar(title: String, dot: Color?, dotDesc: String, onMenu: (() -> Unit)?, onSearch: () -> Unit, onMembers: (() -> Unit)?, onSettings: () -> Unit) {
     val c = Koko.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onMenu != null) IconBtn("menu", "channels", onMenu) else Spacer(Modifier.width(12.dp))
         Text(title, KokoType.mdMedium, c.ink, Modifier.weight(1f), maxLines = 1)
-        val state = if (online) "online" else "offline, messages send when you are back"
-        Box(Modifier.size(COMPACT).semantics { contentDescription = state }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(if (online) c.ok else c.warn))
+        if (dot != null) Box(Modifier.size(COMPACT).semantics { contentDescription = dotDesc }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
         }
         IconBtn("search", "search this channel", onSearch)
         if (onMembers != null) IconBtn("members", "members", onMembers)
