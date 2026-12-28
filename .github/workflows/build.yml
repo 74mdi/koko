@@ -323,7 +323,11 @@ jobs:
     # it runs even when one of them produced nothing, and whatever is missing is named in the body instead of
     # blocking the release. The files a release cannot be made without are checked explicitly below.
     if: always() && !cancelled() && startsWith(github.ref, 'refs/tags/v')
-    needs: [server, desktop-linux, desktop-windows, android-apk, ios-ipa, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
+    # desktop-macos belongs in this list because the job below copies its file: without it the release gathered
+    # whatever had finished and reported the macOS binary as "the build did not produce it for this tag" when the
+    # build had produced it and simply landed later. Seen on v4.3.23: desktop-macos succeeded, the page said the
+    # file was pending, and the release shipped without it.
+    needs: [server, desktop-linux, desktop-windows, desktop-macos, android-apk, ios-ipa, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
