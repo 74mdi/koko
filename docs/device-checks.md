@@ -26,3 +26,26 @@ Rules that follow:
 - The server under test is the binary from the release the app was built against, not whatever was left running.
 - A finding that depends on server behaviour is re-checked against the current binary before it is reported.
 - If the two versions differ on purpose, say so in the report and say why.
+
+## Before a frame carries a colour
+
+A screenshot path can be wrong in a way that leaves every frame looking plausible: a sibling project's decoder read
+the pixel words big-endian where the format said LSBFirst, so with four bytes per pixel it took alpha as blue and
+swapped red and green. Near-white measured (250,250,255), near-black (25,28,255), and it described a monochrome app
+as having a blue accent on every screen for weeks. Text, geometry and structure survive that bug; colour does not.
+
+So a colour claim needs the path checked against a known value first, with the same decoder the frames go through:
+
+```
+scripts/frame-check.sh self                                   # known pixels in, same pixels out
+scripts/frame-check.sh pixel frame.png 120 84 ff0000          # a point that should be a known token
+scripts/frame-check.sh modal frame.png 20,150,690,90 ecebe9   # a button, a dot, a bar
+```
+
+`self` is the one that catches a channel swap; it writes a red, a green, a blue, a mid-grey and a near-white, reads
+them back, and refuses if any value moves. The `pixel` and `modal` forms check a frame against a colour from
+`design/tokens.json` - the expected value comes from the token, never from the frame itself, or the check proves
+only that the frame is consistent with itself.
+
+Refuse the colour claim rather than make it from an unchecked path. The frame can still be used for structure, text
+and geometry, which are not affected.
