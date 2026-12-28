@@ -248,8 +248,18 @@ class Model(private val app: App) : ViewModel() {
         val first = core.state()?.servers?.firstOrNull { it.id == id }?.channels?.firstOrNull()
         if (first != null) open(first.id) else channelId = null
     }
-    fun createServer(name: String) = act { landOn(core.createServer(name)) }
-    fun joinWithCode(code: String) = act { landOn(core.joinServer(code)) }
+    /** Which sheet action is in flight, so its button can say so: a request can take fifteen seconds. */
+    var pending: String? by mutableStateOf(null)
+
+    fun createServer(name: String) {
+        pending = "create"
+        act { landOn(core.createServer(name)) }.invokeOnCompletion { pending = null }
+    }
+
+    fun joinWithCode(code: String) {
+        pending = "join"
+        act { landOn(core.joinServer(code)) }.invokeOnCompletion { pending = null }
+    }
 
     fun startDm(name: String) = act { open(core.openDm(name)); dmMode = true; newMessageOpen = false }
 

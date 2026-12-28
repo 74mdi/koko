@@ -224,13 +224,13 @@ fun AddServerSheet(m: Model) {
         Section("Create a server") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextBox(name, { name = it }, "server name", Modifier.weight(1f), onDone = { if (name.isNotBlank()) m.createServer(name.trim()) })
-                TextAction("create", { m.createServer(name.trim()) }, enabled = name.isNotBlank(), primary = true)
+                TextAction(if (m.pending == "create") "creating..." else "create", { m.createServer(name.trim()) }, enabled = name.isNotBlank() && m.pending == null, primary = true)
             }
         }
         Section("Join with a code") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextBox(code, { code = it }, "invite code", Modifier.weight(1f), onDone = { if (code.isNotBlank()) m.joinWithCode(code.trim()) })
-                TextAction("join", { m.joinWithCode(code.trim()) }, enabled = code.isNotBlank(), primary = true)
+                TextAction(if (m.pending == "join") "joining..." else "join", { m.joinWithCode(code.trim()) }, enabled = code.isNotBlank() && m.pending == null, primary = true)
             }
         }
         // A join or a create that fails sets the notice, and the notice lives on the channel behind this
@@ -286,7 +286,8 @@ fun MembersSheet(m: Model, serverId: Long) {
 fun SearchSheet(m: Model) {
     val c = Koko.colors
     var q by remember { mutableStateOf("") }
-    val hits = remember(q) { if (q.isBlank()) emptyList() else m.searchMessages(q.trim()) }
+    // Same rule as the username search: a call into the core that throws during composition is a crash.
+    val hits = remember(q) { if (q.isBlank()) emptyList() else runCatching { m.searchMessages(q.trim()) }.getOrDefault(emptyList()) }
     Sheet("search", "search", { m.searchOpen = false }) {
         TextBox(q, { q = it }, "words in this channel", Modifier.fillMaxWidth(), focus = true)
         Spacer(Modifier.height(8.dp))
