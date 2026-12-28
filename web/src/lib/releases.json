@@ -1,74 +1,74 @@
 {
   "repo": "74mdi/koko",
-  "tag": "v4.3.12",
+  "tag": "v4.3.15",
   "assets": [
     {
       "kind": "apk",
       "name": "app-release.apk",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/app-release.apk",
-      "size": 5608156,
-      "sha256": "97ae02d59bceb671734ae5d3351d809927a92f77b56958edb1da3e0fde75785f"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/app-release.apk",
+      "size": 5634508,
+      "sha256": "8bce75fd85f612a6b8f27c4d46e01aeaabb4635a9ce667a76e9acec47d77008c"
     },
     {
       "kind": "rpm",
       "name": "koko-0.4.0-1.x86_64.rpm",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/koko-0.4.0-1.x86_64.rpm",
-      "size": 4076723,
-      "sha256": "a1ef5759aee0d956e191ee6a4c697d490d48b0cfaed7b75bfff1739cf8040472"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/koko-0.4.0-1.x86_64.rpm",
+      "size": 4076899,
+      "sha256": "f6ef76bc9f96f0bcfbc01e73202f192254dbbcbce502740e542212e56310a56c"
     },
     {
       "kind": "exe",
       "name": "koko-setup-windows-x64.exe",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/koko-setup-windows-x64.exe",
-      "size": 5003709,
-      "sha256": "3d077a4f21a807bd8533e4b59f21a6bf41144283ef1ca2e462ccd9fc36b35592"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/koko-setup-windows-x64.exe",
+      "size": 5003888,
+      "sha256": "d8cf26f3424b78b529bdec4cac3242cb7266354f4116ecdc2a7aeb7e25e7ff95"
     },
     {
       "kind": "exe7",
       "name": "koko-setup-windows7-x64.exe",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/koko-setup-windows7-x64.exe",
-      "size": 4948473,
-      "sha256": "90ca45eb95f0ef027e3e5ab7a35a8ea219a005bbb05d1a4b3ca137e103bc38fd"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/koko-setup-windows7-x64.exe",
+      "size": 4948009,
+      "sha256": "e6b2d1df305b8e544119a235b38d9010f2133d3147db86f616493d842dea3d0c"
     },
     {
       "kind": "ipa",
       "name": "koko-unsigned.ipa",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/koko-unsigned.ipa",
-      "size": 18284704,
-      "sha256": "23e4bd48689cdda38ddf2845174e2ab2faee110b04c259c7ad605385a4e2777e"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/koko-unsigned.ipa",
+      "size": 18296272,
+      "sha256": "7b0f6e90ba6600ae0021a61186f718450a3554f060d5b35f21d335a685e0a474"
     },
     {
       "kind": "appimage",
       "name": "koko-x86_64.AppImage",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/koko-x86_64.AppImage",
-      "size": 5532152,
-      "sha256": "4596d9154357b597c36f6202fdb89e19fbd41ae65b779522effb3a40b6a2f516"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/koko-x86_64.AppImage",
+      "size": 5528056,
+      "sha256": "cc0e270e5ac9e4d026ee05e72d735aa49ee74c71d3832a4b8058dd2f55d5a0de"
     },
     {
       "kind": "flatpak",
       "name": "koko-x86_64.flatpak",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/koko-x86_64.flatpak",
-      "size": 3796664,
-      "sha256": "0611d050e108da473e8b3a1461f0bdc3e12a51d1f22c23b6efb7c8c0e4025ee6"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/koko-x86_64.flatpak",
+      "size": 3796448,
+      "sha256": "839474f1c360f71b71e7d992b7a18465bdda35201d975e706a18c430b49151a3"
     },
     {
       "kind": "deb",
       "name": "koko_0.4.0_amd64.deb",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/koko_0.4.0_amd64.deb",
-      "size": 3784728,
-      "sha256": "4c5f4d4729b91c2ff9fe6aeb6e64856443a5d20d6248627fd207ccc04f7da5c6"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/koko_0.4.0_amd64.deb",
+      "size": 3783640,
+      "sha256": "53815a76aa861a1393266da9147c024b2ca1743665c4324856c6dead0f8218cb"
     },
     {
       "kind": "arch",
       "name": "PKGBUILD-koko",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/PKGBUILD-koko",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/PKGBUILD-koko",
       "size": 815,
       "sha256": "6e1d672989e8042e9bc8776425b512e7996a7759f0f8a10ca395e11dbfdeba0e"
     },
     {
       "kind": "arch",
       "name": "PKGBUILD-koko-bin",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.12/PKGBUILD-koko-bin",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.15/PKGBUILD-koko-bin",
       "size": 863,
       "sha256": "5489b0668df32ad2672e9e2670242d0ae0f70aea3c96993e0057208ce1c1da38"
     }
