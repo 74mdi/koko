@@ -31,6 +31,13 @@
       "sha256": "b4da755900e79301d73ce3046671b50ce0e2443f4200f0ddb78da17131550a35"
     },
     {
+      "kind": "ipa",
+      "name": "koko-unsigned.ipa",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.3/koko-unsigned.ipa",
+      "size": 18283856,
+      "sha256": "ff601b63dd952c06efabc03b23be1a9db5c92275bcb7a8cfdb264650282ba29e"
+    },
+    {
       "kind": "appimage",
       "name": "koko-x86_64.AppImage",
       "url": "https://github.com/74mdi/koko/releases/download/v4.3.3/koko-x86_64.AppImage",
