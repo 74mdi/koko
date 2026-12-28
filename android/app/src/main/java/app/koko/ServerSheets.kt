@@ -278,13 +278,17 @@ fun SearchSheet(m: Model) {
     var q by remember { mutableStateOf("") }
     val hits = remember(q) { if (q.isBlank()) emptyList() else m.searchMessages(q.trim()) }
     Sheet("search", "search", { m.searchOpen = false }) {
-        TextBox(q, { q = it }, "words in this channel", Modifier.fillMaxWidth())
+        TextBox(q, { q = it }, "words in this channel", Modifier.fillMaxWidth(), focus = true)
         Spacer(Modifier.height(8.dp))
         if (q.isNotBlank() && hits.isEmpty()) KText("nothing found", KokoType.sm, c.ink3)
         for (h in hits) {
+            // The hit is shown the way the channel shows it: bold as bold, not as asterisks.
+            val body = remember(h.content) {
+                androidx.compose.ui.text.buildAnnotatedString { appendMarkdown(h.content, emptySet(), false, c) }
+            }
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 KText(h.author, KokoType.xs, userColor(c, h.author))
-                KText(h.content, KokoType.base, c.ink)
+                androidx.compose.foundation.text.BasicText(body, style = KokoType.base.copy(color = c.ink))
             }
         }
     }

@@ -57,12 +57,16 @@ fun Sheet(title: String, icon: String, onClose: () -> Unit, content: @Composable
 
 /** A one-line text box in the app's style. `error` turns the border red. */
 @Composable
-fun TextBox(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, error: Boolean = false, onDone: (() -> Unit)? = null) {
+fun TextBox(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, error: Boolean = false, onDone: (() -> Unit)? = null, focus: Boolean = false) {
     val c = Koko.colors
     val shape = RoundedCornerShape(Koko.shape.md.dp)
+    // A sheet that exists to be typed in has to take the keyboard: without this the text goes to
+    // whatever had focus underneath, which for search is the message composer.
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (focus) LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { fr.requestFocus() } }
     BasicTextField(
         value, onChange, singleLine = true,
-        modifier = modifier.heightIn(min = COMPACT).clip(shape).background(c.surface2)
+        modifier = modifier.then(if (focus) Modifier.focusRequester(fr) else Modifier).heightIn(min = COMPACT).clip(shape).background(c.surface2)
             .then(if (error) Modifier.border(2.dp, c.danger, shape) else Modifier).semantics { contentDescription = hint }.padding(horizontal = 12.dp),
         textStyle = KokoType.base.copy(color = c.ink), cursorBrush = SolidColor(c.accent),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
