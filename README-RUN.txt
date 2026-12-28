@@ -14,6 +14,9 @@ Linux or macOS. Nothing else: no Postgres, no Redis.
      KOKO_BIND=127.0.0.1:8080 KOKO_DB=koko.db ./target/release/koko-server
    KOKO_BIND   address to listen on (default 0.0.0.0:8080)
    KOKO_DB     SQLite file, WAL mode (default koko.db)
+   KOKO_PUBLIC_URL  the address people reach this server at, e.g. https://chat.example.com
+               Used for the webhook URLs the app shows, so a hook copied from the app works
+               from a laptop or CI. Left unset, the server uses the address of the request.
    KOKO_TRUST_PROXY=1  read the client IP from X-Forwarded-For (only behind your own reverse proxy)
    Health check: curl http://127.0.0.1:8080/healthz   (prints ok)
 

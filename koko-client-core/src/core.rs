@@ -769,6 +769,11 @@ impl Core {
     pub async fn create_webhook(&self, channel_id: i64, name: &str) -> Result<String, CoreError> {
         let server = self.session_info().ok_or(CoreError::NotSignedIn)?.server;
         let v = self.api_post(format!("/api/channels/{channel_id}/webhooks"), serde_json::json!({ "name": name })).await?;
+        // The server builds the whole URL from its own public address when it knows one. Fall back to
+        // this client's address only when an older server sends a bare path.
+        if let Some(url) = v["url"].as_str() {
+            return Ok(url.to_string());
+        }
         let path = v["path"].as_str().ok_or_else(|| CoreError::Internal("bad reply".into()))?;
         Ok(format!("{}{path}", server.trim_end_matches('/')))
     }

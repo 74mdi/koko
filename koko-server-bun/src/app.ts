@@ -74,7 +74,17 @@ type Ctx = { app: App; req: Request; url: URL; p: string[]; server: Server<unkno
 type Handler = (c: Ctx) => Promise<unknown> | unknown;
 
 const routes: { method: string; parts: string[]; h: Handler }[] = [];
-function route(method: string, pattern: string, h: Handler): void {
+function /** The address a webhook URL advertises: KOKO_PUBLIC_URL when the deployment sets one, else the host
+ *  this request arrived on. The fallback is the request's own view, which is why the setting exists. */
+function publicBase(req: Request): string {
+  const set = process.env.KOKO_PUBLIC_URL?.trim().replace(/\/+$/, "");
+  if (set) return set;
+  const proto = (req.headers.get("x-forwarded-proto") ?? "http").split(",")[0]!.trim();
+  const host = req.headers.get("host");
+  return host ? `${proto}://${host}` : "http://localhost";
+}
+
+route(method: string, pattern: string, h: Handler): void {
   routes.push({ method, parts: pattern.split("/").slice(1), h });
 }
 
@@ -333,7 +343,8 @@ route("POST", "/api/channels/:id/webhooks", async ({ app, req, p }) => {
   const [id, secret] = app.db.createWebhook(uid, cid, name);
   const sid = app.db.channelServer(cid);
   if (sid !== null) app.notify(app.db.serverMembers(sid));
-  return { id, secret, path: `/hook/${id}/${secret}` };
+  const path = `/hook/${id}/${secret}`;
+  return { id, secret, path, url: publicBase(req) + path };
 });
 
 route("POST", "/api/webhooks/:id/delete", ({ app, req, p }) => {
