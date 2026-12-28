@@ -396,6 +396,10 @@ jobs:
               { print }
               END { if (!seen) print line }
             ' "sums/SHA256SUMS" > sums/SHA256SUMS.new
+            # Show the diff this step is about to publish, before it publishes it: a file that changes without
+            # anyone seeing what changed is how a correct sums file comes to read as broken.
+            echo "SHA256SUMS diff for $TAG (nothing but the macOS line may appear here):"
+            diff -u "sums/SHA256SUMS" sums/SHA256SUMS.new || true
             mv sums/SHA256SUMS.new sums/SHA256SUMS
             gh release upload "$TAG" sums/SHA256SUMS --clobber
           else
