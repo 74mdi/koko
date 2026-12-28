@@ -73,4 +73,7 @@ async fn webhook_posts_as_a_bot_and_rejects_bad_secrets_and_members() {
     // Deleting the webhook stops it working.
     st.db.delete_webhook(a, id).unwrap();
     assert_eq!(post(addr, &format!("/hook/{id}/{secret}"), r#"{"content":"late"}"#).await.0, 404);
+    // ...and its bot does not turn into a member once the hook is gone.
+    let members: Vec<String> = st.db.state(a).unwrap().servers[0].members.iter().map(|m| m.0.clone()).collect();
+    assert_eq!(members, vec!["alice".to_string(), "bob".to_string()], "a deleted hook's bot is still not a member");
 }
