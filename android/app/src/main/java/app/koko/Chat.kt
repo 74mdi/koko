@@ -135,7 +135,7 @@ private fun TopBar(title: String, online: Boolean, onMenu: (() -> Unit)?, onSear
         }
         IconBtn("search", "search this channel", onSearch)
         if (onMembers != null) IconBtn("members", "members", onMembers)
-        IconBtn("settings", "appearance", onSettings)
+        IconBtn("settings", "settings", onSettings)
     }
 }
 

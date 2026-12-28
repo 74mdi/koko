@@ -118,7 +118,7 @@ fun NavPane(m: Model, server: FfiServer?, listWidth: Dp, onOpen: (Long) -> Unit)
             }
             IconBtn("plus", "create or join a server", { m.addServerOpen = true })
             Spacer(Modifier.weight(1f))
-            IconBtn("settings", "appearance", { m.settingsOpen = true })
+            IconBtn("settings", "settings", { m.settingsOpen = true })
         }
         Column(Modifier.width(listWidth).fillMaxHeight()) {
             val title = if (m.dmMode) "direct messages" else server?.name ?: "koko"
