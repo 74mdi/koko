@@ -108,6 +108,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // A message the server refuses leaves the outbox either way, so without this the words disappear from a
         // list they were shown in as though they had been sent. Android learned this on the released 4.3.16 APK;
         // iOS has never said anything here, and it is the client nobody can run on the owner's own phone.
+        // A refusal that is not about the session: the core already turned the server's fragment into a sentence,
+        // so it is shown as it arrives. Nothing drew this event before, which left a refused action looking like a
+        // successful one - the same silent refusal the desktop fixed in 4.3.35, one layer out.
+        case let .refused(message):
+            navigationItem.prompt = message
         case let .sendFailed(_, id, reason) where id == channelId:
             navigationItem.prompt = "message not sent: \(reason)"
             gone = channelGone()

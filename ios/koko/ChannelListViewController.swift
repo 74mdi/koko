@@ -97,6 +97,10 @@ final class ChannelListViewController: UITableViewController {
         guard let e = n.userInfo?["event"] as? FfiEvent else { return }
         switch e {
         case .stateChanged, .channelRead, .messagesChanged: reload()
+        // The list is where a create, a join or a kick is refused, so the sentence has to land here too: a refusal
+        // shown only inside a conversation would be invisible for every action taken from this screen.
+        case let .refused(message):
+            navigationItem.prompt = message
         default: break
         }
     }
