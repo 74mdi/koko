@@ -393,6 +393,10 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
 /// A UTC instant moved onto the reader's own clock. Display only: nothing stored or sent changes.
 fn local(ms: i64) -> i64 {
     ms + koko_platform::time::local_offset_seconds(ms) * 1000
@@ -401,6 +405,20 @@ fn local(ms: i64) -> i64 {
 fn ymd(ms: i64) -> String {
     let (y, m, d) = civil(local(ms).div_euclid(86_400_000));
     format!("{y}-{m:02}-{d:02}")
+}
+
+/// What to call a day: today and yesterday by name, anything else by its date. `day` and `today` are day numbers in
+/// the reader's own zone (see `local`), so a message sent at 23:30 UTC that is already tomorrow locally is filed
+/// under tomorrow and says "today".
+fn day_label(day: i64, today: i64) -> String {
+    if day == today {
+        "today".to_string()
+    } else if day == today - 1 {
+        "yesterday".to_string()
+    } else {
+        let (y, m, d) = civil(day);
+        format!("{y}-{m:02}-{d:02}")
+    }
 }
 
 fn hhmm(ms: i64) -> String {
@@ -1896,7 +1914,18 @@ impl App {
         }
         let start = self.msgs.len().saturating_sub(self.window);
         let mut list = Column::new().spacing(0).padding([0.0, SPACE_2]);
+        let today = local(now_ms()).div_euclid(86_400_000);
+        let mut last_day: Option<i64> = None;
         for m in &self.msgs[start..] {
+            // A day line before the first message of each day, in the reader's own zone: without it a message from a
+            // week ago and one from this morning read the same, and a message sent late at night in UTC belongs to a
+            // different day than its timestamp says.
+            let day = local(m.created).div_euclid(86_400_000);
+            if last_day != Some(day) {
+                let rule = container(iced::widget::Space::new()).width(Fill).height(1).style(move |_| container::Style { background: flat(p.ink3), ..Default::default() });
+                list = list.push(container(row![text(day_label(day, today)).size(TEXT_XS).color(p.ink3), rule].spacing(SPACE_2).align_y(iced::Center)).padding([SPACE_2, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
+                last_day = Some(day);
+            }
             if self.unread_from == Some(m.id) {
                 let line = container(iced::widget::Space::new()).width(Fill).height(1).style(move |_| container::Style { background: flat(p.accent), ..Default::default() });
                 list = list.push(container(row![text("new messages").size(TEXT_XS).color(p.accent), line].spacing(SPACE_2).align_y(iced::Center)).padding([SPACE_2, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
@@ -2561,6 +2590,14 @@ mod panel_tests {
         assert_eq!(civil(0), (1970, 1, 1));
         assert_eq!(civil(20_785), (2026, 11, 28));
         assert_eq!(civil(11_016), (2000, 2, 29));
+    }
+
+    #[test]
+    fn day_labels() {
+        // Day numbers, so the test does not care what zone the machine is in.
+        assert_eq!(day_label(20_785, 20_785), "today");
+        assert_eq!(day_label(20_784, 20_785), "yesterday");
+        assert_eq!(day_label(20_780, 20_785), "2026-11-23");
     }
 
     /// The reader's clock, and the case that makes it more than an hour of arithmetic: 23:30 UTC is already the next
