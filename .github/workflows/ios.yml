@@ -105,7 +105,18 @@ jobs:
             -H 'content-type: application/json' -d '{"name":"desk"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["server_id"])')
           curl -fsS -X POST http://127.0.0.1:8080/api/servers/$sid/channels -H "authorization: Bearer $tok" \
             -H 'content-type: application/json' -d '{"name":"general"}'
-          echo "server up with a channel"
+          # Someone else says something before alice ever opens the channel, so the chat screen has unread messages
+          # and the "new messages" line has a place to be. The server only takes messages over its websocket, so this
+          # is the seed binary rather than a curl.
+          btok=$(curl -fsS -X POST http://127.0.0.1:8080/api/register -H 'content-type: application/json' \
+            -d '{"username":"bob","password":"password123"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+          code=$(curl -fsS -X POST http://127.0.0.1:8080/api/servers/$sid/invites -H "authorization: Bearer $tok" \
+            -H 'content-type: application/json' -d '{}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])')
+          curl -fsS -X POST http://127.0.0.1:8080/api/join -H "authorization: Bearer $btok" \
+            -H 'content-type: application/json' -d "{\"code\":\"$code\"}"
+          cargo run --quiet --bin seed -p koko-client-core -- http://127.0.0.1:8080 bob password123 general \
+            "one from bob" "two from bob" "three from bob"
+          echo "server up with a channel and three messages from bob"
       - name: run it and take a picture of what comes up
         run: |
           set -eu
