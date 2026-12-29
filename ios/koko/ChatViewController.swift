@@ -188,19 +188,37 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     func reload() {
         guard let core = Core.shared.core else { return }
-        if let q = query { messages = core.search(query: q, channelId: channelId, serverId: nil, limit: 100).reversed() }
-        else { messages = core.cached(channelId: channelId, before: nil, limit: 100).reversed() }
+        // Oldest first, by id, the way Android does it: the core hands back newest-first, and the chat read
+        // newest-first on the screen - visible only once there is more than one message in it.
+        if let q = query { messages = core.search(query: q, channelId: channelId, serverId: nil, limit: 100).sorted { $0.id < $1.id } }
+        else { messages = core.cached(channelId: channelId, before: nil, limit: 100).sorted { $0.id < $1.id } }
         table.reloadData()
         // The line goes above the first message that was unread when the screen opened, once there is a list to put
         // it in - the cache is empty at the moment a chat opens.
         if unreadAt == nil, unreadCount > 0, !messages.isEmpty, query == nil {
             let at = messages.count - unreadCount
-            if at > 0 && at < messages.count { unreadAt = at }
+            if at > 0 && at < messages.count {
+                unreadAt = at
+            } else if at <= 0 {
+                // Every message here is unread: the line belongs above the first one, where a section header cannot
+                // go, so it is the table's own header.
+                table.tableHeaderView = newMessagesLabel()
+            }
         }
         let lastSection = unreadAt == nil ? 0 : 1
         let lastRow = tableView(table, numberOfRowsInSection: lastSection) - 1
         if lastRow >= 0 { table.scrollToRow(at: IndexPath(row: lastRow, section: lastSection), at: .bottom, animated: false) }
         core.markRead(channelId: channelId)
+    }
+
+    private func newMessagesLabel() -> UILabel {
+        let l = UILabel()
+        l.text = "new messages"
+        l.font = .systemFont(ofSize: 12, weight: .semibold)
+        l.textColor = Theme.palette.accent
+        l.backgroundColor = Theme.palette.bg
+        l.frame = CGRect(x: 0, y: 0, width: table.bounds.width, height: 22)
+        return l
     }
 
     func numberOfSections(in tableView: UITableView) -> Int { unreadAt == nil ? 1 : 2 }
