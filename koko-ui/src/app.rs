@@ -205,6 +205,10 @@ struct App {
     /// dropping a paragraph someone wrote. Android has done this since 4.3.19 and iOS since 4.3.22; the desktop
     /// only said "Message not sent" and let the text go.
     last_sent: std::collections::HashMap<i64, String>,
+    /// What was typed in each channel and not sent yet. One composer for the whole window meant a paragraph written
+    /// in one room stayed in the box after switching to another, and the next Enter sent it to the wrong place -
+    /// seen on v4.3.25: a line written for #general landed in #random. Android has kept a draft per channel all along.
+    drafts: std::collections::HashMap<i64, String>,
     reply: Option<i64>,
     editing: Option<i64>,
     // chrome
@@ -443,6 +447,7 @@ impl App {
             selected_msg: None,
             input: String::new(),
             last_sent: std::collections::HashMap::new(),
+            drafts: std::collections::HashMap::new(),
             reply: None,
             editing: None,
             pane: Pane::Channels,
@@ -635,6 +640,16 @@ impl App {
     }
 
     fn open(&mut self, ch: i64) -> Task<Msg> {
+        if self.current != Some(ch) {
+            if let Some(prev) = self.current {
+                if self.input.trim().is_empty() {
+                    self.drafts.remove(&prev);
+                } else {
+                    self.drafts.insert(prev, std::mem::take(&mut self.input));
+                }
+            }
+            self.input = self.drafts.remove(&ch).unwrap_or_default();
+        }
         self.current = Some(ch);
         self.window = WINDOW_STEP;
         self.editing = None;
@@ -896,6 +911,7 @@ impl App {
                 match res {
                     Ok(()) => {
                         self.last_sent.insert(ch, content.clone());
+                        self.drafts.remove(&ch);
                         self.input.clear();
                         self.reply = None;
                     }
@@ -1255,7 +1271,7 @@ impl App {
                         // Whatever is in the composer belongs to this channel, and this channel is gone. Move it
                         // out of the box rather than let it travel to the next channel opened.
                         if !self.input.trim().is_empty() {
-                            self.last_sent.insert(cur, std::mem::take(&mut self.input));
+                            self.drafts.insert(cur, std::mem::take(&mut self.input));
                         }
                         self.msgs.clear();
                         self.reply = None;
@@ -1873,7 +1889,7 @@ impl App {
         let send: Element<'_, Msg> = if self.editing.is_some() { self.ibtn_at(CHECK, "save", Some(Msg::Send), tooltip::Position::Top) } else if self.input.trim().is_empty() { space().into() } else { self.ibtn_at(SEND, "send", Some(Msg::Send), tooltip::Position::Top) };
         let gone = !self.channel_exists(ch);
         let comp: Element<'_, Msg> = if gone {
-            let words = self.last_sent.get(&ch).cloned();
+            let words = self.last_sent.get(&ch).cloned().or_else(|| self.drafts.get(&ch).cloned());
             let lines: Element<'_, Msg> = match words {
                 Some(w) => text(format!("not sent: {w}")).size(TEXT_BASE).color(p.ink).into(),
                 None => text("you cannot write here").size(TEXT_SM).color(p.ink3).into(),

@@ -25,8 +25,8 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 | `OutboxChanged` | handled - reloads the open channel | **not handled, deliberately** - the list reloads on `MessagesChanged`, and an outbox change is always followed by one | handled - the open chat reloads |
 | `ChannelRead` | **not handled, deliberately** - the core emits `StateChanged` first whenever the read changed anything visible (unread above zero), so the badge is already right (`koko-client-core/src/core.rs`, `mark_read` and `ReadUpTo`) | **not handled, deliberately** - same reason | handled - the channel list reloads |
 | `Typing` | handled - "x is typing" in the open channel | handled | **not handled** - the iOS app has no typing indicator |
-| `PresenceChanged` | handled - the DM dot asks the person | **not handled, deliberately** - the desktop has no presence dot anywhere | **not handled** - no presence in the iOS app |
-| `SendFailed` | handled - "message not sent: ..." and the words go back to the composer (v4.3.18) | handled - "Message not sent: ..." notice | handled - notice above the conversation and the words back in the composer (v4.3.22) |
+| `PresenceChanged` | handled - the DM dot asks the person | handled - the DM list and the member list draw a presence dot from `Core::user_online`, and every draw re-asks, so the event only has to cause one (the table said otherwise until v4.3.26) | **not handled** - no presence in the iOS app |
+| `SendFailed` | handled - "message not sent: ..." and the words go back to the composer (v4.3.18) | handled - the words go back to the composer of the channel they were written in, or, when that channel is gone, the channel stays open as "this channel is gone" with the words under "not sent: ..." (v4.3.25) | handled - notice above the conversation and the words back in the composer (v4.3.22) |
 | `Notify` | handled - `ConnectionService` posts a system notification when the app is not in the foreground | handled - a system notification when notifications are on | handled - `Alerts` posts a local notification while the app runs (no push on iOS) |
 
 ## What this page does not say
@@ -34,4 +34,8 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 - **Handled** means the client has a branch for the variant, not that the branch has been run on a device. The iOS
   column in particular is compiled by the iOS workflow and has not been run on a phone.
 - The web client's own event handling is not audited here. It has its own tests (`web/`) and its own transport.
-- iOS now drops the composer for a channel that is gone (v4.3.23), the same rule Android has had since v4.3.18.
+- iOS now drops the composer for a channel that is gone (v4.3.23), the same rule Android has had since v4.3.18, and the
+  desktop keeps the channel open with the reason instead of closing it (v4.3.25).
+- The desktop keeps a draft per channel since v4.3.26. Before that one composer followed the person between channels,
+  and a paragraph written in one room could be sent to another: on v4.3.25 a line written for #general landed in
+  #random. Android has kept a draft per channel all along (`Model.ns`); iOS has one composer per chat screen.
