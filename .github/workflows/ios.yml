@@ -7,9 +7,16 @@ on:
         description: 'macOS runner label. macos-15 is arm64 and the only one that can run the simulator; macos-26-intel is a working Intel pool for the device build only'
         required: false
         default: 'macos-15'
+      only:
+        description: 'which job to run: both, simulator, or ipa. This account gets one macOS machine at a time, so a second job in the same run queues behind the first and is cancelled - run the one you need.'
+        required: false
+        default: 'both'
   workflow_call:
 jobs:
   ipa:
+    # One macOS machine at a time on this account: a second macOS job in the same run sits queued until GitHub
+    # cancels it. So a manual run can ask for just one of the two jobs.
+    if: inputs.only != 'simulator'
     # macos-15, and that is a measured choice, not a preference. On this account macos-15 and macos-26-intel are handed
     # out; macos-13 is retired and never gets a machine, macos-14 cancels a second after starting, and macos-latest
     # queues. Three releases in a row lost this job to a label that was not coming.
@@ -78,7 +85,7 @@ jobs:
   # need it, so a tag never pays for it.
   simulator:
     # The simulator needs an arm64 host: an Intel runner can compile for the arm64 simulator but cannot run it.
-    if: github.event_name == 'workflow_dispatch' && inputs.runner != 'macos-13' && inputs.runner != 'macos-26-intel'
+    if: github.event_name == 'workflow_dispatch' && inputs.only != 'ipa' && inputs.runner != 'macos-13' && inputs.runner != 'macos-26-intel'
     runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
