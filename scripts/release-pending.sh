@@ -30,7 +30,11 @@ release_json=$(curl -fsS "${auth[@]}" "$api/releases/tags/$tag")
 body=$(printf '%s' "$release_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("body") or "", end="")')
 rid=$(printf '%s' "$release_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 
-new=$(BODY="$body" FILES="$*" python3 - <<'PY'
+# A heredoc inside $( ) is a bash 3.2 parse error, and the macOS runners are bash 3.2: the macOS sweep died here
+# with "unexpected EOF while looking for matching" after it had already attached the binary and the sums.
+pyfile=$(mktemp)
+trap 'rm -f "$pyfile"' EXIT
+cat > "$pyfile" <<'PY'
 import os, re
 body = os.environ["BODY"]
 names = os.environ["FILES"].split()
@@ -53,7 +57,7 @@ if "Not every artifact built for this tag:" in kept:
             del kept[at]
 print("\n".join(kept).rstrip("\n"), end="\n")
 PY
-)
+new=$(BODY="$body" FILES="$*" python3 "$pyfile")
 
 if [ "$new" = "$body" ]; then
   echo "release-pending: $tag does not name any of: $* - nothing to do"
