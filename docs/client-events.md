@@ -27,6 +27,7 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 | `Typing` | handled - "x is typing" in the open channel | handled | **not handled** - the iOS app has no typing indicator |
 | `PresenceChanged` | handled - the DM dot asks the person | handled - the DM list and the member list draw a presence dot from `Core::user_online`, and every draw re-asks, so the event only has to cause one (the table said otherwise until v4.3.26) | **not handled** - no presence in the iOS app |
 | `SendFailed` | handled - "message not sent: ..." and the words go back to the composer (v4.3.18) | handled - the words go back to the composer of the channel they were written in, or, when that channel is gone, the channel stays open as "this channel is gone" with the words under "not sent: ..." (v4.3.25) | handled - notice above the conversation and the words back in the composer (v4.3.22) |
+| `Refused` | **not handled** - the FFI carries it and no Android screen shows it yet, so a refusal that is not about the session is still silent on the phone | handled - the notice line above the composer, in the app's words, while the server's own fragment goes to the log | **not handled** - same as Android, the FFI carries it and no iOS screen shows it yet |
 | `Notify` | handled - `ConnectionService` posts a system notification when the app is not in the foreground | handled - a system notification when notifications are on | handled - `Alerts` posts a local notification while the app runs (no push on iOS) |
 
 ## What this page does not say

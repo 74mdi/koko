@@ -1378,6 +1378,11 @@ impl App {
                 // screen shows them under the reason instead.
                 self.notice = Some(if still_there { format!("Message not sent: {message}") } else { "Message not sent: this channel is gone".to_string() });
             }
+            // A refusal that is not about the session. The core already turned the server's fragment into a
+            // sentence, so this is the whole of what the person needs to see.
+            Event::Refused { message } => {
+                self.notice = Some(message);
+            }
         }
         Task::none()
     }

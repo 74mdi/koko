@@ -1,4 +1,5 @@
 //! Blocking REST calls. The core runs them on tokio's blocking pool.
+use crate::refusal::Refusal;
 use crate::CoreError;
 use koko_protocol::{Message, State, TokenReply};
 use serde::de::DeserializeOwned;
@@ -23,11 +24,15 @@ fn agent() -> ureq::Agent {
 
 fn map_err(e: ureq::Error) -> CoreError {
     match e {
-        ureq::Error::Status(401, r) => {
-            let m = r.into_json::<serde_json::Value>().ok().and_then(|v| v["error"].as_str().map(String::from));
-            CoreError::Auth(m.unwrap_or_else(|| "not signed in".into()))
+        // Every refusal becomes a sentence from `Refusal`, and the server's own words go to the log. A server
+        // fragment ("forbidden", "internal error", "slow down") in a notice tells a person nothing they can act
+        // on, and "internal error" is where a bug goes to become invisible.
+        ureq::Error::Status(status, r) => {
+            let detail = r.into_json::<serde_json::Value>().ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or_else(|| "no detail".into());
+            let said = Refusal::from_status(status);
+            eprintln!("refused: {status} {detail}");
+            if said == Refusal::Auth { CoreError::Auth(said.sentence().into()) } else { CoreError::Server(said.sentence().into()) }
         }
-        ureq::Error::Status(_, r) => CoreError::Server(r.into_json::<serde_json::Value>().ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or_else(|| "request failed".into())),
         ureq::Error::Transport(t) => CoreError::Network(transport_reason(&t)),
     }
 }
