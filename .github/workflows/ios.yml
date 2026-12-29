@@ -57,3 +57,55 @@ jobs:
           ls -l koko-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with: { name: koko-ipa-unsigned, path: koko-unsigned.ipa }
+
+  # The app has never been seen running. A compile is not a run, and every iOS claim this repo makes rests on a
+  # compile. This boots a simulator, installs the app, launches it and screenshots what comes up, so a person can
+  # look at the app instead of reading that it built. Manual only: it costs a macOS runner and a release does not
+  # need it, so a tag never pays for it.
+  simulator:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-apple-ios-sim }
+      - uses: Swatinem/rust-cache@v2
+      - run: brew install xcodegen
+      - name: rust core and swift bindings for the simulator
+        run: |
+          set -eu
+          export IPHONEOS_DEPLOYMENT_TARGET=12.0
+          cargo build --release --locked -p koko-ffi --features blocking --target aarch64-apple-ios-sim
+          cargo build -p koko-ffi --features bindgen,blocking --locked
+          mkdir -p ios/lib ios/Generated
+          cp target/aarch64-apple-ios-sim/release/libkoko_ffi.a ios/lib/
+          cargo run -p koko-ffi --features bindgen,blocking --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.dylib --language swift --out-dir ios/Generated
+          mv ios/Generated/*.modulemap ios/Generated/module.modulemap
+      - name: build for the simulator
+        working-directory: ios
+        run: |
+          set -eu
+          xcodegen generate
+          xcodebuild -project koko.xcodeproj -scheme koko -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: run it and take a picture of what comes up
+        run: |
+          set -eu
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
+          d=json.load(sys.stdin)["devices"]
+          for runtime in sorted(d, reverse=True):
+              for dev in d[runtime]:
+                  if "iPhone" in dev["name"]:
+                      print(dev["udid"]); raise SystemExit
+          raise SystemExit("no iPhone simulator")')
+          echo "simulator $udid"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          app=ios/build/Build/Products/Debug-iphonesimulator/koko.app
+          test -d "$app"
+          xcrun simctl install "$udid" "$app"
+          xcrun simctl launch "$udid" app.koko.ios
+          sleep 8
+          xcrun simctl io "$udid" screenshot ios-simulator.png
+          ls -l ios-simulator.png
+      - uses: actions/upload-artifact@v4
+        with: { name: koko-ios-simulator, path: ios-simulator.png }
