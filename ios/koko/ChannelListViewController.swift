@@ -179,17 +179,22 @@ final class ChannelListViewController: UITableViewController {
         guard ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"] != nil, flat.count > 1 else { return }
         let second = flat[1]
         // The stays are long on purpose: a simulator screenshot takes 10-25 seconds to run, so a short visit to the
-        // other channel could be over before the shutter opens and the frame would prove nothing.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-            guard let nav = self?.navigationController else { return }
-            nav.popToRootViewController(animated: false)
-            nav.pushViewController(ChatViewController(channelId: second.id, name: second.title), animated: false)
+        // other channel could be over before the shutter opens and the frame would prove nothing. Each pop and push
+        // gets its own turn of the run loop: doing both in one block left the pushed screen laid out but empty, and
+        // a frame of that says nothing about drafts.
+        func step(_ after: Double, _ what: String, _ go: @escaping (UINavigationController) -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+                guard let nav = self?.navigationController else { return }
+                #if DEBUG
+                SimTrace.note("nav: \(what)")
+                #endif
+                go(nav)
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 70) { [weak self] in
-            guard let nav = self?.navigationController else { return }
-            nav.popToRootViewController(animated: false)
-            nav.pushViewController(ChatViewController(channelId: first.id, name: first.title), animated: false)
-        }
+        step(10, "back to the list") { nav in nav.popViewController(animated: false) }
+        step(12, "open \(second.title)") { nav in nav.pushViewController(ChatViewController(channelId: second.id, name: second.title), animated: false) }
+        step(70, "back to the list again") { nav in nav.popViewController(animated: false) }
+        step(72, "open \(first.title) again") { nav in nav.pushViewController(ChatViewController(channelId: first.id, name: first.title), animated: false) }
         #endif
     }
 

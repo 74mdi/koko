@@ -35,6 +35,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        #if DEBUG
+        SimTrace.note("chat open id=\(channelId) name=\(channelName)")
+        #endif
         table.dataSource = self
         navigationItem.rightBarButtonItems = [UIBarButtonItem(title: "search", style: .plain, target: self, action: #selector(searchTapped)), UIBarButtonItem(title: "members", style: .plain, target: self, action: #selector(membersTapped))]
         table.separatorStyle = .none
@@ -206,6 +209,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // newest-first on the screen - visible only once there is more than one message in it.
         if let q = query { messages = core.search(query: q, channelId: channelId, serverId: nil, limit: 100).sorted { $0.id < $1.id } }
         else { messages = core.cached(channelId: channelId, before: nil, limit: 100).sorted { $0.id < $1.id } }
+        #if DEBUG
+        SimTrace.note("chat reload id=\(channelId) messages=\(messages.count)")
+        #endif
         table.reloadData()
         // The line goes above the first message that was unread when the screen opened, once there is a list to put
         // it in - the cache is empty at the moment a chat opens.
@@ -406,15 +412,50 @@ final class MessageCell: UITableViewCell {
 /// kept the composer in the view controller, so going back to the channel list threw the words away - the one client
 /// where a half-written message could not survive a glance at another channel. Keyed by channel id, held for the
 /// life of the process, cleared on send.
+#if DEBUG
+/// A line per step, written where the simulator job can read it afterwards. Frames say what a screen looked like;
+/// when a frame and the code disagree this says which screen it was, what the draft held, and how many messages the
+/// chat had. Debug builds only - a release build carries none of this.
+enum SimTrace {
+    static var url: URL {
+        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return d.appendingPathComponent("sim-trace.log")
+    }
+    static func note(_ line: String) {
+        let text = "koko-sim \(line)\n"
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile()
+            h.write(text.data(using: .utf8) ?? Data())
+            try? h.close()
+        } else {
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+}
+#endif
+
 enum Drafts {
     private static var byChannel: [Int64: String] = [:]
     /// Debug only: set once the simulator job's half-written message has been put in, so coming back to the channel
     /// shows what was kept rather than typing it again.
     static var seeded = false
-    static func get(_ channelId: Int64) -> String { byChannel[channelId] ?? "" }
+    static func get(_ channelId: Int64) -> String {
+        #if DEBUG
+        SimTrace.note("draft get id=\(channelId) chars=\((byChannel[channelId] ?? "").count)")
+        #endif
+        return byChannel[channelId] ?? ""
+    }
     static func set(_ channelId: Int64, _ text: String) {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { byChannel.removeValue(forKey: channelId) }
         else { byChannel[channelId] = text }
+        #if DEBUG
+        SimTrace.note("draft set id=\(channelId) chars=\(text.count)")
+        #endif
     }
-    static func clear(_ channelId: Int64) { byChannel.removeValue(forKey: channelId) }
+    static func clear(_ channelId: Int64) {
+        byChannel.removeValue(forKey: channelId)
+        #if DEBUG
+        SimTrace.note("draft clear id=\(channelId)")
+        #endif
+    }
 }
