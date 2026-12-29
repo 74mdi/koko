@@ -2,7 +2,7 @@ name: ci
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'web/**', 'packaging/**', '.github/workflows/build.yml']
+    paths-ignore: ['**.md', 'web/**', 'packaging/**']
   pull_request:
     paths-ignore: ['**.md', 'web/**', 'packaging/**']
   workflow_dispatch:
@@ -11,6 +11,35 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # A workflow file that does not parse is not a check, and ci used to skip build.yml entirely, so a broken release
+  # workflow could reach a tag with nothing red in between: on 2026-12-29 a flow mapping holding `${{ github.token }}`
+  # made build.yml invalid and GitHub's own "workflow file" run was the only thing that noticed. This parses every
+  # workflow, including build.yml, on every push that touches one.
+  workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pyyaml
+      - name: every workflow file parses
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import glob, sys, yaml
+          bad = 0
+          for f in sorted(glob.glob('.github/workflows/*.yml')):
+              try:
+                  d = yaml.safe_load(open(f))
+              except Exception as e:
+                  print(f'{f}: {e}')
+                  bad = 1
+                  continue
+              if not isinstance(d, dict) or 'jobs' not in d or 'on' not in d:
+                  print(f'{f}: no jobs or no trigger')
+                  bad = 1
+              else:
+                  print(f'{f}: ok, {len(d["jobs"])} jobs')
+          sys.exit(bad)
+          PY
   rust:
     runs-on: ubuntu-latest
     steps:
