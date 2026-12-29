@@ -10,6 +10,16 @@ class ChatLogicTest {
     private fun msg(id: Long, who: String, at: Long, text: String = "x", reply: Long? = null) =
         FfiMessage(id, 1, who, "c$id", text, reply, at, null, false)
 
+    // A refusal that is not about the session must reach the screen, and in the core's own words. This pins the
+    // pass-through: re-wording it here would make the same refusal read differently on each client, and dropping
+    // it is the silent refusal that the desktop fix was about.
+    @Test fun refusalIsShownAsTheCoreWroteIt() {
+        val said = refusalNotice(uniffi.koko_ffi.FfiEvent.Refused("That is no longer there."))
+        assertEquals("That is no longer there.", said)
+        assertFalse(said.contains("not found"))
+        assertFalse(said.contains("forbidden"))
+    }
+
     @Test fun mentionIsWholeWord() {
         assertTrue(mentionsMe("yo @Alice check", "alice"))
         assertTrue(mentionsMe("@alice", "alice"))
