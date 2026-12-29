@@ -342,9 +342,12 @@ impl Inner {
                 self.handle.spawn(async move { me.refresh_state().await });
             }
             ServerMsg::Welcome { .. } | ServerMsg::Pong => {}
-            ServerMsg::Error { code, message } => {
+            ServerMsg::Error { code, message: _ } => {
                 if code == "auth" {
-                    self.sign_out_local(&message);
+                    // The server's own words here are "invalid or revoked token" - a diagnostic, not a sentence for
+                    // someone who has just been signed out mid-conversation. The refresh path already says this
+                    // sentence for the same event, so the two paths agree, and the server keeps the reason.
+                    self.sign_out_local("Your session ended. Sign in again.");
                 }
             }
         }
