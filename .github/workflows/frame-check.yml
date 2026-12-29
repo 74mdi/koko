@@ -1,0 +1,21 @@
+name: frame-check
+
+# A guard that never runs is a comment. `scripts/frame-check.sh self` writes five known pixels, decodes them through
+# the same code frames go through and refuses if any value moves - the check that catches a channel swap in a
+# screenshot path before a claim rests on a colour. It runs here on every change to the script or this file, so the
+# thing that guards the frames cannot quietly rot.
+on:
+  push:
+    paths:
+      - "scripts/frame-check.sh"
+      - ".github/workflows/frame-check.yml"
+  workflow_dispatch:
+
+jobs:
+  known-values:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - name: known pixels survive the decoder
+        run: scripts/frame-check.sh self
