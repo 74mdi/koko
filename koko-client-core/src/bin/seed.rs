@@ -25,9 +25,13 @@ fn main() {
             std::process::exit(1);
         }
     };
-    if let Err(e) = core.block_on(core.sign_in(server, user, password, true)) {
-        eprintln!("seed: sign in failed: {e}");
-        std::process::exit(1);
+    // Sign in, and only register if there is no such user: asking to register an existing name is an error, and a
+    // seeding tool that fails because the account it needs already exists is a tool that breaks on its second run.
+    if let Err(first) = core.block_on(core.sign_in(server.clone(), user.clone(), password.clone(), false)) {
+        if let Err(second) = core.block_on(core.sign_in(server, user, password, true)) {
+            eprintln!("seed: sign in failed: {first}; register failed: {second}");
+            std::process::exit(1);
+        }
     }
 
     let deadline = Instant::now() + Duration::from_secs(20);
