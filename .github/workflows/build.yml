@@ -373,6 +373,22 @@ jobs:
           files: out/*
           generate_release_notes: true
           body_path: release-body.md
+      # The page and the assets have to agree. v4.3.26 published with a body that said the IPA was pending while the
+      # IPA sat in the same release: the first attempt created the release, a GitHub API error failed it mid-upload,
+      # and the re-run added the missing files but kept the body from the attempt that had gone without them. So ask
+      # the published release what it holds and compare it with what this job gathered, rather than trusting the step
+      # that uploaded it.
+      - name: the release carries what the job gathered
+        env: { GH_TOKEN: ${{ github.token }} }
+        run: |
+          set -eu
+          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | sort > published.txt
+          ( cd out && ls -1 ) | sort > gathered.txt
+          missing=$(comm -23 gathered.txt published.txt || true)
+          if [ -n "$missing" ]; then
+            echo "the published release is missing files this job gathered:"; echo "$missing"; exit 1
+          fi
+          echo "all $(wc -l < gathered.txt) gathered files are on the release"
   attach-macos:
     # The sweep: a tag that shipped without its macOS binary gets it here, without re-cutting the release.
     if: github.event_name == 'workflow_dispatch' && inputs.attach_macos_to != ''
