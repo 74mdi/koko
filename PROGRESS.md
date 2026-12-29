@@ -59,28 +59,43 @@ What each outcome means:
 
 The job that runs it must keep the app log and the crash report from the first run, not only a frame.
 
-## Server wording that reaches a person (audit, nothing changed yet)
+## Server wording that reaches a person
 
-The client has one pass-through helper: `fn err(e: CoreError) -> String { e.to_string() }`
-(`koko-ui/src/app.rs:439`), and `CoreError`'s `Display` prints the raw message for the `Invalid`, `Server`
-and `Auth` variants (`koko-client-core/src/core.rs:31`). The `Server` and `Auth` messages are built straight
-from the server's JSON `error` field (`koko-client-core/src/rest.rs`), so server fragments are what a person
-reads. The fragments themselves are short and terse by design: `not found`, `forbidden`,
-`invalid username or password`, `internal error`, `slow down`, `role must be admin or member`,
-`not signed in` (`koko-server/src/rest.rs`).
+Fixed in the release that carries `koko-client-core/src/refusal.rs`; the audit that found it is kept below
+because the shape of the defect is worth remembering.
 
-Places where that text can reach a person today:
+Every refusal the server sends now goes through `Refusal` (`koko-client-core/src/refusal.rs`): one enum with
+one sentence per kind, mapped from the HTTP status on the REST side and from the frame's code on the socket
+side. The server's own words go to the log (`refused: 404 not found`), never to the screen. A code nobody has
+seen yet still gets a sentence ("That did not go through."), so a new refusal cannot arrive as silence or as
+JSON. The four tests in that module fail if any sentence repeats one of the server's fragments, if a status or
+code the server uses today stops mapping, or if an unknown code loses its sentence.
 
-- Sign-in and sign-up failures: the login screen's error line (`app.rs:792`, and the two around it).
-- Any refused action shown as a notice: create channel, kick, role change, invite, webhook, DM open
-  (`app.rs:836`, `845`, `976`, `1147`, `1211` and the rest of the `err(e)` sites).
-- A message the server refuses: `Message not sent: {message}` (`app.rs:1379`), where `message` comes from
-  `Event::SendFailed` in the core, which carries the server's text.
-- The member info dialog: `could not load: {e}` (`app.rs:2125`).
-- Start-at-login failure: `Could not change start with computer: {e}` (`app.rs:871`).
+The two things the audit found, both fixed:
 
-The reverse case also exists: a `ServerMsg::Error` whose code is not `auth` is dropped silently
-(`core.rs:345`), so a server refusal that is not about the session is something nobody sees.
+- **The silent drop.** `ServerMsg::Error` with a code other than `auth` was dropped on the floor, so a refusal
+  that was not about the session left the person believing the action worked. The core now emits
+  `Event::Refused { message }`, the desktop shows it as a notice, and the FFI carries it to the phone clients
+  as `FfiEvent::Refused`.
+- **The pass-through.** `fn err(e) -> String { e.to_string() }` used to hand the person the server's fragment
+  for every refused action. It still reads `Display`, but the server variants now hold a sentence from
+  `Refusal`, so the pass-through can no longer pass anything raw through.
 
-Not fixed, and not to be fixed in one line: the helper is the whole family, and the fix is to decide what the
-app says for each refusal it can cause, then map the codes rather than print the payload.
+Still open, and deliberate: the phone clients show `FfiEvent::Refused` only where their own UI handles it; the
+Kotlin and Swift sides have not been given a notice surface for it yet.
+
+### What the audit found (2026-12-29, kept for the record)
+
+The client had one pass-through helper: `fn err(e: CoreError) -> String { e.to_string() }`
+(`koko-ui/src/app.rs:439`), and `CoreError`'s `Display` printed the raw message for the `Invalid`, `Server`
+and `Auth` variants (`koko-client-core/src/core.rs:31`). The `Server` and `Auth` messages were built straight
+from the server's JSON `error` field (`koko-client-core/src/rest.rs`), and the fragments themselves are short
+and terse by design: `not found`, `forbidden`, `invalid username or password`, `internal error`, `slow down`,
+`role must be admin or member`, `not signed in` (`koko-server/src/rest.rs`).
+
+Where that text could reach a person: the login screen's error line (`app.rs:792`); every refused action shown
+as a notice (`app.rs:836`, `845`, `976`, `1147`, `1211`, and the rest of the `err(e)` sites); a refused
+message as `Message not sent: {message}` (`app.rs:1379`, from `Event::SendFailed`); the member dialog as
+`could not load: {e}` (`app.rs:2125`); and start-at-login as `Could not change start with computer: {e}`
+(`app.rs:871`). The reverse case also existed: a `ServerMsg::Error` whose code was not `auth` was dropped
+silently (`core.rs:345`).

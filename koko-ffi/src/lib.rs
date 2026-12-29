@@ -251,6 +251,8 @@ pub enum FfiEvent {
     Typing { channel_id: i64, username: String },
     PresenceChanged,
     SendFailed { client_id: String, channel_id: i64, message: String },
+    /// The server refused something that was not about the session, already in the app's words.
+    Refused { message: String },
     Notify { channel_id: i64, message_id: i64, author: String, content: String, mention: bool, direct: bool },
 }
 
@@ -268,6 +270,7 @@ impl From<core::Event> for FfiEvent {
             E::Typing { channel_id, username } => FfiEvent::Typing { channel_id, username },
             E::PresenceChanged => FfiEvent::PresenceChanged,
             E::SendFailed { client_id, channel_id, message } => FfiEvent::SendFailed { client_id, channel_id, message },
+            E::Refused { message } => FfiEvent::Refused { message },
             E::Notify { channel_id, message_id, author, content, mention, direct } => FfiEvent::Notify { channel_id, message_id, author, content, mention, direct },
         }
     }
