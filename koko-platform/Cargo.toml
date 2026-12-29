@@ -6,3 +6,10 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+
+# The local offset at an instant comes from the OS: localtime_r on unix, the time-zone conversion on Windows.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time"] }

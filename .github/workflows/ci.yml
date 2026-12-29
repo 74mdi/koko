@@ -51,6 +51,16 @@ jobs:
       - run: python3 design/tools/gen.py --check
       - run: cargo build --workspace --locked
       - run: cargo test --workspace --locked
+  windows:
+    # Windows-only code - koko-platform's time-zone call, the tray, autostart - used to be compiled for the first time
+    # by the release build, which is the worst moment to find out it does not build. This compiles the crates that
+    # carry Windows code on every push that touches Rust.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked -p koko-platform -p koko-ui -p koko-client
   bun-server:
     runs-on: ubuntu-latest
     steps:
