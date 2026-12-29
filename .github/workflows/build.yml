@@ -572,3 +572,23 @@ jobs:
           echo "SHA256SUMS on $TAG now reads:"
           cat SHA256SUMS 2>/dev/null || cat sums/SHA256SUMS
           gh release view "$TAG" --json assets --jq '.assets[].name' | sort
+
+  verdict:
+    # The tag published something, or the run says so in red. A release job that was skipped - because every job it
+    # needed was cancelled or skipped - leaves a green run for a tag that published nothing, which is the same lie as
+    # a red job that published everything. Only the "never ran" case is caught here; a release job that failed
+    # already fails the run.
+    needs: [release]
+    if: always() && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: the release job has to have run
+        env:
+          REL: ${{ needs.release.result }}
+        run: |
+          set -eu
+          echo "release: $REL"
+          case "$REL" in
+            success|failure) echo "the release job ran ($REL)";;
+            *) echo "::error::the release job never ran ($REL), so this tag published nothing - that is not a pass"; exit 1;;
+          esac

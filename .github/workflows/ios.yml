@@ -259,3 +259,29 @@ jobs:
           ls -l ios-*
       - uses: actions/upload-artifact@v4
         with: { name: koko-ios-simulator, path: "ios-*" }
+
+  verdict:
+    # A run where every job was skipped or abandoned is not a pass. This account abandons a queued macOS job after
+    # about fifteen to seventeen minutes, so a run can end with no job having done anything and still show a tick -
+    # which is worse than a red run, because it reads as proof. Manual runs only: on a release the iOS job may be
+    # cancelled on purpose and the ios-retry job in build.yml takes over.
+    needs: [ipa, simulator]
+    if: always() && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: something has to have run
+        env:
+          IPA: ${{ needs.ipa.result }}
+          SIM: ${{ needs.simulator.result }}
+        run: |
+          set -eu
+          echo "ipa: $IPA"
+          echo "simulator: $SIM"
+          for r in "$IPA" "$SIM"; do
+            if [ "$r" = "success" ] || [ "$r" = "failure" ]; then
+              echo "this run did something: $r"
+              exit 0
+            fi
+          done
+          echo "::error::nothing in this run ran - every job was skipped or abandoned (ipa=$IPA simulator=$SIM), which is not a pass"
+          exit 1

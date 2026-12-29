@@ -184,3 +184,17 @@ What follows from it:
   than inferred from a compile failure.
 - A queued macOS job is evidence about the label, not about the code. Check which label was asked for before
   re-running anything.
+
+## One macOS machine, and fifteen minutes to get it
+
+Measured on this account on 2026-12-29:
+
+- One macOS job at a time. A second macOS job in the same run sits queued behind the first and is cancelled when the
+  first finishes and the queue is still not free - seen twice with `ipa` and `simulator` in one run.
+- A queued macOS job is abandoned after about fifteen to seventeen minutes. It is not held until a machine appears.
+- `scripts/queue-check.sh` before firing anything: it lists every queued or running macOS job in the repository with
+  its age and exits non-zero while one exists. `--wait 600` polls until free.
+- A manual iOS run can ask for one job (`only: simulator` or `only: ipa`). Asking for both on a one-machine account
+  guarantees the second is cancelled.
+- A run where every job was skipped or abandoned is not a pass: `ios.yml` and `build.yml` both carry a `verdict` job
+  that fails that case, including a tag whose release job never ran.
