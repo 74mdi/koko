@@ -33,7 +33,8 @@ jobs:
                   print(f'{f}: {e}')
                   bad = 1
                   continue
-              if not isinstance(d, dict) or 'jobs' not in d or 'on' not in d:
+              # YAML 1.1 reads an unquoted `on:` key as the boolean True, so the trigger is either 'on' or True.
+              if not isinstance(d, dict) or 'jobs' not in d or not ('on' in d or True in d):
                   print(f'{f}: no jobs or no trigger')
                   bad = 1
               else:
