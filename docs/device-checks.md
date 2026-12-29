@@ -63,3 +63,25 @@ scripts/frame-check.sh modal pair-pb.png 489,84,14,14 2d7a45    # the header dot
 
 That is the contradiction the fix was written for, in measured values rather than in adjectives: the list said
 `ink3` about bob and the header said `ok` about bob, one minute apart, and bob had no session on the server.
+
+## A message that never left the app cannot have been refused
+
+Two states look identical in a composer and mean opposite things:
+
+- the client refused the message itself (too long, empty, not signed in) - it never left the app;
+- the server refused a message the client had queued - it left, and came back.
+
+The first is a validation rule working. The second is a failure the person has to be told about, and the two need
+different code. A screenshot of the composer cannot tell them apart, and neither can the server's message count: a
+draft and a refused message both leave the server with nothing.
+
+So a claim about a refusal has to assert the attempt, not the text box:
+
+- the client's own outbox, while the message is queued and before the server answers - the `outbox` table in the
+  client's cache database, which is where a queued message waits;
+- and the notice the app raises when the server answers, captured from that same run;
+- with the server's message count at zero, which proves what did not arrive but never what was tried.
+
+This was learned the hard way: a frame of a composer holding a long paragraph, with the server holding no message,
+was sent as proof of a refusal. Instrumenting the send path showed the Enter key had never reached the composer at
+all - no send, no refusal, just a draft.
