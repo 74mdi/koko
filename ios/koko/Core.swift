@@ -27,21 +27,43 @@ final class Listener: EventListener {
     }
 }
 
-/// A session that ends by itself must not leave the last conversation on screen. The core clears its own cache -
-/// messages, outbox and the stored token - before it reports the end, but each screen holds its own copy of what it
-/// was showing and only reloads on a message event, so the screen would keep the previous account's conversation
-/// readable until someone navigated away or the app restarted. Handing a phone over and letting the session expire
-/// would leave it there. Signing out by hand already rebuilds the root; this does the same for the event, and says
-/// why on the login screen.
+/// The one place the window's root is replaced.
+///
+/// Two things went wrong with doing it anywhere. A session that ends by itself must not leave the last conversation
+/// on screen: the core clears its own cache - messages, outbox and the stored token - before it reports the end, but
+/// each screen holds its own copy of what it was showing and only reloads on a message event, so the previous
+/// account's conversation stayed readable until someone navigated away or the app restarted. And there was a second
+/// path that did the same swap by hand from settings, so the two could drift.
+///
+/// The third thing is why this waits. `window.rootViewController = ...` tears the whole view tree down, and when it
+/// lands while a navigation controller is still running a transition - which is exactly what happens when the
+/// session ends as a chat screen is being popped - UIKit is asked to remove a tree it is still animating. So the
+/// swap waits for the transition that is in flight to finish, and always happens on a later turn of the run loop
+/// than the event that asked for it.
+enum Root {
+    static func showLogin(reason: String? = nil) {
+        let swap = {
+            guard let win = UIApplication.shared.keyWindow else { return }
+            let login = LoginViewController()
+            login.endedReason = reason
+            win.rootViewController = UINavigationController(rootViewController: login)
+        }
+        if let nav = UIApplication.shared.keyWindow?.rootViewController as? UINavigationController,
+           let running = nav.transitionCoordinator {
+            running.animate(alongsideTransition: nil) { _ in DispatchQueue.main.async(execute: swap) }
+        } else {
+            DispatchQueue.main.async(execute: swap)
+        }
+    }
+}
+
+/// A session that ended by itself returns to the login screen, with the reason on it.
 enum Session {
     static func ended(reason: String) {
         #if DEBUG
         SimTrace.note("session ended: \(reason)")
         #endif
-        guard let win = UIApplication.shared.keyWindow else { return }
-        let login = LoginViewController()
-        login.endedReason = reason
-        win.rootViewController = UINavigationController(rootViewController: login)
+        Root.showLogin(reason: reason)
     }
 }
 
