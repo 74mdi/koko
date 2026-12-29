@@ -49,3 +49,17 @@ only that the frame is consistent with itself.
 
 Refuse the colour claim rather than make it from an unchecked path. The frame can still be used for structure, text
 and geometry, which are not affected.
+
+### Worked example: the DM dot
+
+The presence dot was once reported by eye - grey in the direct messages list, green in the header of the same
+conversation, in the same minute. Measured instead, against the light theme's tokens:
+
+```
+scripts/frame-check.sh modal pair-pa.png 177,161,14,14 8c8c8c   # bob in the list: (140,140,140) = ink3, offline
+scripts/frame-check.sh modal pair-pa.png 145,1130,14,14 2d7a45  # your own row:    (45,122,69)  = ok, online
+scripts/frame-check.sh modal pair-pb.png 489,84,14,14 2d7a45    # the header dot:  (45,122,69)  = ok, online
+```
+
+That is the contradiction the fix was written for, in measured values rather than in adjectives: the list said
+`ink3` about bob and the header said `ok` about bob, one minute apart, and bob had no session on the server.
