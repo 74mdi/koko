@@ -46,6 +46,18 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         Theme.placeholder(input, "message")
         input.returnKeyType = .send
         input.delegate = self
+        input.text = Drafts.get(channelId)
+        input.addTarget(self, action: #selector(draftChanged), for: .editingChanged)
+        // Debug builds only: the simulator job asks for a half-written message so the frame can show it surviving a
+        // trip to another channel and back. It goes through the same handler a keystroke does. Nothing in a release
+        // build reads this.
+        #if DEBUG
+        if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {
+            Drafts.seeded = true
+            input.text = words
+            draftChanged()
+        }
+        #endif
         lost.numberOfLines = 0
         lost.isHidden = true
         offline.font = .systemFont(ofSize: 12)
@@ -101,6 +113,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 applyGone()
             } else if let words = lastSent, !words.isEmpty {
                 input.text = words
+                Drafts.set(channelId, words)
             }
             lastSent = nil
             reload()
@@ -284,10 +297,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         cell.showMenu(actions)
     }
 
+    @objc private func draftChanged() { Drafts.set(channelId, input.text ?? "") }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         let text = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let core = Core.shared.core else { return false }
         textField.text = ""
+        Drafts.clear(channelId)
         navigationItem.prompt = nil   // the last refusal is about the last message; this one may be fine
         if let id = editId { try? core.edit(id: id, content: text); editId = nil }
         else { lastSent = text; _ = try? core.send(channelId: channelId, content: text, replyTo: replyTo) }
@@ -384,4 +400,21 @@ final class MessageCell: UITableViewCell {
     @objc private func koCopyLink() { menuActions[NSStringFromSelector(#selector(koCopyLink))]?() }
     @objc private func koOpen() { menuActions[NSStringFromSelector(#selector(koOpen))]?() }
     @objc private func koDelete() { menuActions[NSStringFromSelector(#selector(koDelete))]?() }
+}
+
+/// Words typed but not sent, kept per channel. Android has had this since 4.3.10 and the desktop since 4.3.26; iOS
+/// kept the composer in the view controller, so going back to the channel list threw the words away - the one client
+/// where a half-written message could not survive a glance at another channel. Keyed by channel id, held for the
+/// life of the process, cleared on send.
+enum Drafts {
+    private static var byChannel: [Int64: String] = [:]
+    /// Debug only: set once the simulator job's half-written message has been put in, so coming back to the channel
+    /// shows what was kept rather than typing it again.
+    static var seeded = false
+    static func get(_ channelId: Int64) -> String { byChannel[channelId] ?? "" }
+    static func set(_ channelId: Int64, _ text: String) {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { byChannel.removeValue(forKey: channelId) }
+        else { byChannel[channelId] = text }
+    }
+    static func clear(_ channelId: Int64) { byChannel.removeValue(forKey: channelId) }
 }

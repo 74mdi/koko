@@ -168,10 +168,25 @@ final class ChannelListViewController: UITableViewController {
     private func autoOpenIfAsked() {
         #if DEBUG
         guard ProcessInfo.processInfo.environment["KOKO_SIM_OPEN"] != nil else { return }
-        guard let first = rows.first(where: { !$0.isEmpty })?.first else { return }
+        let flat = rows.flatMap { $0 }
+        guard let first = flat.first else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self, self.navigationController?.topViewController === self else { return }
             self.navigationController?.pushViewController(ChatViewController(channelId: first.id, name: first.title), animated: false)
+        }
+        // The draft proof: leave this channel for another one and come back. The words can only still be in the
+        // composer if they were kept outside the screen that held them. Debug only, like the hook above.
+        guard ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"] != nil, flat.count > 1 else { return }
+        let second = flat[1]
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let nav = self?.navigationController else { return }
+            nav.popToRootViewController(animated: false)
+            nav.pushViewController(ChatViewController(channelId: second.id, name: second.title), animated: false)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in
+            guard let nav = self?.navigationController else { return }
+            nav.popToRootViewController(animated: false)
+            nav.pushViewController(ChatViewController(channelId: first.id, name: first.title), animated: false)
         }
         #endif
     }
