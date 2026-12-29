@@ -41,6 +41,22 @@ final class LoginViewController: UIViewController {
             if let err = err { self?.status.text = "could not open: \(err)" }
         }
         if let why = endedReason { status.text = "signed out: \(why)" }
+        autoSignInIfAsked()
+    }
+
+    /// Debug builds only, and only when a caller asks for it: the simulator job in CI signs in this way so the
+    /// screen after the login can be photographed. Nothing in a release build reads these variables, so a shipped
+    /// app has no path that takes a password from its environment.
+    private func autoSignInIfAsked() {
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["KOKO_SIM_SERVER"], let name = env["KOKO_SIM_USER"], let secret = env["KOKO_SIM_PASS"],
+              !url.isEmpty, !name.isEmpty, !secret.isEmpty else { return }
+        server.text = url
+        user.text = name
+        pass.text = secret
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.submit() }
+        #endif
     }
 
     @objc private func applyTheme() {

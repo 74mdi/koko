@@ -87,6 +87,25 @@ jobs:
           set -eu
           xcodegen generate
           xcodebuild -project koko.xcodeproj -scheme koko -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: a server for it to sign in to
+        run: |
+          set -eu
+          cargo build --release --locked -p koko-server
+          KOKO_DB=$PWD/sim.db KOKO_BIND=127.0.0.1:8080 ./target/release/koko-server > server.log 2>&1 &
+          ready=no
+          for i in $(seq 30); do
+            sleep 1
+            if (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then ready=yes; break; fi
+          done
+          test "$ready" = yes
+          cat server.log
+          tok=$(curl -fsS -X POST http://127.0.0.1:8080/api/register -H 'content-type: application/json' \
+            -d '{"username":"alice","password":"password123"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+          sid=$(curl -fsS -X POST http://127.0.0.1:8080/api/servers -H "authorization: Bearer $tok" \
+            -H 'content-type: application/json' -d '{"name":"desk"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["server_id"])')
+          curl -fsS -X POST http://127.0.0.1:8080/api/servers/$sid/channels -H "authorization: Bearer $tok" \
+            -H 'content-type: application/json' -d '{"name":"general"}'
+          echo "server up with a channel"
       - name: run it and take a picture of what comes up
         run: |
           set -eu
@@ -103,8 +122,12 @@ jobs:
           app=ios/build/Build/Products/Debug-iphonesimulator/koko.app
           test -d "$app"
           xcrun simctl install "$udid" "$app"
-          xcrun simctl launch "$udid" app.koko.ios
-          sleep 8
+          # Sign it in through the debug-only environment path, so the picture is the screen after the login.
+          SIMCTL_CHILD_KOKO_SIM_SERVER=http://127.0.0.1:8080 \
+          SIMCTL_CHILD_KOKO_SIM_USER=alice \
+          SIMCTL_CHILD_KOKO_SIM_PASS=password123 \
+            xcrun simctl launch "$udid" app.koko.ios
+          sleep 12
           xcrun simctl io "$udid" screenshot ios-simulator.png
           ls -l ios-simulator.png
       - uses: actions/upload-artifact@v4
