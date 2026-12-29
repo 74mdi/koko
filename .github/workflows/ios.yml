@@ -98,7 +98,22 @@ jobs:
         run: |
           set -eu
           cargo build --release --locked -p koko-server
+          # The simulator is booted before the server is started, not after. A first boot on a fresh runtime spends
+          # minutes in data migration; launching the app into that load is how a run once photographed a login screen
+          # with a timeout on it and reported success. Boot here, seed last, launch next door.
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
+          d=json.load(sys.stdin)["devices"]
+          for runtime in sorted(d, reverse=True):
+              for dev in d[runtime]:
+                  if "iPhone" in dev["name"]:
+                      print(dev["udid"]); raise SystemExit
+          raise SystemExit("no iPhone simulator")')
+          echo "simulator $udid"
+          echo "$udid" > sim-udid.txt
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
           KOKO_DB=$PWD/sim.db KOKO_BIND=127.0.0.1:8080 ./target/release/koko-server > server.log 2>&1 &
+          echo $! > server.pid
           ready=no
           for i in $(seq 30); do
             sleep 1
@@ -133,32 +148,52 @@ jobs:
       - name: run it and take a picture of what comes up
         run: |
           set -eu
-          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
-          d=json.load(sys.stdin)["devices"]
-          for runtime in sorted(d, reverse=True):
-              for dev in d[runtime]:
-                  if "iPhone" in dev["name"]:
-                      print(dev["udid"]); raise SystemExit
-          raise SystemExit("no iPhone simulator")')
+          udid=$(cat sim-udid.txt)
           echo "simulator $udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
           app=ios/build/Build/Products/Debug-iphonesimulator/koko.app
           test -d "$app"
           xcrun simctl install "$udid" "$app"
-          # Sign it in through the debug-only environment path, so the picture is the screen after the login.
-          SIMCTL_CHILD_KOKO_SIM_SERVER=http://127.0.0.1:8080 \
-          SIMCTL_CHILD_KOKO_SIM_USER=alice \
-          SIMCTL_CHILD_KOKO_SIM_PASS=password123 \
-          SIMCTL_CHILD_KOKO_SIM_OPEN=1 \
-          SIMCTL_CHILD_KOKO_SIM_NO_ASK=1 \
-          SIMCTL_CHILD_KOKO_SIM_DRAFT="half a thought for general" \
-            xcrun simctl launch "$udid" app.koko.ios
-          # 7s: the app has left the first channel for the second one, so the next frame cannot be the same screen.
-          sleep 7
+          # What the pictures are of is checked, not assumed. On 2026-12-29 this job reported success having
+          # photographed the login screen with a sign-in error on it: a green job whose frames proved nothing. The
+          # app's sign-in is now asserted from the server's own session table, and a run that cannot sign in fails.
+          alice_sessions() { sqlite3 -cmd '.timeout 2000' sim.db "select count(*) from sessions where user_id=(select id from users where username='alice')" 2>/dev/null || echo 0; }
+          before=$(alice_sessions)
+          echo "alice sessions before launch: $before"
+          signed=no
+          for attempt in 1 2 3; do
+            # Sign it in through the debug-only environment path, so the picture is the screen after the login.
+            SIMCTL_CHILD_KOKO_SIM_SERVER=http://127.0.0.1:8080 \
+            SIMCTL_CHILD_KOKO_SIM_USER=alice \
+            SIMCTL_CHILD_KOKO_SIM_PASS=password123 \
+            SIMCTL_CHILD_KOKO_SIM_OPEN=1 \
+            SIMCTL_CHILD_KOKO_SIM_NO_ASK=1 \
+            SIMCTL_CHILD_KOKO_SIM_DRAFT="half a thought for general" \
+              xcrun simctl launch "$udid" app.koko.ios
+            for i in $(seq 12); do
+              sleep 5
+              now=$(alice_sessions); now=${now:-0}
+              if [ "$now" -gt "$before" ]; then signed=yes; break; fi
+            done
+            if [ "$signed" = yes ]; then break; fi
+            echo "attempt $attempt: no new session for alice, so the app is still on the login screen"
+            tail -20 server.log || true
+            xcrun simctl terminate "$udid" app.koko.ios || true
+            sleep 5
+          done
+          if [ "$signed" != yes ]; then
+            echo "::error::the app never signed in, so the frames would be of the login screen; refusing to publish them"
+            tail -40 server.log || true
+            xcrun simctl spawn "$udid" log show --last 5m --predicate 'process == "koko"' 2>/dev/null | tail -40 || true
+            exit 1
+          fi
+          echo "signed in: alice has $(alice_sessions) sessions now"
+          # A: straight after the sign-in, the first channel with the half-written message in the composer.
+          xcrun simctl io "$udid" screenshot ios-draft-typed.png
+          # B: the app spends ten seconds to seventy in the second channel, so this frame is the other room.
+          sleep 25
           xcrun simctl io "$udid" screenshot ios-draft-elsewhere.png
-          # 15s: back in the first channel, with the words that were never sent still in the composer.
-          sleep 8
+          # C: after the return to the first channel, the words that were never sent are still in the composer.
+          sleep 55
           xcrun simctl io "$udid" screenshot ios-simulator.png
           # The socket has to be seen to matter: kill the server under the running app and photograph what it says.
           pkill -f 'koko-server' || true

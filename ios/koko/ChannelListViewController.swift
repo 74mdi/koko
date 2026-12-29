@@ -178,12 +178,14 @@ final class ChannelListViewController: UITableViewController {
         // composer if they were kept outside the screen that held them. Debug only, like the hook above.
         guard ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"] != nil, flat.count > 1 else { return }
         let second = flat[1]
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+        // The stays are long on purpose: a simulator screenshot takes 10-25 seconds to run, so a short visit to the
+        // other channel could be over before the shutter opens and the frame would prove nothing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let nav = self?.navigationController else { return }
             nav.popToRootViewController(animated: false)
             nav.pushViewController(ChatViewController(channelId: second.id, name: second.title), animated: false)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 70) { [weak self] in
             guard let nav = self?.navigationController else { return }
             nav.popToRootViewController(animated: false)
             nav.pushViewController(ChatViewController(channelId: first.id, name: first.title), animated: false)
