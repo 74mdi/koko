@@ -379,7 +379,8 @@ jobs:
       # the published release what it holds and compare it with what this job gathered, rather than trusting the step
       # that uploaded it.
       - name: the release carries what the job gathered
-        env: { GH_TOKEN: ${{ github.token }} }
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | sort > published.txt
