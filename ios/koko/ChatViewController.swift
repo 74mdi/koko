@@ -422,14 +422,10 @@ enum SimTrace {
         return d.appendingPathComponent("sim-trace.log")
     }
     static func note(_ line: String) {
-        let text = "koko-sim \(line)\n"
-        if let h = try? FileHandle(forWritingTo: url) {
-            h.seekToEndOfFile()
-            h.write(text.data(using: .utf8) ?? Data())
-            try? h.close()
-        } else {
-            try? text.write(to: url, atomically: true, encoding: .utf8)
-        }
+        // Read and rewrite rather than FileHandle: close() is iOS 13+ and this app targets iOS 12, which the
+        // simulator build said out loud - "error: 'close()' is only available in iOS 13.0 or newer".
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (old + "koko-sim \(line)\n").write(to: url, atomically: true, encoding: .utf8)
     }
 }
 #endif
