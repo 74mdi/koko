@@ -136,7 +136,10 @@ jobs:
           echo "$udid" > sim-udid.txt
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
-          KOKO_DB=$PWD/sim.db KOKO_BIND=127.0.0.1:8080 ./target/release/koko-server > server.log 2>&1 &
+          # KOKO_HTTP_LOG makes the server print, for every request and every socket hello, the first eight
+          # characters of the token it was given and whether it knew that token. It is how a sign-out gets diagnosed
+          # from the server's side instead of guessed at from the app's.
+          KOKO_HTTP_LOG=1 KOKO_DB=$PWD/sim.db KOKO_BIND=127.0.0.1:8080 ./target/release/koko-server > server.log 2>&1 &
           echo $! > server.pid
           ready=no
           for i in $(seq 30); do
@@ -256,6 +259,9 @@ jobs:
           else
             echo "no app trace file at ${container:-<no container>}/Documents/sim-trace.log"
           fi
+          echo "--- server log, tokens it was given and whether it knew them"
+          grep -E 'auth:|ws hello:' server.log | tail -40 || true
+          cp server.log ios-server.log || true
           ls -l ios-*
       - uses: actions/upload-artifact@v4
         with: { name: koko-ios-simulator, path: "ios-*" }

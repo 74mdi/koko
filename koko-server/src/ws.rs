@@ -71,7 +71,12 @@ async fn session(st: Arc<AppState>, socket: WebSocket) {
             return;
         }
     };
-    let Some((uid, username)) = st.db.user_for_token(&token) else {
+    let looked_up = st.db.user_for_token(&token);
+    if std::env::var_os("KOKO_HTTP_LOG").is_some() {
+        let shown: String = token.chars().take(8).collect();
+        eprintln!("ws hello: token={} known={} last_seen={}", shown, looked_up.is_some(), last_seen);
+    }
+    let Some((uid, username)) = looked_up else {
         let _ = tx.send(err("auth", "invalid or revoked token")).await;
         return;
     };
