@@ -38,6 +38,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         table.dataSource = self
         navigationItem.rightBarButtonItems = [UIBarButtonItem(title: "search", style: .plain, target: self, action: #selector(searchTapped)), UIBarButtonItem(title: "members", style: .plain, target: self, action: #selector(membersTapped))]
         table.separatorStyle = .none
+        table.contentInset = UIEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)
         table.keyboardDismissMode = .interactive
         applyTheme()
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
@@ -217,7 +218,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         l.font = .systemFont(ofSize: 12, weight: .semibold)
         l.textColor = Theme.palette.accent
         l.backgroundColor = Theme.palette.bg
-        l.frame = CGRect(x: 0, y: 0, width: table.bounds.width, height: 22)
+        // Tall enough that the nav bar's edge does not cut the text in half; the table also gets a small top inset.
+        l.frame = CGRect(x: 0, y: 0, width: table.bounds.width, height: 34)
         return l
     }
 
