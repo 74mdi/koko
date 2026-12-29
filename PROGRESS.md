@@ -14,6 +14,26 @@ platform nobody has run on.
   macOS jobs that were cancelled with no runner. **The iOS app has never run on a phone, and the root-swap
   change (9cf7882) has never run anywhere.** A compile is not a run.
 
+## Traps that cost a red run
+
+- **The Kotlin bindings are checked in.** `android/app/src/main/java/uniffi/koko_ffi/koko_ffi.kt` is generated,
+  not built, so adding or renaming anything in `koko-ffi` breaks the Android build with "Unresolved reference"
+  until it is regenerated. On 2026-12-29 that was one red `android-tests` run for a one-line Kotlin change. The
+  command, from `web/docs/build.md`:
+
+  ```
+  cargo build -p koko-ffi --features bindgen
+  cargo run -p koko-ffi --features bindgen --bin uniffi-bindgen -- generate \
+      --library target/debug/libkoko_ffi.so --language kotlin --out-dir android/core-bindings/generated
+  cp android/core-bindings/generated/uniffi/koko_ffi/koko_ffi.kt android/app/src/main/java/uniffi/koko_ffi/koko_ffi.kt
+  ```
+
+  The Swift bindings are not checked in: the `ios-ipa` job generates them inside the build, so a Swift change
+  needs no binding file but does need a macOS machine to compile at all.
+- **The server's error strings are short fragments** (`forbidden`, `not found`, `internal error`, `slow down`).
+  They are for the log. Anything a person reads goes through `Refusal` (`koko-client-core/src/refusal.rs`), and
+  the tests there fail if a fragment creeps back onto a screen.
+
 ## The iOS sign-out, split into its two questions
 
 The report of "it signs out and then it dies" is two questions, and they are answered by different evidence.
