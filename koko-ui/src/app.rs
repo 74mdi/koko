@@ -1927,8 +1927,12 @@ impl App {
                 last_day = Some(day);
             }
             if self.unread_from == Some(m.id) {
-                let line = container(iced::widget::Space::new()).width(Fill).height(1).style(move |_| container::Style { background: flat(p.accent), ..Default::default() });
-                list = list.push(container(row![text("new messages").size(TEXT_XS).color(p.accent), line].spacing(SPACE_2).align_y(iced::Center)).padding([SPACE_2, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
+                // A pill, not a rule. The day line directly above is a hairline with small text on it, so a second
+                // hairline with small text on it read as the same kind of line - two different meanings in one shape,
+                // and the one above wins because it is what the eye has just learned. The accent fill carries "new"
+                // without a rule, and a filled pill cannot be mistaken for a date.
+                let pill = container(text("new messages").size(TEXT_XS).color(p.on_accent)).padding([1.0, 8.0]).style(move |_| container::Style { background: flat(p.accent), border: Border { radius: 999.0.into(), ..Default::default() }, ..Default::default() });
+                list = list.push(container(pill).padding([SPACE_2, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
             }
             list = list.push(self.message_row(m));
         }
