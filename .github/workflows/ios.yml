@@ -138,6 +138,7 @@ jobs:
           SIMCTL_CHILD_KOKO_SIM_USER=alice \
           SIMCTL_CHILD_KOKO_SIM_PASS=password123 \
           SIMCTL_CHILD_KOKO_SIM_OPEN=1 \
+          SIMCTL_CHILD_KOKO_SIM_NO_ASK=1 \
             xcrun simctl launch "$udid" app.koko.ios
           sleep 14
           xcrun simctl io "$udid" screenshot ios-simulator.png
