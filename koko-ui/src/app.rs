@@ -201,6 +201,10 @@ struct App {
     selected_msg: Option<i64>,
     // composer
     input: String,
+    /// The words of the last message queued for each channel, so a refusal can give them back instead of
+    /// dropping a paragraph someone wrote. Android has done this since 4.3.19 and iOS since 4.3.22; the desktop
+    /// only said "Message not sent" and let the text go.
+    last_sent: std::collections::HashMap<i64, String>,
     reply: Option<i64>,
     editing: Option<i64>,
     // chrome
@@ -438,6 +442,7 @@ impl App {
             typing: vec![],
             selected_msg: None,
             input: String::new(),
+            last_sent: std::collections::HashMap::new(),
             reply: None,
             editing: None,
             pane: Pane::Channels,
@@ -882,6 +887,7 @@ impl App {
                 };
                 match res {
                     Ok(()) => {
+                        self.last_sent.insert(ch, content.clone());
                         self.input.clear();
                         self.reply = None;
                     }
@@ -1262,7 +1268,24 @@ impl App {
             }
             // The views read `Core::user_online` on every draw, so the event only has to trigger one.
             Event::PresenceChanged => {}
-            Event::SendFailed { message, .. } => self.notice = Some(format!("Message not sent: {message}")),
+            Event::SendFailed { channel_id, message, .. } => {
+                // The core takes a refused message out of the outbox either way, so the words have to come back
+                // or a paragraph is gone. Only into the composer of the channel they were written in, and only
+                // when the composer is empty, so a draft typed since then is never overwritten.
+                // Only into a composer that can still send: if the channel is gone the words would sit in
+                // whichever channel the app fell back to, one keystroke from going somewhere they were never
+                // meant for. Android shows them on the screen of the dead channel instead; the desktop has one
+                // composer, so it says what happened and keeps nothing.
+                let still_there = self.state.as_ref().is_some_and(|st| {
+                    st.dms.iter().any(|c| c.id == channel_id) || st.servers.iter().any(|s| s.channels.iter().any(|c| c.id == channel_id))
+                });
+                if let Some(words) = self.last_sent.remove(&channel_id) {
+                    if still_there && self.current == Some(channel_id) && self.input.trim().is_empty() {
+                        self.input = words;
+                    }
+                }
+                self.notice = Some(format!("Message not sent: {message}"));
+            }
         }
         Task::none()
     }
