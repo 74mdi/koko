@@ -1942,7 +1942,13 @@ impl App {
             list = list.push(self.message_row(m));
         }
         for o in self.core.outbox(Some(ch)) {
-            list = list.push(container(text(o.content).size(TEXT_BASE).color(p.ink2)).padding([2.0, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
+            // A message written while the server was unreachable used to land here as bare text: no name, no time,
+            // no state, so it read as a delivered message that had lost its header, and nothing said whether it had
+            // gone anywhere. Name it, and say which of the two things is true - it is on its way, or it is waiting
+            // for the connection - because "sending" over a dead socket is a lie the screen would be telling.
+            let state = if self.online { "sending" } else { "not sent yet" };
+            let head = row![text(self.me()).size(TEXT_BASE).font(MEDIUM).color(p.ink), text(state).size(TEXT_XS).color(if self.online { p.ink3 } else { p.warn })].spacing(SPACE_2).align_y(iced::Center);
+            list = list.push(container(column![head, text(o.content).size(TEXT_BASE).color(p.ink2)].spacing(2.0)).padding([2.0, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
         }
         let scroll = scrollable(list).id(MSG_LIST).anchor_bottom().on_scroll(|v| Msg::Scrolled(v.absolute_offset().y)).height(Fill);
         let typing: Vec<&str> = self.typing.iter().filter(|(c, u, _)| *c == ch && *u != self.me()).map(|(_, u, _)| u.as_str()).collect();
