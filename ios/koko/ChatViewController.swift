@@ -11,6 +11,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// socket dropped: a message typed then sat in the outbox and the screen looked exactly like a sent one.
     private let offline = UILabel()
     private var online = true
+    /// Where the person had got to: the index of the first message that was unread when this chat opened. Opening
+    /// marks the channel read, so it is taken before that, and it only stands for the opening load.
+    private var unreadAt: Int?
+    private var unreadCount = 0
     private var gone = false
     private var tableBottomInput = NSLayoutConstraint()
     private var tableBottomLost = NSLayoutConstraint()
@@ -69,6 +73,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         NotificationCenter.default.addObserver(self, selector: #selector(event(_:)), name: .kokoEvent, object: nil)
         table.delegate = self
         Alerts.looking = channelId
+        if let st = Core.shared.core?.state() {
+            unreadCount = Int(st.servers.flatMap { $0.channels }.first { $0.id == channelId }?.unread ?? 0)
+        }
         Core.shared.core?.setForeground(channelId: channelId)
         online = Core.shared.core?.isOnline() ?? true
         applyConnection()
@@ -184,14 +191,37 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if let q = query { messages = core.search(query: q, channelId: channelId, serverId: nil, limit: 100).reversed() }
         else { messages = core.cached(channelId: channelId, before: nil, limit: 100).reversed() }
         table.reloadData()
-        if !messages.isEmpty { table.scrollToRow(at: IndexPath(row: messages.count - 1, section: 0), at: .bottom, animated: false) }
+        // The line goes above the first message that was unread when the screen opened, once there is a list to put
+        // it in - the cache is empty at the moment a chat opens.
+        if unreadAt == nil, unreadCount > 0, !messages.isEmpty, query == nil {
+            let at = messages.count - unreadCount
+            if at > 0 && at < messages.count { unreadAt = at }
+        }
+        let lastSection = unreadAt == nil ? 0 : 1
+        let lastRow = tableView(table, numberOfRowsInSection: lastSection) - 1
+        if lastRow >= 0 { table.scrollToRow(at: IndexPath(row: lastRow, section: lastSection), at: .bottom, animated: false) }
         core.markRead(channelId: channelId)
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { messages.count }
+    func numberOfSections(in tableView: UITableView) -> Int { unreadAt == nil ? 1 : 2 }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        guard let at = unreadAt else { return messages.count }
+        return section == 0 ? at : messages.count - at
+    }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        section == 1 ? "new messages" : nil
+    }
+
+    func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.palette.accent
+        (view as? UITableViewHeaderFooterView)?.contentView.backgroundColor = Theme.palette.bg
+    }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let m = messages[indexPath.row]
+        let index = indexPath.section == 0 ? indexPath.row : (unreadAt ?? 0) + indexPath.row
+        let m = messages[index]
         let cell = MessageCell()
         let p = Theme.palette
         cell.backgroundColor = p.bg
