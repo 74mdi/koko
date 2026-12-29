@@ -392,14 +392,43 @@ jobs:
               sleep $((n * 10))
             done
           }
-          if ! try gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "no release yet: creating $GITHUB_REF_NAME"
-            try gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-body.md --latest
+            try gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-body.md --latest || true
           fi
           echo "uploading this job's files"
-          try gh release upload "$GITHUB_REF_NAME" out/* --clobber
+          try gh release upload "$GITHUB_REF_NAME" out/* --clobber || true
           echo "setting the notes this job built"
-          try gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file release-body.md
+          try gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file release-body.md || true
+          # The job's answer is whether the release is right, not whether every call was happy. GitHub answers
+          # non-zero after doing the work - v4.3.30 published and its job went red on the same call - so a failed
+          # command cannot decide the colour, and neither can a green one: ask the release what it holds and judge
+          # that. A red job that published everything teaches people to ignore the tick, which is the same fault as
+          # a green job that published nothing.
+          echo "asking the release what it holds"
+          gh release view "$GITHUB_REF_NAME" --json assets,body,isDraft > published.json
+          python3 - <<'PY'
+          import json, pathlib, sys
+          published = json.load(open("published.json"))
+          have = {a["name"] for a in published.get("assets", [])}
+          want = {p.name for p in pathlib.Path("out").iterdir() if p.is_file()}
+          body = published.get("body") or ""
+          notes = open("release-body.md").read()
+          problems = []
+          if published.get("isDraft"):
+              problems.append("the release is still a draft")
+          missing = sorted(want - have)
+          if missing:
+              problems.append("these gathered files are not on the release: " + ", ".join(missing))
+          if notes.strip() and notes.strip() not in body:
+              problems.append("the page does not carry the notes this job built")
+          if problems:
+              print("the release is not what this job gathered:")
+              for p in problems:
+                  print("  -", p)
+              sys.exit(1)
+          print("the release is right: %d files, the notes this job built, not a draft" % len(want))
+          PY
       # The page and the assets have to agree. v4.3.26 published with a body that said the IPA was pending while the
       # IPA sat in the same release: the first attempt created the release, a GitHub API error failed it mid-upload,
       # and the re-run added the missing files but kept the body from the attempt that had gone without them. So ask
