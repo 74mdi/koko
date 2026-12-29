@@ -6,7 +6,7 @@ Checked against the Android debug build on a 720x1280 emulator and the desktop c
 
 - Sign in and register, restore session on launch.
 - Servers, categories, channels, direct messages. Unread badges per channel and per server.
-- Chat: date separators, unread divider, replies with a quote chip, edit, delete, join-from-invite buttons, @mentions highlighted, typing line, offline queue that sends when you're back.
+- Chat: unread divider, replies with a quote chip, edit, delete, join-from-invite buttons, @mentions highlighted, typing line, offline queue that sends when you're back. **Date separators are Android only** - the desktop chat draws a time beside each message and has no day line at all, so a message from a week ago and one from this morning look the same. This line said "date separators" for both clients until it was checked against the code.
 - Username colors, admin mark, same palette and the same name-to-color rule (golden vectors tested on both sides).
 - Appearance: theme (system, light, dark, amoled, contrast), accent presets plus custom hex, shape (rounded, sharp, pill). Theme, accent and shape sync to the account.
 - Server settings: rename, glyph icon, channels, categories, members, invite link.
