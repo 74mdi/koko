@@ -84,7 +84,7 @@ jobs:
   # job that the packaging and release jobs needed, so an unavailable runner cost the entire release - twice.
   desktop-macos:
     if: github.ref_type == 'tag'
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -452,8 +452,9 @@ jobs:
     # notes stays accurate either way: it is only cleared when the file is actually attached.
     #
     # Two things this learned the hard way on 2026-12-29, when the job did not exist yet for v4.3.29:
-    #  - asking the same exhausted queue twice is not a second try, so attempt 2 asks for a different pool
-    #    (macos-latest and macos-13 are separate queues);
+    #  - asking the same queue twice is not a second try, so attempt 2 asks a different pool. On this account
+    #    macos-15 and macos-26-intel are handed out, while macos-13 is retired, macos-14 cancels on start and
+    #    macos-latest queues;
     #  - "run list --limit 1" can watch somebody else's run, so the run is the newest dispatch for this tag that
     #    started after we asked, and each attempt logs whether the job ever got a machine at all.
     needs: [release, ios-ipa]
@@ -470,8 +471,8 @@ jobs:
           set -eu
           attached=no
           for attempt in 1 2; do
-            runner=macos-latest
-            if [ "$attempt" = 2 ]; then runner=macos-13; fi
+            runner=macos-15
+            if [ "$attempt" = 2 ]; then runner=macos-26-intel; fi
             before=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             echo "attempt $attempt: dispatching ios for $TAG on $runner"
             out=$(gh workflow run ios.yml --ref "$TAG" -f runner="$runner")
@@ -521,7 +522,7 @@ jobs:
   attach-macos:
     # The sweep: a tag that shipped without its macOS binary gets it here, without re-cutting the release.
     if: github.event_name == 'workflow_dispatch' && inputs.attach_macos_to != ''
-    runs-on: macos-latest
+    runs-on: macos-15
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4

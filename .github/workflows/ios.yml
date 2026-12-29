@@ -4,20 +4,27 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'macOS runner label (macos-latest is arm64; macos-13 is a separate, often freer pool)'
+        description: 'macOS runner label. macos-15 is arm64 and the only one that can run the simulator; macos-26-intel is a working Intel pool for the device build only'
         required: false
-        default: 'macos-latest'
+        default: 'macos-15'
   workflow_call:
 jobs:
   ipa:
-    # macos-latest, not a pinned image: on 2026-12-28 two runs on macos-15 were cancelled while queued and never
-    # started a step, while the desktop-macos job in build.yml - which uses macos-latest - was picked up and finished
-    # in the same hour. A compile nobody can get is not a check.
-    # A separate pool matters: macos-latest and macos-13 are different queues, and on 2026-12-29 the iOS job was
-    # cancelled while queued on macos-latest repeatedly while other macOS work in the same hour got machines.
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    # macos-15, and that is a measured choice, not a preference. On this account macos-15 and macos-26-intel are handed
+    # out; macos-13 is retired and never gets a machine, macos-14 cancels a second after starting, and macos-latest
+    # queues. Three releases in a row lost this job to a label that was not coming.
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
+      - name: pick the newest Xcode on this image
+        run: |
+          set -eu
+          # macos-15 defaults to Xcode 16.4 and also has 26.x installed. Picking the newest explicitly means the
+          # build does not silently move to an older toolchain when the label changes.
+          best=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sed 's#/Applications/Xcode_##; s#\.app##' | sort -V | tail -1)
+          if [ -n "${best:-}" ]; then sudo xcode-select -s "/Applications/Xcode_${best}.app"; fi
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version || true
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-apple-ios }
       - uses: Swatinem/rust-cache@v2
@@ -70,10 +77,20 @@ jobs:
   # look at the app instead of reading that it built. Manual only: it costs a macOS runner and a release does not
   # need it, so a tag never pays for it.
   simulator:
-    if: github.event_name == 'workflow_dispatch' && inputs.runner != 'macos-13'
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    # The simulator needs an arm64 host: an Intel runner can compile for the arm64 simulator but cannot run it.
+    if: github.event_name == 'workflow_dispatch' && inputs.runner != 'macos-13' && inputs.runner != 'macos-26-intel'
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
+      - name: pick the newest Xcode on this image
+        run: |
+          set -eu
+          # macos-15 defaults to Xcode 16.4 and also has 26.x installed. Picking the newest explicitly means the
+          # build does not silently move to an older toolchain when the label changes.
+          best=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sed 's#/Applications/Xcode_##; s#\.app##' | sort -V | tail -1)
+          if [ -n "${best:-}" ]; then sudo xcode-select -s "/Applications/Xcode_${best}.app"; fi
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version || true
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-apple-ios-sim }
       - uses: Swatinem/rust-cache@v2
@@ -218,6 +235,16 @@ jobs:
           pkill -f 'koko-server' || true
           sleep 8
           xcrun simctl io "$udid" screenshot ios-offline.png
-          ls -l ios-simulator.png ios-offline.png
+          # What the app did, in its own words: which screen was pushed, what the draft store held, how many
+          # messages the chat had. A frame says what a screen looked like; when a frame and the code disagree this
+          # says which screen it was.
+          container=$(xcrun simctl get_app_container "$udid" app.koko.ios data || true)
+          if [ -n "${container:-}" ] && [ -f "$container/Documents/sim-trace.log" ]; then
+            cat "$container/Documents/sim-trace.log" > ios-app-trace.log
+            echo "--- app trace"; cat ios-app-trace.log
+          else
+            echo "no app trace file at ${container:-<no container>}/Documents/sim-trace.log"
+          fi
+          ls -l ios-*
       - uses: actions/upload-artifact@v4
-        with: { name: koko-ios-simulator, path: "ios-*.png" }
+        with: { name: koko-ios-simulator, path: "ios-*" }

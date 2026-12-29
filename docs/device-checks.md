@@ -166,3 +166,21 @@ What the job does now, and what any job that photographs a state should do:
 - **Give a timed sequence room.** A `simctl io screenshot` takes 10-25 seconds to run, so a state that lasts five
   seconds may be over before the shutter opens. The visits the draft frame needs are ten and seventy seconds long,
   and there is a frame for each state rather than one frame asked to show two.
+
+## Runner labels on this account, as measured
+
+`macos-latest` and `macos-13` read like "the macOS pool is busy". They are not: on 2026-12-29, probed one label at a
+time, this account hands out `macos-15` and `macos-26-intel`; `macos-13` is retired and never assigns a runner;
+`macos-14` cancels a second after the job starts; and `macos-latest` queues. Three releases lost the iOS build and one
+lost the macOS desktop binary to a label that was never going to give them a machine.
+
+What follows from it:
+
+- Every macOS job asks for `macos-15`. The retry's second attempt asks `macos-26-intel`, a genuinely different queue.
+- The simulator job needs an arm64 host. `macos-26-intel` can compile for the arm64 simulator and cannot run it, so
+  that job skips itself for Intel labels instead of failing on one.
+- `macos-15` defaults to Xcode 16.4 and also carries 26.x, where `macos-latest` had 26.6. The iOS jobs pick the newest
+  Xcode on the image explicitly and print `xcodebuild -version`, so a toolchain change is visible in the log rather
+  than inferred from a compile failure.
+- A queued macOS job is evidence about the label, not about the code. Check which label was asked for before
+  re-running anything.
