@@ -393,14 +393,22 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
+/// A UTC instant moved onto the reader's own clock. Display only: nothing stored or sent changes.
+fn local(ms: i64) -> i64 {
+    ms + koko_platform::time::local_offset_seconds(ms) * 1000
+}
+
 fn ymd(ms: i64) -> String {
-    let (y, m, d) = civil(ms.div_euclid(86_400_000));
+    let (y, m, d) = civil(local(ms).div_euclid(86_400_000));
     format!("{y}-{m:02}-{d:02}")
 }
 
 fn hhmm(ms: i64) -> String {
-    let s = ms / 1000;
-    format!("{:02}:{:02}", (s / 3600) % 24, (s / 60) % 60)
+    // The chat used to print UTC: a person in Casablanca read every message an hour off, and the member dates were
+    // a day out for anything near midnight. The offset is asked for at each message's own instant, so a zone that
+    // changes offset mid-year gets each message right instead of applying today's offset to all of them.
+    let s = local(ms).div_euclid(1000);
+    format!("{:02}:{:02}", (s / 3600).rem_euclid(24), (s / 60).rem_euclid(60))
 }
 
 /// The 12-hex code from a "... with invite code <code>" message.
@@ -2549,9 +2557,26 @@ mod panel_tests {
 
     #[test]
     fn dates() {
-        assert_eq!(ymd(0), "1970-01-01");
-        assert_eq!(ymd(1_795_824_000_000), "2026-11-28");
-        assert_eq!(ymd(951_782_400_000), "2000-02-29");
+        // `civil` is pure UTC arithmetic and is tested as such, whatever zone the test machine is in.
+        assert_eq!(civil(0), (1970, 1, 1));
+        assert_eq!(civil(20_785), (2026, 11, 28));
+        assert_eq!(civil(11_016), (2000, 2, 29));
+    }
+
+    /// The reader's clock, and the case that makes it more than an hour of arithmetic: 23:30 UTC is already the next
+    /// day in Casablanca. Skipped unless the test process is running in that zone:
+    /// `TZ=Africa/Casablanca cargo test -p koko-ui`.
+    #[test]
+    fn a_late_message_is_the_next_day_locally() {
+        if std::env::var("TZ").as_deref() != Ok("Africa/Casablanca") {
+            eprintln!("skipped: run with TZ=Africa/Casablanca to check the reader's own clock");
+            return;
+        }
+        assert_eq!(ymd(1_798_587_000_000), "2026-12-30", "23:30Z on the 29th is half past midnight on the 30th");
+        assert_eq!(hhmm(1_798_587_000_000), "00:30");
+        // Either side of Morocco's Ramadan change: +1 in February, +0 in March, same conversation.
+        assert_eq!(hhmm(1_770_724_800_000), "13:00");
+        assert_eq!(hhmm(1_772_366_400_000), "12:00");
     }
 
     #[test]
