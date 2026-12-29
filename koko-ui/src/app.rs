@@ -596,6 +596,14 @@ impl App {
         self.state.as_ref()?.servers.iter().find(|s| s.channels.iter().any(|c| c.id == cid))
     }
 
+    /// A channel that is in no server and no direct message list no longer exists. The desktop used to keep its
+    /// composer for one, offering a box that could never send; Android has dropped it since 4.3.18 and iOS since
+    /// 4.3.23. One composer, one answer: if it is gone, say so and keep the refused words where they can be read.
+    fn channel_exists(&self, id: i64) -> bool {
+        let Some(st) = &self.state else { return false };
+        st.dms.iter().any(|c| c.id == id) || st.servers.iter().any(|s| s.channels.iter().any(|c| c.id == id))
+    }
+
     fn channel_name(&self, id: i64) -> String {
         let Some(st) = &self.state else { return String::new() };
         for s in &st.servers {
@@ -1238,11 +1246,17 @@ impl App {
             }
             Event::StateChanged => {
                 self.state = self.core.state();
-                // A channel deleted elsewhere closes here too.
+                // A channel deleted elsewhere stays open, saying so. Dropping the selection instead left an empty
+                // pane and a toast: the person lost the paragraph they had just written and had nothing to read.
+                // The composer goes (view side, through `channel_exists`), so nothing can be typed into it.
                 if let (Some(cur), Some(st)) = (self.current, &self.state) {
                     let known = st.servers.iter().flat_map(|s| s.channels.iter()).chain(st.dms.iter()).any(|c| c.id == cur);
                     if !known {
-                        self.current = None;
+                        // Whatever is in the composer belongs to this channel, and this channel is gone. Move it
+                        // out of the box rather than let it travel to the next channel opened.
+                        if !self.input.trim().is_empty() {
+                            self.last_sent.insert(cur, std::mem::take(&mut self.input));
+                        }
                         self.msgs.clear();
                         self.reply = None;
                         self.editing = None;
@@ -1279,12 +1293,16 @@ impl App {
                 let still_there = self.state.as_ref().is_some_and(|st| {
                     st.dms.iter().any(|c| c.id == channel_id) || st.servers.iter().any(|s| s.channels.iter().any(|c| c.id == channel_id))
                 });
-                if let Some(words) = self.last_sent.remove(&channel_id) {
-                    if still_there && self.current == Some(channel_id) && self.input.trim().is_empty() {
-                        self.input = words;
+                if still_there {
+                    if let Some(words) = self.last_sent.remove(&channel_id) {
+                        if self.current == Some(channel_id) && self.input.trim().is_empty() {
+                            self.input = words;
+                        }
                     }
                 }
-                self.notice = Some(format!("Message not sent: {message}"));
+                // A gone channel keeps the words in `last_sent`: there is no composer to give them back to, so the
+                // screen shows them under the reason instead.
+                self.notice = Some(if still_there { format!("Message not sent: {message}") } else { "Message not sent: this channel is gone".to_string() });
             }
         }
         Task::none()
@@ -1494,7 +1512,10 @@ impl App {
             )
             .padding([SPACE_2, SPACE_3])
             .style(move |_| container::Style { background: flat(p.danger), border: Border { radius: r_md().into(), ..Default::default() }, ..Default::default() });
-            layers.push(container(toast).width(Fill).height(Fill).align_x(iced::Center).align_y(iced::alignment::Vertical::Bottom).padding(SPACE_4).into());
+            // Over the message list, not over the composer: a notice about a message that did not send was
+            // covering the words it was telling the person about.
+            let lift = if self.current.is_some() { 46.0 } else { 0.0 };
+            layers.push(container(toast).width(Fill).height(Fill).align_x(iced::Center).align_y(iced::alignment::Vertical::Bottom).padding(iced::Padding { top: SPACE_4, right: SPACE_4, bottom: SPACE_4 + lift, left: SPACE_4 }).into());
         }
         if let Some(name) = &self.member_menu {
             layers.push(self.view_member_menu(name));
@@ -1811,7 +1832,7 @@ impl App {
         if !phone {
             head = head.push(self.ibtn(MENU, if self.chan_open { "hide channels" } else { "show channels" }, Some(Msg::ToggleChannels)));
         }
-        let name = self.channel_name(ch);
+        let name = if self.channel_exists(ch) { self.channel_name(ch) } else { "this channel is gone".to_string() };
         head = head.push(row![icon(if self.sel_server.is_some() { HASH } else { DM }, SIZE_ICON, p.ink2), text(name.clone()).size(TEXT_MD).font(MEDIUM).color(p.ink)].spacing(SPACE_2).align_y(iced::Center).width(Fill));
         head = head.push(self.ibtn(SEARCH, "search", Some(Msg::OpenDialog(Dialog::Search))));
         if self.sel_server.is_some() {
@@ -1850,9 +1871,23 @@ impl App {
         }
         let radius = if above { iced::border::Radius { top_left: 0.0, top_right: 0.0, bottom_left: r_md(), bottom_right: r_md() } } else { r_md().into() };
         let send: Element<'_, Msg> = if self.editing.is_some() { self.ibtn_at(CHECK, "save", Some(Msg::Send), tooltip::Position::Top) } else if self.input.trim().is_empty() { space().into() } else { self.ibtn_at(SEND, "send", Some(Msg::Send), tooltip::Position::Top) };
-        let comp = container(row![text_input(&format!("message {name}"), &self.input).id("composer").on_input(Msg::Input).on_submit(Msg::Send).padding([7.0, 8.0]).size(TEXT_BASE).width(Fill).style(move |_, s| bare_field_style(p, s)), send].spacing(SPACE_1).align_y(iced::Center))
-            .padding([2.0, SPACE_1])
-            .style(move |_| container::Style { background: flat(p.surface), border: Border { radius, width: 1.0, color: p.line }, ..Default::default() });
+        let gone = !self.channel_exists(ch);
+        let comp: Element<'_, Msg> = if gone {
+            let words = self.last_sent.get(&ch).cloned();
+            let lines: Element<'_, Msg> = match words {
+                Some(w) => text(format!("not sent: {w}")).size(TEXT_BASE).color(p.ink).into(),
+                None => text("you cannot write here").size(TEXT_SM).color(p.ink3).into(),
+            };
+            container(lines)
+                .padding([SPACE_2, SPACE_3])
+                .style(move |_| container::Style { background: flat(p.surface2), border: Border { radius: r_md().into(), width: 1.0, color: p.line }, ..Default::default() })
+                .into()
+        } else {
+            container(row![text_input(&format!("message {name}"), &self.input).id("composer").on_input(Msg::Input).on_submit(Msg::Send).padding([7.0, 8.0]).size(TEXT_BASE).width(Fill).style(move |_, s| bare_field_style(p, s)), send].spacing(SPACE_1).align_y(iced::Center))
+                .padding([2.0, SPACE_1])
+                .style(move |_| container::Style { background: flat(p.surface), border: Border { radius, width: 1.0, color: p.line }, ..Default::default() })
+                .into()
+        };
         let cands = self.mention_candidates();
         if !cands.is_empty() {
             let mut list = Column::new().spacing(2);
