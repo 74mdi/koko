@@ -78,10 +78,23 @@ fn main() {
         stamp("no channel to open".into());
     }
 
+    // The app's shape when a person leaves a chat: the screen goes away and the core is told there is no
+    // foreground channel. If that is what kills the session, it happens here.
+    if std::env::var_os("KOKO_PROBE_LEAVE").is_some() {
+        std::thread::sleep(Duration::from_secs(10));
+        core.set_foreground(None);
+        stamp("left the channel; foreground cleared".into());
+    }
+
     // Sit there, like the app with nobody touching it.
     let end = Instant::now() + Duration::from_secs(seconds);
+    let mut next_report = Instant::now() + Duration::from_secs(15);
     while Instant::now() < end {
         std::thread::sleep(Duration::from_millis(500));
+        if Instant::now() >= next_report {
+            stamp(format!("still here; signed in: {}", core.state().is_some()));
+            next_report = Instant::now() + Duration::from_secs(15);
+        }
     }
     stamp(format!("idle finished; still signed in: {}", core.state().is_some()));
 

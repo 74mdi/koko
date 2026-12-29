@@ -198,3 +198,14 @@ Measured on this account on 2026-12-29:
   guarantees the second is cancelled.
 - A run where every job was skipped or abandoned is not a pass: `ios.yml` and `build.yml` both carry a `verdict` job
   that fails that case, including a tag whose release job never ran.
+
+## Keep the logs the first time, not after the second failure
+
+Two simulator runs in December 2026 showed the app stopped on a login screen and the harness kept only the PNGs. The
+app's own system log, the crash reports and the answer to "is the process still alive" were added to the harness
+afterwards, by which time the runner and the simulator's device data were gone. The next investigation then started
+from zero and had to re-derive the timeline from step timestamps.
+
+So: when a job photographs a state, it keeps the evidence that explains the state in the same artifact from the
+first run - the app's log, any crash report, whether the process is still alive, and the server's log - and it fails
+the job when the app is gone rather than uploading the last frame as if it were a state.

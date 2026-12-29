@@ -86,9 +86,8 @@ final class SettingsViewController: UITableViewController {
         }
         guard indexPath.section == 3 else { return }
         Core.shared.run({ try $0.signOut() }) { [weak self] _ in
-            self?.dismiss(animated: true) {
-                UIApplication.shared.keyWindow?.rootViewController = UINavigationController(rootViewController: LoginViewController())
-            }
+            // The same path a session that ends by itself takes, so there is one root swap in the app and not two.
+            self?.dismiss(animated: true) { Root.showLogin() }
         }
     }
 }
