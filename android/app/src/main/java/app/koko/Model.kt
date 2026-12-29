@@ -94,6 +94,11 @@ class Model(private val app: App) : ViewModel() {
                     }
                     if (event.channelId == channelId) reload()
                 }
+                // A refusal that is not about the session. The core already turned the server's fragment into a
+                // sentence ("forbidden", "not found", "slow down" never reach the screen), so it is shown as it
+                // arrives. Without this the event reached the phone and nothing drew it, which is the same silent
+                // refusal one layer out: the person believes the action worked.
+                is FfiEvent.Refused -> notice = refusalNotice(event)
                 is FfiEvent.OutboxChanged -> if (event.channelId == channelId) reload()
                 else -> {}
             }

@@ -3953,6 +3953,14 @@ sealed class FfiEvent {
         companion object
     }
     
+    /**
+     * The server refused something that was not about the session, already in the app's words.
+     */
+    data class Refused(
+        val `message`: kotlin.String) : FfiEvent() {
+        companion object
+    }
+    
     data class Notify(
         val `channelId`: kotlin.Long, 
         val `messageId`: kotlin.Long, 
@@ -3999,7 +4007,10 @@ public object FfiConverterTypeFfiEvent : FfiConverterRustBuffer<FfiEvent>{
                 FfiConverterLong.read(buf),
                 FfiConverterString.read(buf),
                 )
-            11 -> FfiEvent.Notify(
+            11 -> FfiEvent.Refused(
+                FfiConverterString.read(buf),
+                )
+            12 -> FfiEvent.Notify(
                 FfiConverterLong.read(buf),
                 FfiConverterLong.read(buf),
                 FfiConverterString.read(buf),
@@ -4081,6 +4092,13 @@ public object FfiConverterTypeFfiEvent : FfiConverterRustBuffer<FfiEvent>{
                 + FfiConverterString.allocationSize(value.`message`)
             )
         }
+        is FfiEvent.Refused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`message`)
+            )
+        }
         is FfiEvent.Notify -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -4146,8 +4164,13 @@ public object FfiConverterTypeFfiEvent : FfiConverterRustBuffer<FfiEvent>{
                 FfiConverterString.write(value.`message`, buf)
                 Unit
             }
-            is FfiEvent.Notify -> {
+            is FfiEvent.Refused -> {
                 buf.putInt(11)
+                FfiConverterString.write(value.`message`, buf)
+                Unit
+            }
+            is FfiEvent.Notify -> {
+                buf.putInt(12)
                 FfiConverterLong.write(value.`channelId`, buf)
                 FfiConverterLong.write(value.`messageId`, buf)
                 FfiConverterString.write(value.`author`, buf)
