@@ -377,13 +377,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "the release exists: adding this job's files and replacing its notes"
-            gh release upload "$GITHUB_REF_NAME" out/* --clobber
-            gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file release-body.md
-          else
-            gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --notes-file release-body.md --latest
+          # GitHub answers 500 to its own API sometimes, and on v4.3.30 that answer arrived on `gh release create` and
+          # lost the release: fourteen files gathered, every other job green, nothing published. A transient error
+          # from the other side is not a reason to leave a tag without a page, so every call here is tried again.
+          # The shape is idempotent on purpose: create the release empty if it is not there, upload with --clobber,
+          # then set the notes - so a retry after a half-done attempt finishes the job instead of failing on
+          # "already exists".
+          try() {
+            n=0
+            until "$@"; do
+              n=$((n + 1))
+              if [ "$n" -ge 5 ]; then echo "gave up after $n attempts: $*"; return 1; fi
+              echo "attempt $n failed: $* - waiting $((n * 10))s"
+              sleep $((n * 10))
+            done
+          }
+          if ! try gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "no release yet: creating $GITHUB_REF_NAME"
+            try gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-body.md --latest
           fi
+          echo "uploading this job's files"
+          try gh release upload "$GITHUB_REF_NAME" out/* --clobber
+          echo "setting the notes this job built"
+          try gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file release-body.md
       # The page and the assets have to agree. v4.3.26 published with a body that said the IPA was pending while the
       # IPA sat in the same release: the first attempt created the release, a GitHub API error failed it mid-upload,
       # and the re-run added the missing files but kept the body from the attempt that had gone without them. So ask
@@ -429,15 +445,18 @@ jobs:
             if [ "$attempt" = 2 ]; then runner=macos-13; fi
             before=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             echo "attempt $attempt: dispatching ios for $TAG on $runner"
-            gh workflow run ios.yml --ref "$TAG" -f runner="$runner"
-            run=""
+            out=$(gh workflow run ios.yml --ref "$TAG" -f runner="$runner")
+            echo "$out"
+            # gh prints the run it created (".../actions/runs/<id>"), which beats guessing from a list. The first
+            # version of this used `gh run list --jq ... --arg t ...` and died on "unknown flag: --arg" - gh's --jq
+            # is a jq expression, not the jq program - so attempt 1 never watched anything on v4.3.30.
+            run=$(printf '%s\n' "$out" | grep -o 'runs/[0-9][0-9]*' | head -1 | cut -d/ -f2 || true)
             for i in $(seq 12); do
+              if [ -n "$run" ]; then break; fi
               sleep 10
               run=$(gh run list --workflow ios.yml --limit 20 \
                 --json databaseId,headBranch,createdAt,event \
-                --jq '[.[] | select(.event == "workflow_dispatch" and .headBranch == $t and .createdAt >= $b)] | .[0].databaseId // empty' \
-                --arg t "$TAG" --arg b "$before")
-              if [ -n "$run" ]; then break; fi
+                --jq "[.[] | select(.event == \"workflow_dispatch\" and .headBranch == \"$TAG\" and .createdAt >= \"$before\")] | .[0].databaseId // empty")
             done
             if [ -z "$run" ]; then echo "attempt $attempt: no run appeared for $TAG"; continue; fi
             echo "attempt $attempt: watching run $run"
