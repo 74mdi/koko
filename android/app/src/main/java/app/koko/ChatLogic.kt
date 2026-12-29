@@ -4,6 +4,7 @@ import app.koko.design.KokoTokens
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import uniffi.koko_ffi.FfiEvent
 import uniffi.koko_ffi.FfiMessage
 
 /** Pure chat rules, kept free of Compose so they can be unit tested. Same behavior as the desktop client. */
@@ -73,6 +74,13 @@ fun pickMention(input: String, name: String): String {
 class MsgRow(val msg: FfiMessage, val day: String?, val unreadHere: Boolean)
 
 private fun dayOf(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+
+/**
+ * What a refusal says on screen. The core has already mapped the server's code to a sentence, so this passes it
+ * through unchanged: the app must not re-word it or add a prefix, or the same refusal would read differently on
+ * each client. It exists as a function so a JVM test can pin that, without a core or a device.
+ */
+fun refusalNotice(event: FfiEvent.Refused): String = event.message
 
 fun dayLabel(d: LocalDate, today: LocalDate): String = when (d) {
     today -> "today"
