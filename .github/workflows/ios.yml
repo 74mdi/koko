@@ -262,6 +262,23 @@ jobs:
           echo "--- server log, tokens it was given and whether it knew them"
           grep -E 'auth:|ws hello:' server.log | tail -40 || true
           cp server.log ios-server.log || true
+          # Is the app still running at the end? A dead app leaves its last frame on the screen, so two identical
+          # pictures a minute apart can mean "nothing changed" or "nothing is alive to change it", and only this
+          # tells them apart. A crash also leaves a report on the runner; both go in the artifact.
+          alive=no
+          if xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -q app.koko.ios; then alive=yes; fi
+          echo "the app is still running at the end: $alive"
+          xcrun simctl spawn "$udid" log show --last 12m --predicate 'process == "koko"' 2>/dev/null | tail -120 > ios-app-system.log || true
+          for f in "$HOME"/Library/Logs/DiagnosticReports/*koko*.ips; do
+            [ -f "$f" ] || continue
+            cp "$f" "$PWD/ios-crash-$(basename "$f")"
+            echo "--- crash report: $f"; head -40 "$f"
+          done
+          if [ "$alive" != yes ]; then
+            echo "::error::the app was not running at the end of the run - it crashed or was killed, so these frames are its last picture and not a state anyone chose"
+            ls -l ios-* || true
+            exit 1
+          fi
           ls -l ios-*
       - uses: actions/upload-artifact@v4
         with: { name: koko-ios-simulator, path: "ios-*" }

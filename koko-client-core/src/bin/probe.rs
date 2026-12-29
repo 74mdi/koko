@@ -44,6 +44,7 @@ fn main() {
         });
     }
 
+    let (server2, user2, password2) = (server.clone(), user.clone(), password.clone());
     if let Err(e) = core.block_on(core.sign_in(server, user, password, false)) {
         stamp(format!("sign in failed: {e}"));
         std::process::exit(1);
@@ -82,5 +83,27 @@ fn main() {
     while Instant::now() < end {
         std::thread::sleep(Duration::from_millis(500));
     }
-    stamp(format!("done; still signed in: {}", core.state().is_some()));
+    stamp(format!("idle finished; still signed in: {}", core.state().is_some()));
+
+    // The app's other shape: the session ends, the app shows its login screen, and the person signs in again.
+    // If the second sign-in hangs, the screen sits on "signing in..." for ever, which is exactly what two identical
+    // frames a minute apart looked like in the simulator. This is the check for that.
+    if std::env::var_os("KOKO_PROBE_SIGN_OUT").is_some() {
+        stamp("signing out".into());
+        match core.block_on(core.sign_out()) {
+            Ok(()) => stamp("signed out".into()),
+            Err(e) => stamp(format!("sign out failed: {e}")),
+        }
+        std::thread::sleep(Duration::from_secs(2));
+        stamp("signing in again".into());
+        match core.block_on(core.sign_in(server2.clone(), user2.clone(), password2.clone(), false)) {
+            Ok(()) => stamp("signed in again".into()),
+            Err(e) => stamp(format!("second sign in failed: {e}")),
+        }
+        let again = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < again {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        stamp(format!("second session alive: {}", core.state().is_some()));
+    }
 }
