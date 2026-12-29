@@ -1,4 +1,5 @@
 use crate::cache::{Cache, OutboxItem};
+use crate::refusal::Refusal;
 use crate::rest;
 use koko_protocol::{decode, encode, ChannelInfo, ClientMsg, Message, ServerMsg, State};
 use futures_util::{FutureExt, SinkExt, StreamExt};
@@ -54,6 +55,9 @@ pub enum Event {
     /// Someone came online or went offline. Read `Core::user_online`.
     PresenceChanged,
     SendFailed { client_id: String, channel_id: i64, message: String },
+    /// The server refused something that was not about the session, in words a person can act on. Shown as a
+    /// notice; the server's own wording went to the log.
+    Refused { message: String },
     /// A message arrived over the socket for a channel the user is not looking at.
     Notify { channel_id: i64, message_id: i64, author: String, content: String, mention: bool, direct: bool },
 }
@@ -325,11 +329,17 @@ impl Inner {
                 }
             }
             ServerMsg::Typing { channel_id, username } => self.emit(Event::Typing { channel_id, username }),
-            ServerMsg::Rejected { client_id, message, .. } => {
+            ServerMsg::Rejected { client_id, code, message } => {
+                // The server's message here is one of its own short fragments ("slow down", "forbidden"), so the
+                // person gets the sentence for the code and the fragment goes to the log.
+                if Refusal::from_code(&code) == Refusal::Unknown {
+                    eprintln!("message rejected: {code}: {message}");
+                }
+                let said = Refusal::from_code(&code).sentence().to_string();
                 let channel_id = self.cache.outbox(None).iter().find(|o| o.client_id == client_id).map(|o| o.channel_id).unwrap_or(0);
                 self.cache.outbox_remove(&client_id);
                 self.emit(Event::OutboxChanged { channel_id });
-                self.emit(Event::SendFailed { client_id, channel_id, message });
+                self.emit(Event::SendFailed { client_id, channel_id, message: said });
             }
             ServerMsg::ReadUpTo { channel_id, .. } => {
                 if self.with_channel(channel_id, |c, _| std::mem::replace(&mut c.unread, 0)).unwrap_or(0) > 0 {
@@ -342,12 +352,18 @@ impl Inner {
                 self.handle.spawn(async move { me.refresh_state().await });
             }
             ServerMsg::Welcome { .. } | ServerMsg::Pong => {}
-            ServerMsg::Error { code, message: _ } => {
-                if code == "auth" {
-                    // The server's own words here are "invalid or revoked token" - a diagnostic, not a sentence for
-                    // someone who has just been signed out mid-conversation. The refresh path already says this
-                    // sentence for the same event, so the two paths agree, and the server keeps the reason.
-                    self.sign_out_local("Your session ended. Sign in again.");
+            ServerMsg::Error { code, message } => {
+                // Every refusal gets a sentence. The auth one ends the session (the same event the refresh path
+                // handles); anything else is a refusal the person asked for and must see, not a frame dropped on
+                // the floor - a refusal nobody sees leaves someone believing the action worked.
+                let said = Refusal::from_code(&code);
+                if said == Refusal::Unknown {
+                    eprintln!("server error frame: {code}: {message}");
+                }
+                if said == Refusal::Auth {
+                    self.sign_out_local(Refusal::Auth.sentence());
+                } else {
+                    self.emit(Event::Refused { message: said.sentence().to_string() });
                 }
             }
         }
@@ -536,7 +552,11 @@ impl Core {
                 koko_core::normalize_username(&username).map_err(|e| CoreError::Invalid(format!("username: {e:?}")))?;
             }
             let (srv, u) = (server.clone(), username.clone());
-            let t = inner.blocking(move || rest::auth(&srv, register, &u, &password)).await?;
+            let t = inner.blocking(move || rest::auth(&srv, register, &u, &password)).await.map_err(|e| match e {
+                // A 401 here is the password, not a session that ended: nobody was signed in yet.
+                CoreError::Auth(_) => CoreError::Invalid("That username and password do not match.".into()),
+                other => other,
+            })?;
             if inner.session().map(|s| s.username != t.username || s.server != server).unwrap_or(false) {
                 inner.cache.clear_all();
             }
