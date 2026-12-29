@@ -85,3 +85,18 @@ So a claim about a refusal has to assert the attempt, not the text box:
 This was learned the hard way: a frame of a composer holding a long paragraph, with the server holding no message,
 was sent as proof of a refusal. Instrumenting the send path showed the Enter key had never reached the composer at
 all - no send, no refusal, just a draft.
+
+## A gone channel, proved from the outbox
+
+The desktop's gone-channel screen was checked on 2026-12-29 with the client's own outbox as the evidence, because a
+frame of the screen alone would only show the state, not that a send had ever been attempted:
+
+1. a channel open, the server stopped;
+2. the paragraph typed and Enter pressed - `select channel_id, content from outbox` on the client's
+   `koko-cache.db` shows the row 0.1 s later, so the message left the app;
+3. the channel deleted from the server's database while the client could not see it;
+4. the server restarted - the outbox empties (the core takes a refused message out), the server holds zero messages,
+   and the window shows "this channel is gone" with the paragraph under "not sent: ...".
+
+Without step 2 the frame would be a picture of a state with no proof that anything was tried, which is the mistake
+recorded above.
