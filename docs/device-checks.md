@@ -100,3 +100,29 @@ frame of the screen alone would only show the state, not that a send had ever be
 
 Without step 2 the frame would be a picture of a state with no proof that anything was tried, which is the mistake
 recorded above.
+
+## A job that never started is not a check
+
+v4.3.25 published without its iPhone build. Nothing in the app was wrong: `ios-ipa / ipa` was **cancelled**, not
+failed, after waiting fifteen minutes for a macOS runner. The signs, in the API:
+
+- `started_at` equal to the queue time, and `runner_name` empty - no machine was ever assigned;
+- `GET /actions/jobs/<id>/logs` returns `BlobNotFound` - the job produced no log, because it ran no step;
+- `conclusion: cancelled`, while every other job in the same run was green, including `desktop-macos`, which got a
+  runner in the same window. So "no macOS runners tonight" is not the explanation, and it should not be the report.
+
+The release job lists `ios-ipa` in `needs`, but a cancelled job satisfies `needs`, so the release proceeded and wrote
+"koko-unsigned.ipa is pending" - honest, and still a release missing an artifact a person can download.
+
+What fixed it: dispatch `ios.yml` by hand against the same commit (`workflow_dispatch` with `ref: main` while the tag
+points at that commit), which got a runner immediately. Then, in order:
+
+1. download the run's `koko-ipa-unsigned` artifact and open it - do not trust the job summary: read `Info.plist`
+   (`CFBundleIdentifier`, `MinimumOSVersion`) and the Mach-O `LC_BUILD_VERSION` minos from the binary;
+2. upload it to the existing release under the same name the previous release used;
+3. replace `SHA256SUMS` with one that has a line for it, so the sums still cover every file on the page;
+4. correct the body: say the job was cancelled while queued, that a hand-dispatched build on the same commit produced
+   the file, and anything about it a person would want to know (unsigned, ad-hoc signed, iOS 12, never run on a phone).
+
+And read the published page afterwards. A release body is a document; a claim about what it says has to come from
+reading it.
