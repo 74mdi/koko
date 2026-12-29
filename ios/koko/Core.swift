@@ -45,8 +45,18 @@ enum Alerts {
     }
     static var looking: Int64?
 
+    /// Ask only when nobody has answered yet. iOS shows its permission dialog once per install and answers `denied`
+    /// silently after that, so asking on every launch is a request the app already knows the answer to - and in a
+    /// simulator it puts a system dialog in the middle of every picture taken of the app.
     static func ask() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["KOKO_SIM_NO_ASK"] != nil { return }
+        #endif
+        let centre = UNUserNotificationCenter.current()
+        centre.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            centre.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
     }
 
     static func show(channelId: Int64, author: String, content: String) {
