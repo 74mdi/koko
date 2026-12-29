@@ -209,6 +209,13 @@ struct App {
     /// in one room stayed in the box after switching to another, and the next Enter sent it to the wrong place -
     /// seen on v4.3.25: a line written for #general landed in #random. Android has kept a draft per channel all along.
     drafts: std::collections::HashMap<i64, String>,
+    /// The first message that was unread when this channel was opened. Opening marks the channel read, so the
+    /// position has to be taken at that moment; without it the list drops the person at the bottom with no way to
+    /// see where they had got to. Android has drawn this line since 4.3.4 (`Divider("unread", ...)`).
+    unread_from: Option<i64>,
+    /// How many messages were unread when the channel was opened. The list is empty at that moment - the page
+    /// arrives a beat later - so the position is worked out once the messages are there.
+    unread_count: usize,
     reply: Option<i64>,
     editing: Option<i64>,
     // chrome
@@ -448,6 +455,8 @@ impl App {
             input: String::new(),
             last_sent: std::collections::HashMap::new(),
             drafts: std::collections::HashMap::new(),
+            unread_from: None,
+            unread_count: 0,
             reply: None,
             editing: None,
             pane: Pane::Channels,
@@ -656,6 +665,15 @@ impl App {
         self.reply = None;
         self.selected_msg = None;
         self.msgs = self.core.cached(ch, None, self.window);
+        // Where the person had got to, taken before opening marks the channel read.
+        let unread = self
+            .state
+            .as_ref()
+            .and_then(|st| st.servers.iter().flat_map(|s| s.channels.iter()).chain(st.dms.iter()).find(|c| c.id == ch).map(|c| c.unread))
+            .unwrap_or(0);
+        self.unread_from = None;
+        self.unread_count = unread.max(0) as usize;
+        self.place_unread();
         self.core.set_foreground(Some(ch));
         if self.layout() == Layout::Phone {
             self.pane = Pane::Messages;
@@ -664,9 +682,22 @@ impl App {
         Task::perform(async move { core.page(ch, None, WINDOW_STEP).await }, Msg::Opened)
     }
 
+    /// Put the "new messages" line where the person had got to, once there is a list to put it in.
+    fn place_unread(&mut self) {
+        if self.unread_from.is_some() || self.unread_count == 0 {
+            return;
+        }
+        if self.msgs.is_empty() {
+            return;
+        }
+        let at = self.msgs.len().saturating_sub(self.unread_count);
+        self.unread_from = self.msgs.get(at).map(|m| m.id);
+    }
+
     fn refresh_msgs(&mut self) {
         if let Some(ch) = self.current {
             self.msgs = self.core.cached(ch, None, self.window);
+            self.place_unread();
         }
     }
 
@@ -912,6 +943,7 @@ impl App {
                     Ok(()) => {
                         self.last_sent.insert(ch, content.clone());
                         self.drafts.remove(&ch);
+                        self.unread_from = None;
                         self.input.clear();
                         self.reply = None;
                     }
@@ -1857,6 +1889,10 @@ impl App {
         let start = self.msgs.len().saturating_sub(self.window);
         let mut list = Column::new().spacing(0).padding([0.0, SPACE_2]);
         for m in &self.msgs[start..] {
+            if self.unread_from == Some(m.id) {
+                let line = container(iced::widget::Space::new()).width(Fill).height(1).style(move |_| container::Style { background: flat(p.accent), ..Default::default() });
+                list = list.push(container(row![text("new messages").size(TEXT_XS).color(p.accent), line].spacing(SPACE_2).align_y(iced::Center)).padding([SPACE_2, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
+            }
             list = list.push(self.message_row(m));
         }
         for o in self.core.outbox(Some(ch)) {
