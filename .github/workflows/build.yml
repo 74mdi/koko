@@ -403,10 +403,16 @@ jobs:
           echo "all $(wc -l < gathered.txt) gathered files are on the release"
   ios-retry:
     # A macOS runner is a lottery, and the iOS job has lost it three releases running. Rather than wait for a person
-    # to notice the gap, the release asks again itself - twice, with a wait between - and then stops and says so.
-    # The pending line in the notes stays accurate either way: it is only cleared when the file is actually attached.
+    # to notice the gap, the release asks again itself - twice - and then stops and says so. The pending line in the
+    # notes stays accurate either way: it is only cleared when the file is actually attached.
+    #
+    # Two things this learned the hard way on 2026-12-29, when the job did not exist yet for v4.3.29:
+    #  - asking the same exhausted queue twice is not a second try, so attempt 2 asks for a different pool
+    #    (macos-latest and macos-13 are separate queues);
+    #  - "run list --limit 1" can watch somebody else's run, so the run is the newest dispatch for this tag that
+    #    started after we asked, and each attempt logs whether the job ever got a machine at all.
     needs: [release, ios-ipa]
-    if: always() && needs.ios-ipa.result != 'success'
+    if: always() && github.ref_type == 'tag' && needs.ios-ipa.result != 'success'
     runs-on: ubuntu-latest
     permissions: { contents: write, actions: write }
     steps:
@@ -419,16 +425,28 @@ jobs:
           set -eu
           attached=no
           for attempt in 1 2; do
-            echo "attempt $attempt: dispatching ios for $TAG"
-            gh workflow run ios.yml --ref "$TAG"
-            sleep 20
-            run=$(gh run list --workflow ios.yml --limit 1 --json databaseId --jq '.[0].databaseId')
-            echo "watching run $run"
+            runner=macos-latest
+            if [ "$attempt" = 2 ]; then runner=macos-13; fi
+            before=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            echo "attempt $attempt: dispatching ios for $TAG on $runner"
+            gh workflow run ios.yml --ref "$TAG" -f runner="$runner"
+            run=""
+            for i in $(seq 12); do
+              sleep 10
+              run=$(gh run list --workflow ios.yml --limit 20 \
+                --json databaseId,headBranch,createdAt,event \
+                --jq '[.[] | select(.event == "workflow_dispatch" and .headBranch == $t and .createdAt >= $b)] | .[0].databaseId // empty' \
+                --arg t "$TAG" --arg b "$before")
+              if [ -n "$run" ]; then break; fi
+            done
+            if [ -z "$run" ]; then echo "attempt $attempt: no run appeared for $TAG"; continue; fi
+            echo "attempt $attempt: watching run $run"
             set +e
             gh run watch "$run" --interval 30 >/dev/null 2>&1
             set -e
             concl=$(gh run view "$run" --json conclusion --jq .conclusion)
             echo "attempt $attempt ended: $concl"
+            gh run view "$run" --json jobs --jq '.jobs[] | "  job \(.name): status=\(.status) conclusion=\(.conclusion) runner=\(.runnerName // "") steps_run=\([.steps[]? | select(.startedAt != null)] | length)"' || true
             if [ "$concl" = "success" ]; then
               gh run download "$run" -n koko-ipa-unsigned -D ipa
               test -f ipa/koko-unsigned.ipa
@@ -448,10 +466,9 @@ jobs:
               attached=yes
               break
             fi
-            if [ "$attempt" = 1 ]; then echo "waiting before the second attempt"; sleep 90; fi
           done
           if [ "$attached" = no ]; then
-            echo "::warning::the iOS build was cancelled while queued on both attempts; the notes still say the IPA is pending, and that is true"
+            echo "::warning::the iOS build did not produce an IPA on either attempt; the notes still say it is pending, and that is true"
           fi
   attach-macos:
     # The sweep: a tag that shipped without its macOS binary gets it here, without re-cutting the release.
