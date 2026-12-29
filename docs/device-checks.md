@@ -126,3 +126,24 @@ points at that commit), which got a runner immediately. Then, in order:
 
 And read the published page afterwards. A release body is a document; a claim about what it says has to come from
 reading it.
+
+## An empty chat photographs the layout and hides the order
+
+The iOS chat drew its messages newest-first for as long as the screen existed, and nobody saw it, because no frame
+of that screen had ever contained a message. The first frame with three messages in it made it obvious in one look.
+
+So a frame set for a chat client has to include a chat with several messages from someone else, oldest to newest, and
+the frame has to be looked at for the order as well as the layout. `seed` (in `koko-client-core`, a development
+binary, shipped to nobody) exists for that: the server only takes messages over its websocket, so "someone else said
+something" had no REST call and every test chat was empty.
+
+## Order comes from a key, not from what a collection happens to return
+
+`Cache::messages` returns oldest first, and says so. iOS then called `.reversed()` on it, which turned a documented
+order into the opposite one on screen. Android sorts by id explicitly and was right.
+
+When a list is shown, its order is either written in the query (`ORDER BY`), written in the sort, or it is a bug
+waiting for someone to change a default somewhere else. Audited on 2026-12-29: every list query on the server has an
+`ORDER BY`; Android sorts messages and members explicitly; iOS sorts messages and members explicitly now, and the two
+places it reverses (categories, newest first) say so in a comment. The desktop uses the core's documented order - one
+source of truth - and the two `HashMap`s it keeps (drafts, last refused words) are never shown as lists.
