@@ -147,3 +147,22 @@ waiting for someone to change a default somewhere else. Audited on 2026-12-29: e
 `ORDER BY`; Android sorts messages and members explicitly; iOS sorts messages and members explicitly now, and the two
 places it reverses (categories, newest first) say so in a comment. The desktop uses the core's documented order - one
 source of truth - and the two `HashMap`s it keeps (drafts, last refused words) are never shown as lists.
+
+## A frame job has to assert what it photographed
+
+The iOS simulator job ran, printed "Wrote screenshot", uploaded two PNGs and reported success - and both frames were
+of the login screen, with `failed: Error Domain=koko Code=1 "(null)"` under it. The job never looked at what it took.
+A run of pictures that proves nothing is worse than a failed run, because it reads as proof.
+
+What the job does now, and what any job that photographs a state should do:
+
+- **Assert the state from the system that owns it.** The app's sign-in is checked in the server's own `sessions`
+  table (`select count(*) from sessions where user_id = ...`), not by looking at the picture.
+- **Fail, loudly, with evidence.** No new session after three launches ends the step with the server log and the
+  app's own log (`xcrun simctl spawn <udid> log show --predicate 'process == "koko"'`), not with an upload.
+- **Remove the load that caused it.** The launch used to happen seconds after a six-minute first boot, and the
+  sign-in timed out in the middle of it. The simulator is now booted before the server is seeded, so the app launches
+  into an idle machine.
+- **Give a timed sequence room.** A `simctl io screenshot` takes 10-25 seconds to run, so a state that lasts five
+  seconds may be over before the shutter opens. The visits the draft frame needs are ten and seventy seconds long,
+  and there is a frame for each state rather than one frame asked to show two.
