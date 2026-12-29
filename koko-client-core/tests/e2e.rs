@@ -93,7 +93,14 @@ fn message_flows_with_unread_mention_notify_and_read_sync() {
         let Event::Notify { mention, direct, author, .. } = wait(&mut w.rb, "bob notify", |e| matches!(e, Event::Notify { .. })).await else { unreachable!() };
         assert!(mention && !direct);
         assert_eq!(author, "alice");
-        wait(&mut w.ra, "alice outbox cleared", |e| matches!(e, Event::OutboxChanged { .. })).await;
+        wait(&mut w.ra, "alice outbox changed", |e| matches!(e, Event::OutboxChanged { .. })).await;
+        // OutboxChanged fires twice: once when the message is queued and once when the ack takes it out. Waiting for
+        // the event and then asserting the box is empty raced the ack - it failed once on a loaded CI runner and
+        // passed five times here. Wait for the thing the assertion is about, not for an event that happens twice.
+        let acked = std::time::Instant::now() + Duration::from_secs(5);
+        while !w.alice.outbox(None).is_empty() && std::time::Instant::now() < acked {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         assert!(w.alice.outbox(None).is_empty(), "ack removes the outbox entry");
         let got = w.bob.cached(w.ch, None, 10);
         assert_eq!((got.len(), got[0].content.as_str(), got[0].client_id.as_str()), (1, "hello @bob", id.as_str()));
