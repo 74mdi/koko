@@ -85,7 +85,15 @@ pub(crate) fn bearer(h: &HeaderMap) -> Option<String> {
 }
 
 fn auth(st: &AppState, h: &HeaderMap) -> Result<(i64, String), ApiError> {
-    let uid = bearer(h).and_then(|t| st.db.user_for_token(&t)).ok_or(ApiError(StatusCode::UNAUTHORIZED, "not signed in".into()))?;
+    let found = bearer(h).and_then(|t| st.db.user_for_token(&t));
+    // KOKO_HTTP_LOG is for a test server whose log someone reads afterwards. It prints the first eight characters of
+    // the token the client sent and whether the server knew it - never the token itself - because "the client was
+    // told its session ended" and "the client sent a token this server never issued" look identical from outside.
+    if std::env::var_os("KOKO_HTTP_LOG").is_some() {
+        let shown = bearer(h).map(|t| t.chars().take(8).collect::<String>()).unwrap_or_else(|| "<none>".into());
+        eprintln!("auth: token={} known={} user={:?}", shown, found.is_some(), found.as_ref().map(|u| u.1.clone()));
+    }
+    let uid = found.ok_or(ApiError(StatusCode::UNAUTHORIZED, "not signed in".into()))?;
     if !st.limiter.allow(&format!("api:{}", uid.0), 40.0, 10.0) {
         return Err(limited());
     }
