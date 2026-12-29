@@ -446,27 +446,6 @@ jobs:
             # No sums file at all: this release predates them, so this one line is all there is to write.
             sha256sum koko-client-macos > SHA256SUMS
             gh release upload "$TAG" SHA256SUMS --clobber
-      # The page has to stop saying the macOS client is pending once it is there, or the release repeats the fault
-      # it was meant to fix: a body asserting something the assets contradict. Same rule as the release job.
-      - name: the page stops saying it is pending
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.attach_macos_to }}
-        run: |
-          set -eu
-          gh release view "$TAG" --json body --jq .body > body.md
-          python3 - <<'PY'
-          text = open('body.md').read()
-          if 'is pending' not in text:
-              print('the notes do not claim anything is pending')
-              raise SystemExit(0)
-          body = ''.join(l for l in text.splitlines(True) if '`koko-client-macos` is pending' not in l)
-          if 'is pending' not in body:
-              body = body.replace('Not every artifact built for this tag:', 'Every artifact built for this tag, after the macOS build was re-run for it.')
-          open('body.md', 'w').write(body)
-          print('the macOS pending line is gone from the notes')
-          PY
-          gh release edit "$TAG" --notes-file body.md
           fi
           # The notes said this file was pending. It is here now, so they stop saying it.
           scripts/release-pending.sh clear "$TAG" koko-client-macos
