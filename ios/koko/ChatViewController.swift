@@ -7,6 +7,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private let input = UITextField()
     /// Shown in place of the composer when the channel is gone: the words of the message that could not be sent.
     private let lost = UILabel()
+    /// "offline - messages send when you are back" above the composer. The iOS app said nothing at all when the
+    /// socket dropped: a message typed then sat in the outbox and the screen looked exactly like a sent one.
+    private let offline = UILabel()
+    private var online = true
     private var gone = false
     private var tableBottomInput = NSLayoutConstraint()
     private var tableBottomLost = NSLayoutConstraint()
@@ -39,9 +43,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         input.delegate = self
         lost.numberOfLines = 0
         lost.isHidden = true
-        for v in [table, input, lost] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
+        offline.font = .systemFont(ofSize: 12)
+        offline.numberOfLines = 0
+        offline.isHidden = true
+        for v in [table, input, lost, offline] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
         bottom = input.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6)
-        tableBottomInput = table.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -6)
+        tableBottomInput = table.bottomAnchor.constraint(equalTo: offline.topAnchor, constant: -6)
         tableBottomLost = table.bottomAnchor.constraint(equalTo: lost.topAnchor, constant: -6)
         NSLayoutConstraint.activate([
             table.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -51,6 +58,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             input.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             input.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
             bottom,
+            offline.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            offline.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+            offline.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -4),
             lost.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             lost.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
             lost.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6),
@@ -60,6 +70,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         table.delegate = self
         Alerts.looking = channelId
         Core.shared.core?.setForeground(channelId: channelId)
+        online = Core.shared.core?.isOnline() ?? true
+        applyConnection()
         gone = channelGone()
         if gone { applyGone() }
         reload()
@@ -84,11 +96,24 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             }
             lastSent = nil
             reload()
+        case .connected:
+            online = true
+            applyConnection()
+        case .disconnected:
+            online = false
+            applyConnection()
         case .stateChanged:
             let now = channelGone()
             if now != gone { gone = now; applyGone() }
         default: break
         }
+    }
+
+    private func applyConnection() {
+        offline.isHidden = online
+        offline.text = online ? "" : "offline - messages send when you are back"
+        offline.textColor = Theme.palette.ink2
+        view.layoutIfNeeded()
     }
 
     @objc private func keyboard(_ n: Notification) {

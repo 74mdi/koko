@@ -131,6 +131,7 @@ final class ChannelListViewController: UITableViewController {
         titles.append("direct messages")
         rows.append(st.dms.map { Row(id: $0.id, title: $0.name, unread: $0.unread) })
         tableView.reloadData()
+        autoOpenIfAsked()
     }
 
     /// Long-press a channel to move it into a category (admins; the server says no otherwise).
@@ -160,6 +161,19 @@ final class ChannelListViewController: UITableViewController {
         cell.textLabel?.textColor = Theme.palette.ink
         cell.detailTextLabel?.textColor = Theme.palette.accent
         return cell
+    }
+
+    /// Debug builds only: when the simulator job asks, open the first channel so the chat screen is the picture.
+    /// Nothing in a release build reads this.
+    private func autoOpenIfAsked() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.environment["KOKO_SIM_OPEN"] != nil else { return }
+        guard let first = rows.first(where: { !$0.isEmpty })?.first else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.navigationController?.topViewController === self else { return }
+            self.navigationController?.pushViewController(ChatViewController(channelId: first.id, name: first.title), animated: false)
+        }
+        #endif
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
