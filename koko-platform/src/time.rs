@@ -28,22 +28,24 @@ pub fn local_offset_seconds(ms: i64) -> i64 {
 /// taking the difference between the two, which is the offset the system has in force at that instant.
 #[cfg(windows)]
 pub fn local_offset_seconds(ms: i64) -> i64 {
-    use windows_sys::Win32::Foundation::FILETIME;
-    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime, SYSTEMTIME};
+    // SYSTEMTIME lives in Foundation in windows-sys, not in Time - the first version of this imported it from Time
+    // and the windows job in ci said so, which is the whole reason that job exists.
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime};
 
     // FILETIME counts 100-nanosecond ticks from 1601-01-01; Unix time counts seconds from 1970-01-01.
     const EPOCH_DIFFERENCE_SECONDS: i64 = 11_644_473_600;
     let ticks = (ms.div_euclid(1000) + EPOCH_DIFFERENCE_SECONDS) * 10_000_000 + (ms.rem_euclid(1000)) * 10_000;
     let utc_ft = FILETIME { dwLowDateTime: (ticks as u64 & 0xffff_ffff) as u32, dwHighDateTime: ((ticks as u64) >> 32) as u32 };
-    let mut utc_st = SYSTEMTIME::default();
+    let mut utc_st: SYSTEMTIME = unsafe { std::mem::zeroed() };
     if unsafe { FileTimeToSystemTime(&utc_ft, &mut utc_st) } == 0 {
         return 0;
     }
-    let mut local_st = SYSTEMTIME::default();
+    let mut local_st: SYSTEMTIME = unsafe { std::mem::zeroed() };
     if unsafe { SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc_st, &mut local_st) } == 0 {
         return 0;
     }
-    let mut local_ft = FILETIME::default();
+    let mut local_ft: FILETIME = unsafe { std::mem::zeroed() };
     if unsafe { SystemTimeToFileTime(&local_st, &mut local_ft) } == 0 {
         return 0;
     }
