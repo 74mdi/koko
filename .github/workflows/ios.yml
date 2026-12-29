@@ -2,13 +2,20 @@ name: ios
 # The iPhone app. build.yml calls this for release tags; run it by hand to try an iOS change without a release.
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner label (macos-latest is arm64; macos-13 is a separate, often freer pool)'
+        required: false
+        default: 'macos-latest'
   workflow_call:
 jobs:
   ipa:
     # macos-latest, not a pinned image: on 2026-12-28 two runs on macos-15 were cancelled while queued and never
     # started a step, while the desktop-macos job in build.yml - which uses macos-latest - was picked up and finished
     # in the same hour. A compile nobody can get is not a check.
-    runs-on: macos-latest
+    # A separate pool matters: macos-latest and macos-13 are different queues, and on 2026-12-29 the iOS job was
+    # cancelled while queued on macos-latest repeatedly while other macOS work in the same hour got machines.
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -63,8 +70,8 @@ jobs:
   # look at the app instead of reading that it built. Manual only: it costs a macOS runner and a release does not
   # need it, so a tag never pays for it.
   simulator:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.runner != 'macos-13'
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
