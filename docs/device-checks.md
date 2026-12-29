@@ -209,3 +209,14 @@ from zero and had to re-derive the timeline from step timestamps.
 So: when a job photographs a state, it keeps the evidence that explains the state in the same artifact from the
 first run - the app's log, any crash report, whether the process is still alive, and the server's log - and it fails
 the job when the app is gone rather than uploading the last frame as if it were a state.
+
+## Uncompiled code goes on a branch, not on main
+
+A fix that nothing has compiled is not a fix yet. On 2026-12-29 the iOS root-swap change was committed to main with no
+macOS runner available to build it, which left main carrying Swift nobody had built: the next tag's iOS job would have
+been the first thing to find out, and a compile error there costs a release its iPhone build.
+
+The rule: if the language or the platform cannot be compiled where you are, the change goes on a branch, and it merges
+when a job has compiled it and the run id is in the merge message. The exception is a change that is trivial enough to
+read and is blocking something worse - and then the report says so in the first line, names what will compile it, and
+that compile is the first job fired when the platform comes back, before any longer run behind it.
