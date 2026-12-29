@@ -401,6 +401,58 @@ jobs:
             echo "the published release is missing files this job gathered:"; echo "$missing"; exit 1
           fi
           echo "all $(wc -l < gathered.txt) gathered files are on the release"
+  ios-retry:
+    # A macOS runner is a lottery, and the iOS job has lost it three releases running. Rather than wait for a person
+    # to notice the gap, the release asks again itself - twice, with a wait between - and then stops and says so.
+    # The pending line in the notes stays accurate either way: it is only cleared when the file is actually attached.
+    needs: [release, ios-ipa]
+    if: always() && needs.ios-ipa.result != 'success'
+    runs-on: ubuntu-latest
+    permissions: { contents: write, actions: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: ask for the iOS build again, at most twice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          attached=no
+          for attempt in 1 2; do
+            echo "attempt $attempt: dispatching ios for $TAG"
+            gh workflow run ios.yml --ref "$TAG"
+            sleep 20
+            run=$(gh run list --workflow ios.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+            echo "watching run $run"
+            set +e
+            gh run watch "$run" --interval 30 >/dev/null 2>&1
+            set -e
+            concl=$(gh run view "$run" --json conclusion --jq .conclusion)
+            echo "attempt $attempt ended: $concl"
+            if [ "$concl" = "success" ]; then
+              gh run download "$run" -n koko-ipa-unsigned -D ipa
+              test -f ipa/koko-unsigned.ipa
+              gh release upload "$TAG" ipa/koko-unsigned.ipa --clobber
+              mkdir -p sums
+              gh release download "$TAG" --pattern SHA256SUMS --dir sums
+              hash=$(sha256sum ipa/koko-unsigned.ipa | cut -d' ' -f1)
+              awk -v line="$hash  koko-unsigned.ipa" '
+                $0 ~ /  koko-unsigned[.]ipa$/ { print line; seen = 1; next }
+                { print }
+                END { if (!seen) print line }
+              ' sums/SHA256SUMS > sums/SHA256SUMS.new
+              echo "SHA256SUMS diff for $TAG (nothing but the IPA line may appear here):"
+              diff -u sums/SHA256SUMS sums/SHA256SUMS.new || true
+              scripts/release-sums.sh replace "$TAG" sums/SHA256SUMS.new
+              scripts/release-pending.sh clear "$TAG" koko-unsigned.ipa
+              attached=yes
+              break
+            fi
+            if [ "$attempt" = 1 ]; then echo "waiting before the second attempt"; sleep 90; fi
+          done
+          if [ "$attached" = no ]; then
+            echo "::warning::the iOS build was cancelled while queued on both attempts; the notes still say the IPA is pending, and that is true"
+          fi
   attach-macos:
     # The sweep: a tag that shipped without its macOS binary gets it here, without re-cutting the release.
     if: github.event_name == 'workflow_dispatch' && inputs.attach_macos_to != ''
