@@ -191,10 +191,13 @@ final class ChannelListViewController: UITableViewController {
                 go(nav)
             }
         }
-        step(10, "back to the list") { nav in nav.popViewController(animated: false) }
-        step(12, "open \(second.title)") { nav in nav.pushViewController(ChatViewController(channelId: second.id, name: second.title), animated: false) }
-        step(70, "back to the list again") { nav in nav.popViewController(animated: false) }
-        step(72, "open \(first.title) again") { nav in nav.pushViewController(ChatViewController(channelId: first.id, name: first.title), animated: false) }
+        // Two minutes of sitting in the chat first. If the app ends its own session while nothing happens, that is a
+        // defect of its own and the idle frame is where it shows; without that frame a sign-out would look like the
+        // result of going back.
+        step(120, "back to the list") { nav in nav.popViewController(animated: false) }
+        step(122, "open \(second.title)") { nav in nav.pushViewController(ChatViewController(channelId: second.id, name: second.title), animated: false) }
+        step(190, "back to the list again") { nav in nav.popViewController(animated: false) }
+        step(192, "open \(first.title) again") { nav in nav.pushViewController(ChatViewController(channelId: first.id, name: first.title), animated: false) }
         #endif
     }
 
