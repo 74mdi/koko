@@ -17,8 +17,8 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 
 | Variant | Android | Desktop | iOS |
 | --- | --- | --- | --- |
-| `Connected` | handled - the header's dot and the composer's state follow it | handled | **not handled** - the iOS app shows no connection state anywhere |
-| `Disconnected` | handled | handled | **not handled** - same reason |
+| `Connected` | handled - the header's dot and the composer's state follow it | handled | handled - the chat screen drops its "offline" line, and reads the state from the core when it opens, not only from the event (v4.3.28) |
+| `Disconnected` | handled | handled | handled - "offline - messages send when you are back" above the composer (v4.3.28), photographed in the simulator with the server killed underneath it |
 | `SignedOut` | handled - the stored session is cleared and the reason shown | handled | handled - the root is rebuilt as the login screen with the reason, so a session that ends by itself does not leave the last conversation on screen (v4.3.23) |
 | `StateChanged` | handled - reloads the state | handled | handled - the channel list reloads, and the chat screen notices a channel that has gone |
 | `MessagesChanged` | handled - reloads the open channel | handled | handled - the open chat reloads |
@@ -32,7 +32,8 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 ## What this page does not say
 
 - **Handled** means the client has a branch for the variant, not that the branch has been run on a device. The iOS
-  column in particular is compiled by the iOS workflow and has not been run on a phone.
+  column is compiled by the iOS workflow, and since v4.3.28 it can also be photographed running in a simulator by
+  dispatching that workflow; it has still never run on a phone.
 - The web client's own event handling is not audited here. It has its own tests (`web/`) and its own transport.
 - iOS now drops the composer for a channel that is gone (v4.3.23), the same rule Android has had since v4.3.18, and the
   desktop keeps the channel open with the reason instead of closing it (v4.3.25).
