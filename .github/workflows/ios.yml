@@ -225,10 +225,14 @@ jobs:
           echo "signed in: alice has $(alice_sessions) sessions now"
           # A: straight after the sign-in, the first channel with the half-written message in the composer.
           xcrun simctl io "$udid" screenshot ios-draft-typed.png
-          # B: the app spends ten seconds to seventy in the second channel, so this frame is the other room.
-          sleep 25
+          # B: ninety-five seconds later, with nothing touched. If the app ends its own session while it sits there,
+          # this frame is the login screen and the cause is not navigation.
+          sleep 95
+          xcrun simctl io "$udid" screenshot ios-idle.png
+          # C: the app is in the second channel between seconds 122 and 190.
+          sleep 65
           xcrun simctl io "$udid" screenshot ios-draft-elsewhere.png
-          # C: after the return to the first channel, the words that were never sent are still in the composer.
+          # D: after the return to the first channel, the words that were never sent are still in the composer.
           sleep 55
           xcrun simctl io "$udid" screenshot ios-simulator.png
           # The socket has to be seen to matter: kill the server under the running app and photograph what it says.

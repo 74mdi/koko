@@ -10,6 +10,16 @@ extension Notification.Name {
 final class Listener: EventListener {
     func onEvent(event: FfiEvent) {
         DispatchQueue.main.async {
+            #if DEBUG
+            // The trace is how a frame that disagrees with the code gets explained: a sign-out at second sixty is
+            // invisible in a screenshot except as "the login screen", and the reason is the whole diagnosis.
+            switch event {
+            case .connected: SimTrace.note("event: connected")
+            case .disconnected: SimTrace.note("event: disconnected")
+            case let .signedOut(reason): SimTrace.note("event: signed out, reason=\(reason)")
+            default: break
+            }
+            #endif
             NotificationCenter.default.post(name: .kokoEvent, object: nil, userInfo: ["event": event])
             if case let .notify(channelId, _, author, content, _, _) = event { Alerts.show(channelId: channelId, author: author, content: content) }
             if case let .signedOut(reason) = event { Session.ended(reason: reason) }
@@ -25,6 +35,9 @@ final class Listener: EventListener {
 /// why on the login screen.
 enum Session {
     static func ended(reason: String) {
+        #if DEBUG
+        SimTrace.note("session ended: \(reason)")
+        #endif
         guard let win = UIApplication.shared.keyWindow else { return }
         let login = LoginViewController()
         login.endedReason = reason
