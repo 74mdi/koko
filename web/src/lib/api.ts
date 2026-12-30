@@ -1,4 +1,4 @@
-import type { AppState, Message, ServerIcon } from './protocol';
+import type { AppState, ChannelFile, Message, ServerIcon } from './protocol';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -65,6 +65,11 @@ export class Api {
   state = () => this.call<AppState>('GET', '/api/state');
   history = (channel: number, before?: number, limit = 50) =>
     this.call<Message[]>('GET', `/api/channels/${channel}/messages?limit=${limit}${before ? '&before=' + before : ''}`);
+  /// The files on a channel's messages. One request per channel, not per message: a channel with fifty pictures would
+  /// otherwise be fifty round trips before anything could be drawn.
+  channelFiles = (channel: number) => this.call<ChannelFile[]>('GET', `/api/channels/${channel}/files`);
+  /// A signed link for one file, good for an hour. The bytes never travel on this call.
+  attachmentUrl = (messageId: number) => this.call<{ url: string; expires_in: number }>('GET', `/api/attachments/${messageId}/url`);
   createServer = (name: string) => this.call<{ server_id: number }>('POST', '/api/servers', { name });
   createChannel = (server: number, name: string) => this.call<{ channel_id: number }>('POST', `/api/servers/${server}/channels`, { name });
   invite = (server: number) => this.call<{ code: string }>('POST', `/api/servers/${server}/invites`);
