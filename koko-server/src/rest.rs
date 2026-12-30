@@ -137,14 +137,27 @@ pub async fn login(State(st): S, ConnectInfo(addr): ConnectInfo<SocketAddr>, h: 
 
 pub async fn logout(State(st): S, h: HeaderMap) -> Res<serde_json::Value> {
     if let Some(t) = bearer(&h) {
-        let uid = st.db.user_for_token(&t).map(|(uid, _)| uid);
+        let who = st.db.user_for_token(&t);
         st.db.revoke(&t)?;
         // Revoking the row is not enough on its own: a client that is already connected holds a socket the server
         // stopped looking at when it said hello. Close them, so the revocation reaches the person it is about.
-        if let Some(uid) = uid {
+        if let Some((uid, username)) = who {
             let n = st.hub.close_user(uid);
             if n > 0 {
                 eprintln!("auth: session revoked, closed {n} live socket(s) for user {uid}");
+                // The socket loop is what normally announces that someone went offline, and it announces only when
+                // it closed their last socket. These sockets were closed from here, so that announcement has to come
+                // from here too - otherwise the peers of a signed-out person keep drawing them as online for ever,
+                // which is exactly what the presence test caught.
+                let st2 = st.clone();
+                tokio::spawn(async move {
+                    // The same grace the socket loop uses, so a reconnect after a blip does not flash offline.
+                    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                    if !st2.hub.is_online(uid) {
+                        let ids: Vec<i64> = st2.db.peers(uid).into_iter().map(|p| p.0).collect();
+                        st2.hub.send(&ids, koko_protocol::encode(&koko_protocol::ServerMsg::Presence { username, online: false }), None);
+                    }
+                });
             }
         }
     }
