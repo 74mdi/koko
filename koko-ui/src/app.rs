@@ -260,9 +260,13 @@ struct App {
     set_fg: String,
     set_bg: String,
     results: Vec<Message>,
-    /// One decoded-image handle per attachment. Building a handle inside the draw call builds a new one every frame,
-    /// and iced's rasteriser then draws an image whose load has not landed - which panics. One handle per message.
-    image_handles: std::cell::RefCell<std::collections::HashMap<i64, iced::widget::image::Handle>>,
+    /// Decoded image handles, with the bytes each one costs and when it was last drawn. A handle built inside the
+    /// draw call is a new one every frame (and iced's rasteriser then draws an image whose load has not landed, which
+    /// panics), so one per message; and the set is capped in bytes, because decoded pixels are about twice the file
+    /// and a channel someone scrolled through once would otherwise stay resident for the life of the window.
+    image_handles: std::cell::RefCell<std::collections::HashMap<i64, (iced::widget::image::Handle, usize, u64)>>,
+    /// Bumped for every image drawn, so the least recently drawn handle is the one that goes first.
+    image_tick: std::cell::Cell<u64>,
     notice: Option<String>,
     notice_since: Option<Instant>,
 }
@@ -548,6 +552,7 @@ impl App {
             set_bg: "#3a4a6a".into(),
             results: vec![],
             image_handles: std::cell::RefCell::new(Default::default()),
+            image_tick: std::cell::Cell::new(0),
             notice: None,
             notice_since: None,
         };
@@ -1975,9 +1980,14 @@ impl App {
         if a.mime.starts_with("image/") {
             return match self.core.file_path(a) {
                 Some(path) => {
-                    let handle = match self.image_handles.borrow_mut().entry(a.id) {
-                        std::collections::hash_map::Entry::Occupied(e) => e.get().clone(),
-                        std::collections::hash_map::Entry::Vacant(v) => {
+                    let tick = self.image_tick.get() + 1;
+                    self.image_tick.set(tick);
+                    let handle = {
+                        let mut map = self.image_handles.borrow_mut();
+                        if let Some(slot) = map.get_mut(&a.id) {
+                            slot.2 = tick;
+                            slot.0.clone()
+                        } else {
                             // Decode here, once, and hand iced complete pixels. A handle that carries a path is
                             // filled in later by the runtime, and the rasteriser panics if it is asked to draw one
                             // before that lands ("Image should be allocated").
@@ -1985,8 +1995,20 @@ impl App {
                                 Some(img) => {
                                     let rgba = img.to_rgba8();
                                     let (w, h) = (rgba.width(), rgba.height());
+                                    let bytes = rgba.len();
                                     let handle = iced::widget::image::Handle::from_rgba(w, h, rgba.into_raw());
-                                    v.insert(handle.clone());
+                                    map.insert(a.id, (handle.clone(), bytes, tick));
+                                    // Oldest draw goes first. The bytes are still on disk, so a message scrolled
+                                    // back into view decodes again instead of staying resident forever.
+                                    const CAP: usize = 64 * 1024 * 1024;
+                                    let mut total: usize = map.values().map(|(_, b, _)| *b).sum();
+                                    while total > CAP && map.len() > 1 {
+                                        let oldest = map.iter().filter(|(id, _)| **id != a.id).min_by_key(|(_, (_, _, t))| *t).map(|(id, _)| *id);
+                                        match oldest.and_then(|id| map.remove(&id)) {
+                                            Some((_, freed, _)) => total -= freed,
+                                            None => break,
+                                        }
+                                    }
                                     handle
                                 }
                                 None => return text(format!("cannot draw {}", a.name)).size(TEXT_SM).color(p.ink3).into(),
