@@ -326,6 +326,8 @@ enum Msg {
     JumpTo(i64),
     /// The page around a jumped-to message has loaded (0 when it failed).
     JumpLoaded(i64),
+    /// The rebuilt list has had a frame to lay out; scroll to the target now.
+    JumpNow(i64),
     /// An upload finished (or did not). The row appears from the ack, so this only carries the refusal.
     FileSent(Result<String, CoreError>),
     FileSynced,
@@ -492,6 +494,17 @@ fn scroll_test_events() -> impl iced::futures::Stream<Item = f32> {
         tokio::time::sleep(Duration::from_secs(4)).await;
         let _ = out.send(0.0).await;
         tokio::time::sleep(Duration::from_secs(6)).await;
+        std::future::pending::<()>().await;
+    })
+}
+
+/// Test-only: fires once, after the list has laid out, to ask for a jump.
+fn jump_test_events() -> impl iced::futures::Stream<Item = i64> {
+    iced::stream::channel(1, |mut out: iced::futures::channel::mpsc::Sender<i64>| async move {
+        use iced::futures::SinkExt;
+        let id = std::env::var("KOKO_JUMP_TEST").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+        tokio::time::sleep(Duration::from_secs(14)).await;
+        let _ = out.send(id).await;
         std::future::pending::<()>().await;
     })
 }
@@ -721,6 +734,12 @@ impl App {
 
     /// Scrolls to a message that is already in the list, growing the window if it sits just outside it.
     fn jump_to_loaded(&mut self, id: i64) -> Task<Msg> {
+        if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+            eprintln!("jump: jump_to_loaded id={id} in_list={} current={:?}", self.msgs.iter().any(|m| m.id == id), self.current);
+        }
+        // Stop following new messages: an anchored list re-pins to the bottom on the next content change, which is
+        // what made every jump land somewhere arbitrary.
+        self.anchor = false;
         if let Some(i) = self.msgs.iter().position(|m| m.id == id) {
             let start = self.msgs.len().saturating_sub(self.window);
             if i < start {
@@ -1131,6 +1150,9 @@ impl App {
                 self.input.clear();
             }
             Msg::JumpTo(id) => {
+                if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                    eprintln!("jump: JumpTo({id}) in_list={}", self.msgs.iter().any(|m| m.id == id));
+                }
                 if self.msgs.iter().any(|m| m.id == id) {
                     return self.jump_to_loaded(id);
                 }
@@ -1141,23 +1163,46 @@ impl App {
                     return Task::perform(async move { core.page_around(ch, id, 40).await.map(|_| id) }, |r| Msg::JumpLoaded(r.unwrap_or(0)));
                 }
             }
-            Msg::JumpLoaded(0) => {}
-            Msg::JumpLoaded(id) => {
-                if let Some(ch) = self.current {
-                    // The page around the target is in the cache; rebuild the visible window so it ends just after
-                    // the target, which puts the message on screen with its context above it.
-                    self.msgs = self.core.cached(ch, Some(id + 41), self.window.max(WINDOW_STEP));
-                    self.window = self.msgs.len().max(WINDOW_STEP);
-                    return self.jump_to_loaded(id);
+            Msg::JumpLoaded(0) => {
+                if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                    eprintln!("jump: the around page failed to load");
                 }
             }
-            Msg::JumpAt(Some(to)) => {
-                self.jump = Tween::new(self.scroll_off, MS_UI, EASE_OUT);
-                self.jump.go(to);
-                self.jumping = true;
-                return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(self.jump.value()) });
+            Msg::JumpLoaded(id) => {
+                if let Some(ch) = self.current {
+                    // Put the target at the top of the list rather than scrolling to it: the window is rebuilt to the
+                    // sixty messages starting at the target, so the first row is the message someone asked for and the
+                    // offset is zero. Asking the widget tree where the row is (`Locate`) needs a layout that already
+                    // contains it, and a jump by definition changes the layout - which is how it kept landing wrong.
+                    self.anchor = false;
+                    let want = id;
+                    self.msgs = self.core.cached(ch, Some(id + WINDOW_STEP as i64), WINDOW_STEP);
+                    self.window = self.msgs.len().max(WINDOW_STEP);
+                    if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                        eprintln!(
+                            "jump: window rebuilt from the target id={id} msgs={} first={:?} last={:?}",
+                            self.msgs.len(),
+                            self.msgs.first().map(|m| m.id),
+                            self.msgs.last().map(|m| m.id)
+                        );
+                    }
+                    let _ = want;
+                    return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(0.0) });
+                }
             }
-            Msg::JumpAt(None) => {}
+            Msg::JumpNow(id) => return self.jump_to_loaded(id),
+            Msg::JumpAt(Some(to)) => {
+                // Straight there, not a tween. The tween only advances on `Msg::Tick`, which is subscribed while
+                // something else needs it, so a jump could start and then sit at its first frame - which is one of the
+                // ways this landed in the wrong place.
+                self.scroll_off = to;
+                return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(to) });
+            }
+            Msg::JumpAt(None) => {
+                if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                    eprintln!("jump: Locate found no widget for the target");
+                }
+            }
             Msg::RestoreScroll(Some(y)) => {
                 return iced::widget::operation::scroll_to(MSG_LIST, iced::widget::operation::AbsoluteOffset { x: None, y: Some(y) });
             }
@@ -1181,6 +1226,10 @@ impl App {
                 if y > 8.0 && !at_bottom {
                     self.scrolled_once = true;
                     // Away from the bottom: stop following new messages, or the next one yanks the view.
+                    self.anchor = false;
+                }
+                // Scrolling away from the bottom stops the follow, so a new message cannot yank the view.
+                if y > 8.0 {
                     self.anchor = false;
                 }
                 if y <= 2.0 && self.scrolled_once && !self.loading_older && self.window < MAX_WINDOW {
@@ -1576,6 +1625,11 @@ impl App {
         // the same path a wheel event does, which a synthetic X11 wheel event did not reach.
         if std::env::var_os("KOKO_SCROLL_TEST").is_some() {
             subs.push(Subscription::run(scroll_test_events).map(Msg::DebugScroll));
+        }
+        // Test-only: `KOKO_JUMP_TEST=<message id>` asks for a jump to that id once the window has laid out, so the
+        // harness can prove the jump path without depending on where a chip lands under the pointer.
+        if std::env::var_os("KOKO_JUMP_TEST").is_some() {
+            subs.push(Subscription::run(jump_test_events).map(Msg::JumpTo));
         }
         if !self.typing.is_empty() || (self.notice.is_some() && self.signed_in) {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Msg::Tick));
@@ -2041,11 +2095,31 @@ impl App {
         } else {
             row![container(gutter_time).width(TIME_W), container(gutter_user).width(self.who_w()), body_text].spacing(SPACE_2).align_y(iced::Top).into()
         };
+        // Chips above the row live outside the row's own button: a button nested inside a button loses the press to
+        // the outer one, which is why pressing a reply chip selected the message underneath it.
+        let mut above = Column::new().spacing(2);
+        let mut has_above = false;
         let mut body = Column::new().spacing(2);
         if !m.deleted {
             if let Some(a) = self.core.attachment(m.id) {
                 let pad = iced::Padding { top: 2.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } };
                 body = body.push(container(self.attachment_block(&a)).padding(pad));
+            }
+        }
+        // A reply whose parent is not loaded used to draw nothing at all: the chip was only built when the parent
+        // happened to be in the list, so the context vanished silently and there was no way to reach it. It draws a
+        // chip either way now, and pressing it jumps - which loads the page around the parent if it is old.
+        if let Some(parent) = m.reply_to {
+            if !self.msgs.iter().any(|x| x.id == parent) {
+                let label = "in reply to an older message";
+                let chip = button(text(label).size(TEXT_SM).color(p.ink2)).on_press(Msg::JumpTo(parent)).padding([8.0, 12.0]).style(move |_, st| button::Style {
+                    background: Some(if matches!(st, button::Status::Hovered) { lighten(p.surface2, 0.6) } else { p.surface2 }.into()),
+                    text_color: p.ink2,
+                    border: iced::Border { radius: r_sm().into(), ..Default::default() },
+                    ..Default::default()
+                });
+                above = above.push(container(chip).padding(iced::Padding { top: 4.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } }));
+                has_above = true;
             }
         }
         if let Some(r) = m.reply_to.and_then(|id| self.msgs.iter().find(|x| x.id == id)) {
@@ -2059,7 +2133,7 @@ impl App {
                 border: iced::Border { radius: r_sm().into(), ..Default::default() },
                 ..Default::default()
             });
-            body = body.push(container(chip).padding(iced::Padding { top: 4.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } }));
+            above = above.push(container(chip).padding(iced::Padding { top: 4.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } }));
         }
         if self.selected_msg == Some(m.id) && !m.deleted {
             // One compact row: the actions sit at the right end of the message line, not on a line of their own.
@@ -2085,11 +2159,34 @@ impl App {
         }
         let sel = self.selected_msg == Some(m.id);
         let tint = if mention { Some(lighten(p.mention, 0.08)) } else if sel { Some(p.surface2) } else { None };
-        let b = button(body).on_press(Msg::Select(m.id)).width(Fill).padding([2.0, SPACE_3]).style(move |_, s| {
-            let hover = matches!(s, button::Status::Hovered);
-            button::Style { background: tint.or(if hover { Some(lighten(p.surface2, 0.6)) } else { None }).map(Background::Color), text_color: p.ink, border: Border { radius: r_row().into(), ..Default::default() }, ..Default::default() }
-        });
-        container(mouse_area(b).on_right_press(Msg::MsgMenu(Some(m.id)))).id(msg_id(m.id)).into()
+        let mk = |tint: Option<Color>, body: Element<'a, Msg>| -> Element<'a, Msg> {
+            button(body)
+                .on_press(Msg::Select(m.id))
+                .width(Fill)
+                .padding([2.0, SPACE_3])
+                .style(move |_, s| {
+                    let hover = matches!(s, button::Status::Hovered);
+                    button::Style {
+                        background: tint.or(if hover { Some(lighten(p.surface2, 0.6)) } else { None }).map(Background::Color),
+                        text_color: p.ink,
+                        border: Border { radius: r_row().into(), ..Default::default() },
+                        ..Default::default()
+                    }
+                })
+                .into()
+        };
+        // The chip sits outside both the row button and the row's right-click area: a widget nested inside either one
+        // loses its press to the outer wrapper, which is why pressing a reply chip selected the message underneath.
+        let row: Element<Msg> = if has_above {
+            column![
+                above,
+                mouse_area(mk(tint, body.into())).on_right_press(Msg::MsgMenu(Some(m.id)))
+            ]
+            .into()
+        } else {
+            mouse_area(mk(tint, body.into())).on_right_press(Msg::MsgMenu(Some(m.id))).into()
+        };
+        container(row).id(msg_id(m.id)).into()
     }
 
     /// The bytes on a message: an image drawn inline, anything else a card that opens on a press. `file_path` starts
@@ -2239,7 +2336,7 @@ impl App {
                 let rss = std::fs::read_to_string("/proc/self/status").ok()
                     .and_then(|t| t.lines().find(|l| l.starts_with("VmRSS:")).map(|l| l.split_whitespace().nth(1).unwrap_or("?").to_string()))
                     .unwrap_or_else(|| "?".into());
-                eprintln!("frame: rows={} window={} handles={} handle_bytes={} rss_kb={}", self.msgs.len().min(self.window), self.window, n, bytes, rss);
+                eprintln!("frame: rows={} window={} handles={} handle_bytes={} rss_kb={} scroll={:.0} first={:?} last={:?} anchor={}", self.msgs.len().min(self.window), self.window, n, bytes, rss, self.scroll_off, self.msgs.first().map(|m| m.id), self.msgs.last().map(|m| m.id), self.anchor);
             }
         }
         let scroll = scrollable(list).id(MSG_LIST).on_scroll(|v| {
