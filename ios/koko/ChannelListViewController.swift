@@ -175,15 +175,24 @@ final class ChannelListViewController: UITableViewController {
     /// chat screen is popped and re-pushed during the draft proof, and a block scheduled on it fires into nothing -
     /// which is exactly what the first attempt at this did: a green run whose frame was the login screen. The list
     /// outlives the whole run, and a join is refused from the list anyway.
+    private static var refuseScheduled = false
+
     private func autoRefuseIfAsked() {
         #if DEBUG
         guard ProcessInfo.processInfo.environment["KOKO_SIM_REFUSE"] != nil else { return }
+        // The list reloads many times during a run, and a hook that scheduled itself on every reload sent fourteen
+        // join requests at once in the run that proved this. One request, once.
+        guard !Self.refuseScheduled else { return }
+        Self.refuseScheduled = true
         // Said out loud at load, so a run that never reaches the request says so in its trace instead of looking green.
         SimTrace.note("refuse: scheduled for 150s from now")
         DispatchQueue.main.asyncAfter(deadline: .now() + 150) { [weak self] in
             SimTrace.note("refuse: joining an invite code that cannot exist")
             Core.shared.run({ _ = try $0.joinServer(code: "000000000000") }, done: { _ in })
-            DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+            // The sentence is cleared long after the shutter opens: the previous run cleared it at twenty-five seconds
+            // and the screenshot came at forty, so the frame caught an empty prompt and the run looked green and
+            // proved nothing.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
                 self?.navigationItem.prompt = nil
                 if let nav = self?.navigationController, let top = nav.topViewController, top !== self {
                     top.navigationItem.prompt = nil
