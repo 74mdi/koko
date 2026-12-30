@@ -348,6 +348,9 @@ jobs:
           fi
           ls -l ios-*
       - uses: actions/upload-artifact@v4
+        # Even when the step above failed: a red run that throws its frames away is the same family as a green one that
+        # proved nothing. The failure says what went wrong, the frames say what the screen looked like when it did.
+        if: always()
         with: { name: koko-ios-simulator, path: "ios-*" }
 
   verdict:
