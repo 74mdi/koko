@@ -145,6 +145,17 @@ button.mention:hover{text-decoration:underline}
 .msg .quote{display:flex;gap:var(--s2);max-width:100%;margin:0 0 2px;padding:1px var(--s2);border:0;border-radius:var(--r-sm);background:var(--surface2);color:var(--ink2);font:inherit;font-size:var(--t-sm);text-align:left;cursor:pointer;transition:background var(--d-hover) var(--ease-out)}
 .msg .quote:hover{background:color-mix(in srgb,var(--surface2) 80%,var(--ink) 8%)}
 .msg .quote b{font-weight:500;flex:none}
+
+/* A file on a message. A picture is drawn inline and capped, so a 4000px screenshot does not push the chat off the
+   screen; anything else is a card with its name and size, because a filename and a byte count are what a person
+   needs before deciding to download it. */
+.msg .file{display:block;margin:4px 0 2px;max-width:360px;border-radius:var(--r-sm);overflow:hidden;text-decoration:none}
+.msg .file img{display:block;max-width:100%;max-height:260px;width:auto;height:auto;border-radius:var(--r-sm);background:var(--surface2)}
+.msg .file.card{display:flex;gap:var(--s2);align-items:baseline;padding:6px var(--s3);background:var(--surface2);color:var(--ink);font-size:var(--t-sm)}
+.msg .file.card:hover{background:color-mix(in srgb,var(--surface2) 80%,var(--ink) 8%)}
+.msg .file.card b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msg .file.card span{color:var(--ink3);flex:none}
+.msg .file.loading{color:var(--ink3);font-size:var(--t-sm)}
 .msg .quote span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msg.flash{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .replying{display:flex;align-items:center;gap:var(--s2);margin:0 var(--s3);padding:2px var(--s2) 2px var(--s3);border-radius:var(--r-sm);background:var(--surface2);color:var(--ink2);font-size:var(--t-sm)}

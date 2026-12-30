@@ -2,9 +2,11 @@
   import { parse, render, isRtl } from './markdown';
   import Icon from "./Icon.svelte";
   import { slot } from './identity';
-  import type { Message, Role } from './protocol';
-  let { m, id, flash = false, quote = null, onquote, onreply, grouped, mine, mention, dim = false, onedit, ondelete, members = [], onmention, onjoin }: { m: Pick<Message, 'author' | 'content' | 'created' | 'edited' | 'deleted'>; id?: number; flash?: boolean; quote?: { author: string; content: string } | null; onquote?: () => void; onreply?: () => void; grouped: boolean; mine: boolean; mention: boolean; dim?: boolean; onedit?: () => void; ondelete?: () => void; members?: [string, Role][]; onmention?: (name: string) => void; onjoin?: (code: string) => void } = $props();
+  import type { ChannelFile, Message, Role } from './protocol';
+  let { m, id, flash = false, quote = null, onquote, onreply, grouped, mine, mention, dim = false, onedit, ondelete, members = [], onmention, onjoin, file = null, url = undefined }: { m: Pick<Message, 'author' | 'content' | 'created' | 'edited' | 'deleted'>; id?: number; flash?: boolean; quote?: { author: string; content: string } | null; onquote?: () => void; onreply?: () => void; grouped: boolean; mine: boolean; mention: boolean; dim?: boolean; onedit?: () => void; ondelete?: () => void; members?: [string, Role][]; onmention?: (name: string) => void; onjoin?: (code: string) => void; file?: ChannelFile | null; url?: string } = $props();
   const inviteCode = $derived(/ with invite code ([0-9a-f]{12})\b/.exec(m.content)?.[1]);
+  /** Bytes as a person reads them. A file card that says 1832961 tells nobody anything. */
+  const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
   const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   /** Builds DOM nodes, never markup. See markdown.ts. */
   const AT = /(^|\s)@([A-Za-z0-9_.-]+)/g;
@@ -61,7 +63,7 @@
   <span class="time">{grouped ? '' : time(m.created)}</span>
   <span class={"who " + (grouped ? '' : 'c' + slot(m.author).color)} title={m.author}>{grouped ? '' : m.author}</span>
   <div class="text">
-    {#if m.deleted}<em class="gone">message deleted</em>{:else}{#if quote}<button type="button" class="quote" onclick={onquote} aria-label="Go to the message {quote.author} wrote"><b class={'c' + slot(quote.author).color}>{quote.author}</b> <span>{quote.content}</span></button>{/if}<div use:body={m.content} dir={isRtl(m.content) ? 'rtl' : 'ltr'}></div>{#if m.edited}<span class="ed">edited</span>{/if}{#if inviteCode && onjoin && !mine}<button class="btn join" type="button" onclick={() => onjoin?.(inviteCode)}>Join server</button>{/if}{/if}
+    {#if m.deleted}<em class="gone">message deleted</em>{:else}{#if file}{#if file.mime.startsWith('image/')}{#if url}<a class="file" href={url} target="_blank" rel="noreferrer"><img src={url} alt={file.name} loading="lazy" /></a>{:else}<span class="file loading">picture</span>{/if}{:else}{#if url}<a class="file card" href={url} download={file.name}><b>{file.name}</b><span>{size(file.size)}</span></a>{:else}<span class="file card"><b>{file.name}</b><span>{size(file.size)}</span></span>{/if}{/if}{/if}{#if quote}<button type="button" class="quote" onclick={onquote} aria-label="Go to the message {quote.author} wrote"><b class={'c' + slot(quote.author).color}>{quote.author}</b> <span>{quote.content}</span></button>{/if}<div use:body={m.content} dir={isRtl(m.content) ? 'rtl' : 'ltr'}></div>{#if m.edited}<span class="ed">edited</span>{/if}{#if inviteCode && onjoin && !mine}<button class="btn join" type="button" onclick={() => onjoin?.(inviteCode)}>Join server</button>{/if}{/if}
   </div>
   {#if !m.deleted && (onreply || (mine && onedit))}
     <span class="acts">
