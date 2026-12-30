@@ -494,10 +494,14 @@ fn scroll_test_events() -> impl iced::futures::Stream<Item = f32> {
     iced::stream::channel(4, |mut out: iced::futures::channel::mpsc::Sender<f32>| async move {
         use iced::futures::SinkExt;
         tokio::time::sleep(Duration::from_secs(12)).await;
-        let _ = out.send(400.0).await;
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        let _ = out.send(0.0).await;
-        tokio::time::sleep(Duration::from_secs(6)).await;
+        // One cycle is scroll away and back to the top, which loads one more page of older history. Four of them take
+        // a sixty-row window to the 300-row cap, which is the case the memory numbers are about.
+        for _ in 0..4 {
+            let _ = out.send(400.0).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let _ = out.send(0.0).await;
+            tokio::time::sleep(Duration::from_secs(4)).await;
+        }
         std::future::pending::<()>().await;
     })
 }
