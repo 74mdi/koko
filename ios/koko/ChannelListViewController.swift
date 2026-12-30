@@ -167,6 +167,9 @@ final class ChannelListViewController: UITableViewController {
         return cell
     }
 
+    /// One debug flow per run: the list reloads many times and every appearance used to schedule another set.
+    private static var simFlowScheduled = false
+
     private func autoOpenIfAsked() {
         #if DEBUG
         guard ProcessInfo.processInfo.environment["KOKO_SIM_OPEN"] != nil else { return }
