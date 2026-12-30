@@ -85,6 +85,14 @@ impl Hub {
         users.iter().copied().filter(|u| m.contains_key(u)).collect()
     }
 
+    /// Close every live socket of `uid` and return how many there were. Dropping a socket's sender ends that
+    /// socket's outbound loop, which ends the connection: this is what makes a revoked session reach a client that
+    /// is already connected, instead of waiting for it to reconnect on its own.
+    pub fn close_user(&self, uid: i64) -> usize {
+        let mut m = self.lock();
+        m.remove(&uid).map(|v| v.len()).unwrap_or(0)
+    }
+
     /// True when the user has at least one live socket. The push path checks this.
     pub fn is_online(&self, uid: i64) -> bool {
         self.lock().contains_key(&uid)
