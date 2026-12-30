@@ -38,6 +38,19 @@ as "nothing to fix" later.
   design question is therefore not "what should the window size be" - it is "how do we draw only the rows near the
   viewport", and that is the next piece of work, with a before and after measurement of this same number.
 
+- **Answered in v4.3.45: the list draws only the rows near the viewport.** Same harness, same 300 messages with a
+  picture each. On the debug build at a 240-row window: **192,592 KB** with 240 rows drawn and 218 handles before,
+  **67,236 KB** with 6 rows drawn and 30 handles after. At the 300-row cap: **74,360 KB** after, against 596,572 KB
+  before. On the released binaries, which is the number that matters to a person: v4.3.44's client held **93,160 KB**
+  at a 120-row window with 120 rows drawn; v4.3.45's holds **34,140 KB** there with 6 rows drawn, and **36,236 KB**
+  at a 240-row window. The drawn-row count no longer tracks the window size, which is the part that would otherwise
+  keep growing with history. Two things the frames caught and the numbers did not: while the list follows the newest
+  message the scrollable reports no scroll of its own, so an offset of 0 there means the end and not the top; and the
+  reader's place after a page of older history used to be restored through `Locate`, which cannot answer for a row
+  that was never built, so it falls back to an offset from the same heights the band uses. Not proved: a blank strip
+  under a human trackpad flick - 24 synthetic jumps of 9,000 px sampled 120 times at 250 ms showed none, but a flick
+  with momentum is not a synthetic jump.
+
 - **The history rate limiter, under a real scrollback load.** Loading a channel with 120 messages and scrolling to
   the top produced **3** `rate: slow down` server error frames in the client log, against **120** messages and
   about 100 scroll steps; the paging itself worked (the first view was the newest 50, scrolling pulled the older
