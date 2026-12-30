@@ -370,10 +370,10 @@ const PANEL_MAX: f32 = 360.0;
 const MSG_MIN: f32 = 320.0;
 const GRIP_W: f32 = 6.0;
 const TIME_W: f32 = 38.0;
-/// How many characters of a channel, server or member name fit a panel row before the label is cut. The panel is
-/// resizable, so this is a reading budget rather than a measurement: long enough that ordinary names are untouched,
-/// short enough that the cut is visible in the narrowest panel.
-const NAME_CHARS: usize = 22;
+/// The advance of the app's own default font at `TEXT_BASE`, measured from a frame rather than guessed: a
+/// 23-character line of message text is 175 pixels wide. This is the only constant in the cut - the width it is
+/// divided into comes from the panel actually being drawn, so a dragged panel cuts where it really ends.
+const GLYPH_W: f32 = 7.6;
 
 /// Panel sizes and open state, kept in the data dir: `channels_w members_w channels_open members_open`.
 fn load_panels(dir: &std::path::Path) -> (f32, f32, bool, bool) {
@@ -1562,6 +1562,18 @@ impl App {
 
     /// Tooltip in the theme's own colors. Callers near a window edge pick the side that keeps the label and
     /// the control it describes visible: Top for the footer and composer, Right for the server rail.
+    /// Cut a label to the width it has, not to a fixed number of characters: a name the server allows (48 for a
+    /// channel, 32 for a person) can be longer than the panel, and the panel can be dragged. Returns the label to
+    /// draw and whether anything was cut, so the caller can put the whole name on a tooltip when it was.
+    fn cut_to_width(&self, label: &str, avail: f32) -> (String, bool) {
+        let room = ((avail / GLYPH_W).floor() as usize).max(4);
+        if label.chars().count() <= room {
+            (label.to_string(), false)
+        } else {
+            (format!("{}…", label.chars().take(room - 1).collect::<String>()), true)
+        }
+    }
+
     fn tip_at<'a>(&self, content: Element<'a, Msg>, tip: impl ToString, pos: tooltip::Position) -> Element<'a, Msg> {
         let p = self.pal();
         tooltip(content, text(tip.to_string()).size(TEXT_SM).color(p.ink), pos)
@@ -1673,8 +1685,9 @@ impl App {
         // the panel is resizable, so no character budget is right for every width. Cut the label with an ellipsis so
         // it reads as cut rather than broken, and keep the whole name on the row's tooltip - a name nobody can read
         // in full is a name two channels can share.
-        let cut = label.chars().count() > NAME_CHARS;
-        let shown = if cut { format!("{}…", label.chars().take(NAME_CHARS - 1).collect::<String>()) } else { label.clone() };
+        // What is left of the panel once the glyph, the spacing, the row padding and a badge are taken out.
+        let row_avail = self.chan_w.clamp(PANEL_MIN, PANEL_MAX) - (SIZE_ICON + SPACE_2 + SPACE_3 * 2.0 + 14.0);
+        let (shown, cut) = self.cut_to_width(&label, row_avail);
         let mut r = row![icon(glyph, SIZE_ICON, tint), text(shown).size(TEXT_BASE).color(tint).font(if unread > 0 { MEDIUM } else { FAMILY }).width(Fill).wrapping(text::Wrapping::None)].spacing(SPACE_2).height(Fill).align_y(iced::Center);
         if let Some(on) = presence {
             r = r.push(self.presence_dot(on));
@@ -1923,7 +1936,13 @@ impl App {
             head = head.push(self.ibtn(MENU, if self.chan_open { "hide channels" } else { "show channels" }, Some(Msg::ToggleChannels)));
         }
         let name = if self.channel_exists(ch) { self.channel_name(ch) } else { "this channel is gone".to_string() };
-        head = head.push(row![icon(if self.sel_server.is_some() { HASH } else { DM }, SIZE_ICON, p.ink2), text(name.clone()).size(TEXT_MD).font(MEDIUM).color(p.ink)].spacing(SPACE_2).align_y(iced::Center).width(Fill));
+        // The header has whatever is left after the two panels and its own buttons. A channel name at the server's
+        // limit is wider than that, so it is cut to the width it has and the whole name goes on a tooltip.
+        let head_avail = (self.width - self.chan_w.clamp(PANEL_MIN, PANEL_MAX) - self.mem_w.clamp(PANEL_MIN, PANEL_MAX) - 170.0).max(60.0);
+        let (head_name, head_cut) = self.cut_to_width(&name, head_avail);
+        let head_row: Element<Msg> = row![icon(if self.sel_server.is_some() { HASH } else { DM }, SIZE_ICON, p.ink2), text(head_name).size(TEXT_MD).font(MEDIUM).color(p.ink)].spacing(SPACE_2).align_y(iced::Center).width(Fill).into();
+        let head_row: Element<Msg> = if head_cut { self.tip_at(head_row, name.clone(), tooltip::Position::Bottom) } else { head_row };
+        head = head.push(head_row);
         head = head.push(self.ibtn(SEARCH, "search", Some(Msg::OpenDialog(Dialog::Search))));
         if self.sel_server.is_some() {
             head = head.push(self.ibtn(MEMBERS, "members", Some(if phone { Msg::Pane(Pane::Members) } else { Msg::ToggleMembers })));
@@ -2035,13 +2054,18 @@ impl App {
             for (name, role) in &s.members {
                 let col = user_color(p, name);
                 let here = *name == me && self.online || self.core.user_online(name);
-                let mut r = row![self.presence_dot(here), text(name.clone()).size(TEXT_BASE).color(col).width(Fill).wrapping(text::Wrapping::None)].height(Fill).align_y(iced::Center).spacing(SPACE_2);
+                let member_avail = self.mem_w.clamp(PANEL_MIN, PANEL_MAX) - (SIZE_ICON + SPACE_2 * 2.0 + SPACE_3 * 2.0);
+                let (shown, cut) = self.cut_to_width(name, member_avail);
+                let mut r = row![self.presence_dot(here), text(shown).size(TEXT_BASE).color(col).width(Fill).wrapping(text::Wrapping::None)].height(Fill).align_y(iced::Center).spacing(SPACE_2);
                 if *role != Role::Member {
                     r = r.push(icon(SHIELD, 16.0, p.ink2));
                 }
                 let can = *role != Role::Owner && *name != me && (s.role == Role::Owner || (s.role == Role::Admin && *role == Role::Member));
-                let b = button(r).on_press(Msg::MemberMenu(Some(name.clone()))).width(Fill).height(self.row_h()).padding([0.0, SPACE_3]).style(move |_, st| btn_style(p, false, false, r_row(), st));
+                let b: Element<Msg> = button(r).on_press(Msg::MemberMenu(Some(name.clone()))).width(Fill).height(self.row_h()).padding([0.0, SPACE_3]).style(move |_, st| btn_style(p, false, false, r_row(), st)).into();
                 let _ = can;
+                // The whole name is on the row when it did not fit, so a member with a 32-character name is not
+                // reduced to a prefix nobody can resolve.
+                let b: Element<Msg> = if cut { self.tip_at(b, name, tooltip::Position::Left) } else { b };
                 c = c.push(mouse_area(b).on_right_press(Msg::MemberMenu(Some(name.clone()))));
             }
         }
