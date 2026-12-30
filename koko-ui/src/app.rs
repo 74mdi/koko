@@ -1975,7 +1975,24 @@ impl App {
         if a.mime.starts_with("image/") {
             return match self.core.file_path(a) {
                 Some(path) => {
-                    let handle = self.image_handles.borrow_mut().entry(a.id).or_insert_with(|| iced::widget::image::Handle::from_path(path)).clone();
+                    let handle = match self.image_handles.borrow_mut().entry(a.id) {
+                        std::collections::hash_map::Entry::Occupied(e) => e.get().clone(),
+                        std::collections::hash_map::Entry::Vacant(v) => {
+                            // Decode here, once, and hand iced complete pixels. A handle that carries a path is
+                            // filled in later by the runtime, and the rasteriser panics if it is asked to draw one
+                            // before that lands ("Image should be allocated").
+                            match std::fs::read(&path).ok().and_then(|b| image::load_from_memory(&b).ok()) {
+                                Some(img) => {
+                                    let rgba = img.to_rgba8();
+                                    let (w, h) = (rgba.width(), rgba.height());
+                                    let handle = iced::widget::image::Handle::from_rgba(w, h, rgba.into_raw());
+                                    v.insert(handle.clone());
+                                    handle
+                                }
+                                None => return text(format!("cannot draw {}", a.name)).size(TEXT_SM).color(p.ink3).into(),
+                            }
+                        }
+                    };
                     container(
                         container(iced::widget::image(handle).content_fit(iced::ContentFit::Contain))
                             .max_width(360.0)
