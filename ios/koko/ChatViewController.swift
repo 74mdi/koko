@@ -60,6 +60,21 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             input.text = words
             draftChanged()
         }
+        // Debug builds only: ask the server for something it must refuse, so the sentence the app draws for a
+        // refusal is proved by a frame instead of by reading the switch below. Joining an invite code that cannot
+        // exist is refused with "not found"; the core turns that into a sentence and the event lands here. It fires
+        // late, after the frames that prove the draft and the offline state, and the prompt it sets is cleared
+        // again so no later frame in the run carries it.
+        if ProcessInfo.processInfo.environment["KOKO_SIM_REFUSE"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 170) { [weak self] in
+                guard let self else { return }
+                SimTrace.note("refuse: joining an invite code that cannot exist")
+                Core.shared.run({ _ = try $0.joinServer(code: "000000000000") }, done: { _ in })
+                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                    self?.navigationItem.prompt = nil
+                }
+            }
+        }
         #endif
         lost.numberOfLines = 0
         lost.isHidden = true
