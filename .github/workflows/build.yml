@@ -332,7 +332,7 @@ jobs:
     # the file is actually on the release.
     needs: [server, desktop-linux, desktop-windows, android-apk, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
     runs-on: ubuntu-latest
-    permissions: { contents: write }
+    permissions: { contents: write, actions: read }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }   # the release notes are the changelog lines added since the previous tag
@@ -371,6 +371,31 @@ jobs:
             fi
           } > release-body.md
           cat release-body.md >> "$GITHUB_STEP_SUMMARY"
+      - name: a macOS job that failed is not pending
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # "pending" means the file may still arrive. A macOS job that ran and failed is not pending: nothing is
+          # coming unless someone acts, and a page that says "pending" about a job that already died promises a file
+          # nobody is building. The bullet says what happened instead, and names the run.
+          # This job no longer waits for desktop-macos, so its result is asked of the run rather than read from
+          # `needs` - asking `needs` would put the wait back. Cancelled is left alone: on this account that means the
+          # machine never came, and the file can still arrive through `attach_macos_to`, so "pending" is true.
+          state=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '[.jobs[] | select(.name == "desktop-macos")][0] | "\(.status)/\(.conclusion // "")"' 2>/dev/null || echo "unknown/")
+          echo "desktop-macos is $state"
+          if [ "$state" = "completed/failure" ]; then
+            grep -v '`koko-client-macos` is pending' release-body.md > body.without-macos || true
+            cp body.without-macos release-body.md
+            printf '%s\n' "- \`koko-client-macos\` is not pending: the macOS build ran and failed for this tag (run $GITHUB_RUN_ID, job \`desktop-macos\`). The log says why, and re-running the tag with \`attach_macos_to\` produces the file." >> release-body.md
+            echo "desktop-macos failed: the notes now say so instead of saying pending"
+            tail -3 release-body.md
+          else
+            echo "desktop-macos: $state, the pending line stands as written"
+          fi
+      - name: what the page will say
+        run: cat release-body.md
       # One attempt, one page. `softprops/action-gh-release` created the release on the first attempt and, when a
       # re-run republished it, kept the body from the attempt that had gone without the IPA - so the page said
       # "pending" about a file sitting in the same release. The body and the files now come from this job's own
