@@ -351,7 +351,10 @@ impl Inner {
                 let me = self.clone();
                 self.handle.spawn(async move { me.refresh_state().await });
             }
-            ServerMsg::Welcome { .. } | ServerMsg::Pong => {}
+            // A `File` frame arrives after the message it belongs to, only on connections that declared
+            // `Caps { files: true }`. Nothing here asks for it yet, so it is ignored rather than guessed at: the
+            // client half of attachments stores it and draws it.
+            ServerMsg::Welcome { .. } | ServerMsg::Pong | ServerMsg::File { .. } => {}
             ServerMsg::Error { code, message } => {
                 // Every refusal gets a sentence. The auth one ends the session (the same event the refresh path
                 // handles); anything else is a refusal the person asked for and must see, not a frame dropped on

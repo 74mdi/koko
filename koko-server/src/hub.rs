@@ -9,12 +9,13 @@ pub const MAX_CONNS_TOTAL: usize = 2000;
 /// Live sockets per user. Frames are pre-encoded MessagePack shared by all recipients.
 #[derive(Default)]
 pub struct Hub {
-    conns: Mutex<HashMap<i64, Vec<(u64, mpsc::Sender<std::sync::Arc<Vec<u8>>>)>>>,
+    // (connection id, can decode `File` frames, sender)
+    conns: Mutex<HashMap<i64, Vec<(u64, bool, mpsc::Sender<std::sync::Arc<Vec<u8>>>)>>>,
     next: AtomicU64,
 }
 
 impl Hub {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<i64, Vec<(u64, mpsc::Sender<std::sync::Arc<Vec<u8>>>)>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<i64, Vec<(u64, bool, mpsc::Sender<std::sync::Arc<Vec<u8>>>)>>> {
         self.conns.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -30,7 +31,7 @@ impl Hub {
         if v.len() >= MAX_CONNS_PER_USER {
             v.remove(0);
         }
-        v.push((id, tx));
+        v.push((id, false, tx));
         Some((id, rx))
     }
 
@@ -38,13 +39,44 @@ impl Hub {
     pub fn unregister(&self, uid: i64, id: u64) -> bool {
         let mut m = self.lock();
         if let Some(v) = m.get_mut(&uid) {
-            v.retain(|(i, _)| *i != id);
+            v.retain(|(i, _, _)| *i != id);
             if v.is_empty() {
                 m.remove(&uid);
                 return true;
             }
         }
         false
+    }
+
+    /// This connection said it can decode `File` frames. Older clients never say it, so they never receive a
+    /// frame they cannot decode - the socket codec is positional msgpack, and an unknown variant is a decode error
+    /// that would drop the connection.
+    pub fn set_files(&self, uid: i64, id: u64) {
+        let mut m = self.lock();
+        if let Some(v) = m.get_mut(&uid) {
+            for (i, files, _) in v.iter_mut() {
+                if *i == id {
+                    *files = true;
+                }
+            }
+        }
+    }
+
+    /// Send to the sockets of `users` that declared `Caps { files: true }`. A connection that did not is skipped
+    /// rather than sent a frame it cannot decode.
+    pub fn send_files(&self, users: &[i64], frame: Vec<u8>, skip: Option<u64>) {
+        let frame = std::sync::Arc::new(frame);
+        let mut m = self.lock();
+        for u in users {
+            if let Some(v) = m.get_mut(u) {
+                v.retain(|(id, files, tx)| {
+                    if Some(*id) == skip || !*files {
+                        return true;
+                    }
+                    tx.try_send(frame.clone()).is_ok()
+                });
+            }
+        }
     }
 
     /// The subset of `users` with at least one live socket.
@@ -64,7 +96,7 @@ impl Hub {
         let mut m = self.lock();
         for u in users {
             if let Some(v) = m.get_mut(u) {
-                v.retain(|(id, tx)| Some(*id) == skip || tx.try_send(frame.clone()).is_ok());
+                v.retain(|(id, _, tx)| Some(*id) == skip || tx.try_send(frame.clone()).is_ok());
             }
         }
     }
