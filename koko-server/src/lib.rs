@@ -70,6 +70,17 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/push/remove", post(rest::push_remove))
         .route("/api/push/key", get(rest::push_key))
         .route("/api/channels/:id/messages", get(rest::history))
+        .route("/api/channels/:id/files", get(rest::channel_files))
+        .route("/api/storage", get(rest::storage))
+        .route("/api/attachments/:id/url", get(rest::attachment_url))
+        // An upload gets its own limit on its own route, so the 16 KB line below stays exactly as it was for every
+        // other route. 25 MB is the cap; the handler also counts bytes as they arrive, so a lying Content-Length
+        // cannot get past it.
+        .route(
+            "/api/channels/:id/files",
+            post(rest::upload).layer(DefaultBodyLimit::max(rest::MAX_FILE as usize)),
+        )
+        .route("/f/:id/:name", get(rest::download))
         .layer(DefaultBodyLimit::max(16 * 1024))
         .with_state(state);
     // Always on: a preflight gets a clean 204 even when no origin is allowed (the browser then blocks it

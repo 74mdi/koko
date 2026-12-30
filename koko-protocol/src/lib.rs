@@ -101,6 +101,17 @@ pub struct State {
     pub dms: Vec<ChannelInfo>,
 }
 
+/// One file attached to one message. The bytes live on the server addressed by `sha256`; a client asks for them
+/// through a signed URL (`GET /f/:id/:name?sig=&exp=`), never by guessing a path.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Attachment {
+    pub id: i64,
+    pub name: String,
+    pub mime: String,
+    pub size: i64,
+    pub sha256: String,
+}
+
 /// Client to server. `Hello` must be the first frame.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum ClientMsg {
@@ -111,6 +122,14 @@ pub enum ClientMsg {
     Typing { channel_id: i64 },
     Read { channel_id: i64, message_id: i64 },
     Ping,
+    /// What this connection can decode. Sent right after `Hello` by clients that understand files; a server only
+    /// sends `File` frames to a connection that said so, which is what keeps an older client working when the
+    /// server is newer. The socket codec is positional msgpack, so a new field on an existing frame would break
+    /// every older client rather than degrade: a new variant nobody older receives is the only safe shape.
+    Caps { files: bool },
+    /// Like `Send`, with a file token from `POST /api/channels/:id/files` already uploaded. A separate variant
+    /// rather than a field on `Send` for the same reason.
+    SendFile { channel_id: i64, client_id: String, content: String, reply_to: Option<i64>, token: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -134,6 +153,9 @@ pub enum ServerMsg {
     StateChanged,
     Pong,
     Error { code: String, message: String },
+    /// A message carries a file. Sent only to connections that declared `Caps { files: true }`; the attachment is
+    /// also on the REST history and state payloads, where JSON's field names make it additive.
+    File { message_id: i64, attachment: Attachment },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
