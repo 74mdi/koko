@@ -53,6 +53,7 @@ import app.koko.design.*
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import uniffi.koko_ffi.FfiAttachment
 import uniffi.koko_ffi.FfiMessage
 import uniffi.koko_ffi.FfiRole
 
@@ -200,7 +201,17 @@ private fun MessageItem(
             val quoted = msg.replyTo?.let { id -> all.firstOrNull { it.msg.id == id }?.msg }
             if (quoted != null) Box(Modifier.padding(start = if (gutter) ((TIME_W + GAP) * fs + whoW + GAP).dp else 0.dp, top = 4.dp, bottom = 2.dp)) { Quote(quoted) { onQuote(quoted.id) } }
             val time = clock.format(java.time.Instant.ofEpochMilli(msg.created))
-            val body: @Composable () -> Unit = { Body(msg, mine, known, authorAdmin, onJoin) { menu = true } }
+            // A message can carry one file. Android drew nothing for it at all - the FFI never told it one was there -
+            // so a picture arrived as a message with a caption. The card is the honest first step: what the file is
+            // called and how big, which is what decides whether to spend data on it. Drawing the picture needs a
+            // download path on this platform, which is the next piece.
+            val file = remember(msg.id) { Koko.core.attachment(msg.id) }
+            val body: @Composable () -> Unit = {
+                Column {
+                    Body(msg, mine, known, authorAdmin, onJoin) { menu = true }
+                    file?.let { FileCard(it) }
+                }
+            }
             if (gutter) {
                 Row(Modifier.semantics(mergeDescendants = true) {}) {
                     Box(Modifier.width((TIME_W * fs).dp).padding(top = 2.dp)) { Text(time, KokoType.xs, c.ink3, maxLines = 1) }
@@ -228,6 +239,27 @@ private fun MessageItem(
             }
         }
     }
+}
+
+/// One file on a message: its name and its size. No picture yet - see the note where this is called.
+@Composable
+private fun FileCard(a: FfiAttachment) {
+    val c = Koko.colors
+    Row(
+        Modifier.padding(top = 4.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(a.name, KokoType.sm, c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(8.dp))
+        Text(humanSize(a.size), KokoType.xs, c.ink3, maxLines = 1)
+    }
+}
+
+private fun humanSize(n: Long): String = when {
+    n < 1024 -> "$n B"
+    n < 1024 * 1024 -> "${n / 1024} KB"
+    else -> String.format(java.util.Locale.US, "%.1f MB", n / (1024.0 * 1024.0))
 }
 
 @Composable
