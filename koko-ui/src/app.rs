@@ -2612,9 +2612,26 @@ impl App {
         }
         if *d == Dialog::Search {
             let mut res = Column::new().spacing(2);
+            // An empty result list used to draw an empty box, which reads as "still searching" rather than "nothing
+            // matched". Say it in words once there is a query to have failed on.
+            let q = self.dialog_text.trim().to_string();
+            if self.results.is_empty() && !q.is_empty() {
+                res = res.push(container(text(format!("nothing matches \"{q}\"")).size(TEXT_SM).color(p.ink3)).padding([SPACE_2, 0.0]));
+            }
             for m in &self.results {
                 let snip: String = m.content.chars().take(90).collect();
-                res = res.push(row![text(m.author.clone()).size(TEXT_SM).font(MEDIUM).color(user_color(p, &m.author)), text(snip).size(TEXT_SM).color(p.ink)].spacing(SPACE_2));
+                // Search covers every channel in the server, so a hit has to say which channel it came from.
+                let ch = self.channel_name(m.channel_id);
+                let dm = self.state.as_ref().is_some_and(|st| st.dms.iter().any(|c| c.id == m.channel_id));
+                let ch = if dm || ch.starts_with('#') { ch } else { format!("#{ch}") };
+                res = res.push(
+                    row![
+                        text(ch).size(TEXT_XS).color(p.ink3),
+                        text(m.author.clone()).size(TEXT_SM).font(MEDIUM).color(user_color(p, &m.author)),
+                        text(snip).size(TEXT_SM).color(p.ink)
+                    ]
+                    .spacing(SPACE_2),
+                );
             }
             card = card.push(scrollable(res).height(200));
         }
