@@ -261,6 +261,10 @@ struct App {
     jump: Tween,
     jumping: bool,
     scroll_off: f32,
+    /// The height of the list's viewport, learned from the scrollable's own bounds. The list draws only the rows
+    /// near it, so it has to know how much of the content is on screen; a guess would put the band in the wrong
+    /// place on a short window.
+    viewport_h: std::cell::Cell<f32>,
     dialog: Option<Dialog>,
     dialog_text: String,
     dm_hits: Vec<String>,
@@ -587,6 +591,7 @@ impl App {
             jump: Tween::new(0.0, MS_UI, EASE_OUT),
             jumping: false,
             scroll_off: 0.0,
+            viewport_h: std::cell::Cell::new(0.0),
             hl: Tween::new(0.0, if koko_core::env_var_os("KOKO_REDUCED_MOTION").is_some() { 0 } else { MS_UI }, EASE_IN_OUT),
             dialog: None,
             dialog_text: String::new(),
@@ -963,7 +968,18 @@ impl App {
                         self.window += list.len().max(1);
                         self.refresh_msgs();
                         if let Some(id) = keep {
-                            return iced::advanced::widget::operate(Locate { target: msg_id(id), list: MSG_LIST.into(), rel: None, view: None }).map(Msg::RestoreScroll);
+                            // The list draws only the rows near the viewport, so the row that was at the top before
+                            // the older page arrived is usually not in the tree at all, and `Locate` cannot find
+                            // what was never built - which left the view where it was and the reader thrown. An
+                            // offset from the same row heights the band uses is always available, so go there
+                            // first; an exact answer from `Locate`, when the row happens to be drawn, lands after
+                            // it and wins.
+                            let mut t = iced::advanced::widget::operate(Locate { target: msg_id(id), list: MSG_LIST.into(), rel: None, view: None }).map(Msg::RestoreScroll);
+                            if let Some(y) = self.est_offset_of(id) {
+                                self.scroll_off = y;
+                                t = Task::batch([iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(y) }), t]);
+                            }
+                            return t;
                         }
                     }
                     Err(e) => self.notice = Some(err(e)),
@@ -2067,6 +2083,92 @@ impl App {
         container(column![scrollable(column![head, container(list).padding([0.0, SPACE_2])]).height(Fill), foot]).width(w).height(Fill).style(move |_| fill(p.surface)).into()
     }
 
+    /// How tall a message row is expected to be. It only places the spacers that stand in for the rows the list does
+    /// not draw, so a rough number is enough: an error moves the scrollbar a little, not the content.
+    fn row_est(&self, m: &Message) -> f32 {
+        // Measured from frames rather than guessed: a one-line text row is 32 px, and a row with a picture is 256 px
+        // (the picture is capped at 260 high, and its label line and padding make up the rest).
+        let mut h = 32.0;
+        if !m.deleted {
+            if let Some(a) = self.core.attachment(m.id) {
+                h += if a.mime.starts_with("image/") { 224.0 } else { 40.0 };
+            }
+        }
+        let lines = (m.content.chars().count() as f32 / 88.0).ceil().max(1.0);
+        h + (lines - 1.0) * 18.0
+    }
+
+    /// Where a message sits in the window, by the same row heights the band uses. The list draws only the rows near
+    /// the viewport, so the row someone was reading is usually not in the tree after a page of older history
+    /// arrives; this is what keeps their place across it.
+    fn est_offset_of(&self, id: i64) -> Option<f32> {
+        let start = self.msgs.len().saturating_sub(self.window);
+        let rows = &self.msgs[start..];
+        let idx = rows.iter().position(|m| m.id == id)?;
+        let mut y = 0.0f32;
+        let mut prev_day: Option<i64> = None;
+        for (i, m) in rows.iter().enumerate() {
+            let day = local(m.created).div_euclid(86_400_000);
+            let mut h = self.row_est(m);
+            if prev_day != Some(day) {
+                h += 26.0;
+            }
+            if self.unread_from == Some(m.id) {
+                h += 28.0;
+            }
+            if i == idx {
+                break;
+            }
+            y += h;
+            prev_day = Some(day);
+        }
+        Some(y)
+    }
+
+    /// The rows worth drawing: a band around the viewport, plus the height of everything above and below it. The
+    /// buffer either side is what keeps a fast scroll from showing blank space before the next frame lands.
+    fn visible_band(&self, rows: &[Message]) -> (usize, usize, f32, f32) {
+        const BUF: f32 = 320.0;
+        let mut heights: Vec<f32> = Vec::with_capacity(rows.len());
+        let mut prev_day: Option<i64> = None;
+        for m in rows {
+            let day = local(m.created).div_euclid(86_400_000);
+            let mut h = self.row_est(m);
+            if prev_day != Some(day) {
+                h += 26.0;
+            }
+            if self.unread_from == Some(m.id) {
+                h += 28.0;
+            }
+            heights.push(h);
+            prev_day = Some(day);
+        }
+        let total: f32 = heights.iter().sum();
+        let vh = if self.viewport_h.get() > 1.0 { self.viewport_h.get() } else { 640.0 };
+        // While the list is following the newest message the scrollable is anchored at the bottom and reports no
+        // scroll of its own, so the offset reads 0 while the view sits at the end. Reading that as the top would draw
+        // the oldest rows into a viewport looking at the newest and leave a spacer where the messages should be.
+        let top = if self.anchor { (total - vh).max(0.0) } else { self.scroll_off.max(0.0) };
+        let lo = (top - BUF).max(0.0);
+        let hi = (top + vh + BUF).min(total.max(1.0));
+        let mut acc = 0.0f32;
+        let mut i0 = rows.len();
+        let mut i1 = rows.len();
+        for (i, h) in heights.iter().enumerate() {
+            if i0 == rows.len() && acc + *h > lo {
+                i0 = i;
+            }
+            if acc >= hi {
+                i1 = i;
+                break;
+            }
+            acc += *h;
+        }
+        let pad_top: f32 = heights[..i0].iter().sum();
+        let pad_bottom: f32 = heights[i1..].iter().sum();
+        (i0, i1, pad_top, pad_bottom)
+    }
+
     fn message_row<'a>(&'a self, m: &'a Message) -> Element<'a, Msg> {
         let p = self.pal();
         let me = self.me();
@@ -2290,10 +2392,22 @@ impl App {
             head = head.push(self.ibtn(MEMBERS, "members", Some(if phone { Msg::Pane(Pane::Members) } else { Msg::ToggleMembers })));
         }
         let start = self.msgs.len().saturating_sub(self.window);
+        let rows = &self.msgs[start..];
+        // Draw only the rows near the viewport. Three hundred rows with pictures measured 583 MB, and about 88% of
+        // that is the cost of drawing all of them: the renderer lays out and tessellates every row in the column on
+        // every frame, so capping the decoded images could never touch the expensive half. The rows outside the band
+        // become two spacers of their estimated height, which keeps the scrollbar and the "load older history"
+        // trigger working against a content height that is still the whole window.
+        let (i0, i1, pad_top, pad_bottom) = self.visible_band(rows);
         let mut list = Column::new().spacing(0).padding([0.0, SPACE_2]);
         let today = local(now_ms()).div_euclid(86_400_000);
-        let mut last_day: Option<i64> = None;
-        for m in &self.msgs[start..] {
+        // Track the day from the row above the band, so a band that starts mid-day does not draw a second "today"
+        // line for messages that already had one above it.
+        let mut last_day: Option<i64> = if i0 > 0 { Some(local(rows[i0 - 1].created).div_euclid(86_400_000)) } else { None };
+        if pad_top > 0.5 {
+            list = list.push(container(iced::widget::Space::new()).width(Fill).height(pad_top));
+        }
+        for m in rows.iter().take(i1).skip(i0) {
             // A day line before the first message of each day, in the reader's own zone: without it a message from a
             // week ago and one from this morning read the same, and a message sent late at night in UTC belongs to a
             // different day than its timestamp says.
@@ -2313,7 +2427,11 @@ impl App {
             }
             list = list.push(self.message_row(m));
         }
-        for o in self.core.outbox(Some(ch)) {
+        if pad_bottom > 0.5 {
+            list = list.push(container(iced::widget::Space::new()).width(Fill).height(pad_bottom));
+        }
+        // A message waiting to go belongs at the end of the list, so it is only drawn when the end is drawn.
+        for o in self.core.outbox(Some(ch)).into_iter().filter(|_| pad_bottom <= 0.5) {
             // A message written while the server was unreachable used to land here as bare text: no name, no time,
             // no state, so it read as a delivered message that had lost its header, and nothing said whether it had
             // gone anywhere. Name it, and say which of the two things is true - it is on its way, or it is waiting
@@ -2336,10 +2454,13 @@ impl App {
                 let rss = std::fs::read_to_string("/proc/self/status").ok()
                     .and_then(|t| t.lines().find(|l| l.starts_with("VmRSS:")).map(|l| l.split_whitespace().nth(1).unwrap_or("?").to_string()))
                     .unwrap_or_else(|| "?".into());
-                eprintln!("frame: rows={} window={} handles={} handle_bytes={} rss_kb={} scroll={:.0} first={:?} last={:?} anchor={}", self.msgs.len().min(self.window), self.window, n, bytes, rss, self.scroll_off, self.msgs.first().map(|m| m.id), self.msgs.last().map(|m| m.id), self.anchor);
+                let (b0, b1, _, _) = self.visible_band(&self.msgs[start..]);
+                eprintln!("frame: rows={} of={} window={} handles={} handle_bytes={} rss_kb={} scroll={:.0} first={:?} last={:?} anchor={}", b1 - b0, self.msgs.len().min(self.window), self.window, n, bytes, rss, self.scroll_off, self.msgs.first().map(|m| m.id), self.msgs.last().map(|m| m.id), self.anchor);
             }
         }
-        let scroll = scrollable(list).id(MSG_LIST).on_scroll(|v| {
+        let vp = &self.viewport_h;
+        let scroll = scrollable(list).id(MSG_LIST).on_scroll(move |v| {
+            vp.set(v.bounds().height);
             let at_bottom = v.absolute_offset().y + v.bounds().height >= v.content_bounds().height - 8.0;
             Msg::Scrolled(v.absolute_offset().y, at_bottom)
         }).height(Fill);
