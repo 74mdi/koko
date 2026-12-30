@@ -1150,6 +1150,9 @@ impl App {
                 self.input.clear();
             }
             Msg::JumpTo(id) => {
+                if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                    eprintln!("jump: JumpTo({id}) in_list={}", self.msgs.iter().any(|m| m.id == id));
+                }
                 if self.msgs.iter().any(|m| m.id == id) {
                     return self.jump_to_loaded(id);
                 }
@@ -2092,6 +2095,10 @@ impl App {
         } else {
             row![container(gutter_time).width(TIME_W), container(gutter_user).width(self.who_w()), body_text].spacing(SPACE_2).align_y(iced::Top).into()
         };
+        // Chips above the row live outside the row's own button: a button nested inside a button loses the press to
+        // the outer one, which is why pressing a reply chip selected the message underneath it.
+        let mut above = Column::new().spacing(2);
+        let mut has_above = false;
         let mut body = Column::new().spacing(2);
         if !m.deleted {
             if let Some(a) = self.core.attachment(m.id) {
@@ -2105,13 +2112,14 @@ impl App {
         if let Some(parent) = m.reply_to {
             if !self.msgs.iter().any(|x| x.id == parent) {
                 let label = "in reply to an older message";
-                let chip = button(text(label).size(TEXT_SM).color(p.ink2)).on_press(Msg::JumpTo(parent)).padding([0.0, SPACE_2]).style(move |_, st| button::Style {
+                let chip = button(text(label).size(TEXT_SM).color(p.ink2)).on_press(Msg::JumpTo(parent)).padding([8.0, 12.0]).style(move |_, st| button::Style {
                     background: Some(if matches!(st, button::Status::Hovered) { lighten(p.surface2, 0.6) } else { p.surface2 }.into()),
                     text_color: p.ink2,
                     border: iced::Border { radius: r_sm().into(), ..Default::default() },
                     ..Default::default()
                 });
-                body = body.push(container(chip).padding(iced::Padding { top: 4.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } }));
+                above = above.push(container(chip).padding(iced::Padding { top: 4.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } }));
+                has_above = true;
             }
         }
         if let Some(r) = m.reply_to.and_then(|id| self.msgs.iter().find(|x| x.id == id)) {
@@ -2125,7 +2133,7 @@ impl App {
                 border: iced::Border { radius: r_sm().into(), ..Default::default() },
                 ..Default::default()
             });
-            body = body.push(container(chip).padding(iced::Padding { top: 4.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } }));
+            above = above.push(container(chip).padding(iced::Padding { top: 4.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } }));
         }
         if self.selected_msg == Some(m.id) && !m.deleted {
             // One compact row: the actions sit at the right end of the message line, not on a line of their own.
@@ -2151,11 +2159,34 @@ impl App {
         }
         let sel = self.selected_msg == Some(m.id);
         let tint = if mention { Some(lighten(p.mention, 0.08)) } else if sel { Some(p.surface2) } else { None };
-        let b = button(body).on_press(Msg::Select(m.id)).width(Fill).padding([2.0, SPACE_3]).style(move |_, s| {
-            let hover = matches!(s, button::Status::Hovered);
-            button::Style { background: tint.or(if hover { Some(lighten(p.surface2, 0.6)) } else { None }).map(Background::Color), text_color: p.ink, border: Border { radius: r_row().into(), ..Default::default() }, ..Default::default() }
-        });
-        container(mouse_area(b).on_right_press(Msg::MsgMenu(Some(m.id)))).id(msg_id(m.id)).into()
+        let mk = |tint: Option<Color>, body: Element<'a, Msg>| -> Element<'a, Msg> {
+            button(body)
+                .on_press(Msg::Select(m.id))
+                .width(Fill)
+                .padding([2.0, SPACE_3])
+                .style(move |_, s| {
+                    let hover = matches!(s, button::Status::Hovered);
+                    button::Style {
+                        background: tint.or(if hover { Some(lighten(p.surface2, 0.6)) } else { None }).map(Background::Color),
+                        text_color: p.ink,
+                        border: Border { radius: r_row().into(), ..Default::default() },
+                        ..Default::default()
+                    }
+                })
+                .into()
+        };
+        // The chip sits outside both the row button and the row's right-click area: a widget nested inside either one
+        // loses its press to the outer wrapper, which is why pressing a reply chip selected the message underneath.
+        let row: Element<Msg> = if has_above {
+            column![
+                above,
+                mouse_area(mk(tint, body.into())).on_right_press(Msg::MsgMenu(Some(m.id)))
+            ]
+            .into()
+        } else {
+            mouse_area(mk(tint, body.into())).on_right_press(Msg::MsgMenu(Some(m.id))).into()
+        };
+        container(row).id(msg_id(m.id)).into()
     }
 
     /// The bytes on a message: an image drawn inline, anything else a card that opens on a press. `file_path` starts
