@@ -46,6 +46,20 @@ jobs:
           echo "required file missing: refused, and the refusal names it"
           : > "$d/koko-client-windows.exe"
 
+          # The two files a release can ship without are exactly the macOS client and the IPA. Everything else,
+          # the Linux client included, has to fail this check loudly - a relaxed check that relaxes everything is
+          # how a release ships with no binaries and a green tick.
+          rm "$d/koko-client-linux-x86_64"
+          set +e
+          out=$(scripts/release-assets.sh dir "$d" 2>&1)
+          code=$?
+          set -e
+          echo "$out"
+          [ "$code" -eq 1 ] || { echo "release-assets.sh accepted a release with no Linux client (exit $code)"; exit 1; }
+          case "$out" in *koko-client-linux-x86_64*) ;; *) echo "the refusal did not name the missing Linux client"; exit 1 ;; esac
+          echo "no Linux client: refused, and the refusal names it"
+          : > "$d/koko-client-linux-x86_64"
+
           rm "$d/koko-unsigned.ipa"
           set +e
           out=$(scripts/release-assets.sh dir "$d" --pending "$d/pending.md" 2>&1)
