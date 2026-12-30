@@ -24,6 +24,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - working-directory: web
         run: npm ci --no-audit --no-fund
+      - name: generate the svelte-kit types
+        working-directory: web
+        # tsc reads a tsconfig that extends .svelte-kit/tsconfig.json, and that file is generated, not committed.
+        run: npx svelte-kit sync
       - name: types
         working-directory: web
         run: npx tsc --noEmit -p tsconfig.json
