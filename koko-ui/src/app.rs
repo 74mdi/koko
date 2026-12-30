@@ -2450,7 +2450,11 @@ impl App {
                 }
             }
         }
-        let t = iced::widget::rich_text(spans).size(TEXT_BASE).on_link_click(|n: String| Msg::Link(n));
+        // Break inside a word when there is no other place to break. The default is word wrapping, and a message
+        // that is one long token - a URL, a hash, a word in a language that does not space its words - then runs
+        // off the right edge and its ending is simply not on the screen. Seen on the v4.3.37 binary with a 95
+        // character token: the row drew past the window edge.
+        let t = iced::widget::rich_text(spans).size(TEXT_BASE).wrapping(iced::widget::text::Wrapping::WordOrGlyph).on_link_click(|n: String| Msg::Link(n));
         // Right-to-left messages sit against the right edge: the text shrinks to its content and a spacer takes the rest.
         if markdown::is_rtl(content) { row![space().width(Fill), t].width(Fill).into() } else { t.width(Fill).into() }
     }
