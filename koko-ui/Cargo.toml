@@ -10,8 +10,11 @@ koko-client-core = { path = "../koko-client-core" }
 koko-core = { path = "../koko-core" }
 koko-platform = { path = "../koko-platform" }
 # tiny-skia is the default renderer; the wgpu feature adds the GPU one.
-iced = { version = "0.14", default-features = false, features = ["tiny-skia", "tokio", "x11", "wayland", "crisp", "svg", "advanced"] }
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "tokio", "x11", "wayland", "crisp", "svg", "advanced", "image"] }
 tokio = { version = "1", default-features = false, features = ["sync"] }
+# Decoded here rather than handed to iced as a path: a handle built from bytes is complete the moment it exists, and
+# the path-loaded one is not, which is how the rasteriser ends up asked for an image it has not allocated.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
 [features]
 default = []

@@ -96,6 +96,12 @@ impl Cache {
         v
     }
 
+    /// The channel a cached message belongs to, so an attachment that arrives by message id can be shown in the
+    /// channel that is actually open.
+    pub fn channel_of(&self, id: i64) -> Option<i64> {
+        self.0.lock().ok()?.query_row("SELECT channel_id FROM messages WHERE id=?", [id], |r| r.get(0)).ok()
+    }
+
     pub fn newest_id(&self, channel: i64) -> i64 {
         self.c().query_row("SELECT COALESCE(MAX(id),0) FROM messages WHERE channel_id=?", [channel], |r| r.get(0)).unwrap_or(0)
     }
