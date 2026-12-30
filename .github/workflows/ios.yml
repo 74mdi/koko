@@ -207,6 +207,28 @@ jobs:
           # A table that cannot be read is not a table that says zero. Treating the two the same would retry three
           # launches against a server nobody can see and then report "the app never signed in", which is a different
           # fact and the wrong fix.
+          # A message that carries a file, so the card is photographed instead of assumed. The iOS card had never been
+          # drawn anywhere: it compiled, and that was all anyone could say about it. The row and the blob go in before
+          # the app launches, so the chat loads the message and the app's own syncFiles fetches the file the way it
+          # does for a channel opened after the fact.
+          python3 - <<'SEED'
+          import sqlite3, hashlib, base64, time, pathlib
+          png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4sSUKK2IYWhIABPp1gWGX/vMAAAAASUVORK5CYII=")
+          sha = hashlib.sha256(png).hexdigest()
+          pathlib.Path("files").mkdir(exist_ok=True)
+          pathlib.Path("files", sha).write_bytes(png)
+          conn = sqlite3.connect("sim.db")
+          cid = conn.execute("select id from channels order by id limit 1").fetchone()[0]
+          me = conn.execute("select id from users where username='alice'").fetchone()[0]
+          now = int(time.time() * 1000)
+          conn.execute("insert or ignore into blobs(sha256,size,created) values(?,?,?)", (sha, len(png), now // 1000))
+          cur = conn.execute("insert into messages(channel_id,author_id,client_id,content,created,deleted) values(?,?,?,?,?,0)",
+                             (cid, me, "seed-file-1", "a picture, and the card under it", now))
+          conn.execute("insert into attachments(message_id,name,mime,size,sha256,created) values(?,?,?,?,?,?)",
+                       (cur.lastrowid, "koko-mark.png", "image/png", len(png), sha, now))
+          conn.commit()
+          print("seeded a message with a file: id", cur.lastrowid, "sha", sha[:12])
+          SEED
           alice_sessions() {
             out=$(sqlite3 -cmd '.timeout 2000' sim.db "select count(*) from sessions where user_id=(select id from users where username='alice')" 2>&1) || {
               echo "sqlite3 could not read sim.db: $out" >&2; return 1; }
@@ -253,6 +275,11 @@ jobs:
             exit 1
           fi
           echo "signed in: alice has $(alice_sessions) sessions now"
+          # The file card, photographed: the seeded message is in the channel the app opens, and the app fetches its
+          # file on open. The frame is taken a few seconds in so a slow fetch cannot be mistaken for a card that is not
+          # drawn, and the app's trace says whether syncFiles ran.
+          sleep 4
+          xcrun simctl io "$udid" screenshot ios-file-card.png
           # A: straight after the sign-in, the first channel with the half-written message in the composer.
           xcrun simctl io "$udid" screenshot ios-draft-typed.png
           # B: ninety-five seconds later, with nothing touched. If the app ends its own session while it sits there,
