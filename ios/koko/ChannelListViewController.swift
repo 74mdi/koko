@@ -196,7 +196,8 @@ final class ChannelListViewController: UITableViewController {
             SimTrace.note("refuse: kicking a user who does not exist")
             let sid = (Core.shared.core?.state()?.servers.first?.id) ?? 0
             Core.shared.run({ try $0.kick(serverId: sid, username: "nobody-here") }, done: { e in
-                SimTrace.note("refuse: kick returned \(e.map { "ok" } ?? "error")")
+                let what = e == nil ? "ok" : "error"
+                SimTrace.note("refuse: kick returned " + what)
             })
             // The sentence is cleared long after the shutter opens: the previous run cleared it at twenty-five seconds
             // and the screenshot came at forty, so the frame caught an empty prompt and the run looked green and
