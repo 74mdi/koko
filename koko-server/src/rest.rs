@@ -333,10 +333,15 @@ pub async fn users(State(st): S, h: HeaderMap, Query(q): Query<UserQuery>) -> Re
 pub struct HistQuery {
     before: Option<i64>,
     limit: Option<usize>,
+    /// Jump support: the messages either side of this id, so a search hit older than the window can be reached.
+    around: Option<i64>,
 }
 
 pub async fn history(State(st): S, h: HeaderMap, Path(cid): Path<i64>, Query(q): Query<HistQuery>) -> Res<Vec<Message>> {
     let (uid, _) = auth(&st, &h)?;
+    if let Some(around) = q.around {
+        return Ok(Json(st.db.history_around(uid, cid, around, q.limit.unwrap_or(40))?));
+    }
     Ok(Json(st.db.history(uid, cid, q.before, q.limit.unwrap_or(50))?))
 }
 
