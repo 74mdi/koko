@@ -180,6 +180,45 @@ fn handle(st: &Arc<AppState>, uid: i64, username: &str, conn: u64, bytes: &[u8])
                 Some(Ws::Binary(encode(&ServerMsg::Rejected { client_id, code, message })))
             }
         },
+        ClientMsg::Caps { files } => {
+            if files {
+                st.hub.set_files(uid, conn);
+            }
+            None
+        }
+        ClientMsg::SendFile { channel_id, client_id, content, reply_to, token } => {
+            // The bytes are already on disk from the upload route; the token is what ties them to this message, and
+            // taking it consumes it so one upload cannot land in two messages.
+            let taken = st.db.take_upload(uid, channel_id, &token);
+            let Ok((name, mime, size, sha)) = taken else {
+                let (code, message) = match taken.err() {
+                    Some(koko_db::DbError::Forbidden) => ("forbidden", "not your upload"),
+                    Some(koko_db::DbError::NotFound) => ("not_found", "no such upload"),
+                    _ => ("internal", "upload failed"),
+                };
+                return Some(Ws::Binary(encode(&ServerMsg::Rejected { client_id, code: code.into(), message: message.into() })));
+            };
+            match st.db.insert_message(uid, channel_id, &client_id, &content, reply_to) {
+                Ok((m, is_new)) => {
+                    let a = match st.db.attach(m.id, &name, &mime, size, &sha) {
+                        Ok(a) => a,
+                        Err(e) => return Some(db_err(e)),
+                    };
+                    if is_new {
+                        let users = st.db.channel_users(channel_id);
+                        st.hub.send(&users, encode(&ServerMsg::New { message: m.clone() }), Some(conn));
+                        st.hub.send_files(&users, encode(&ServerMsg::File { message_id: m.id, attachment: a }), Some(conn));
+                        crate::push::after_message(st, uid, &users, channel_id, m.id);
+                    }
+                    Some(Ws::Binary(encode(&ServerMsg::Ack { message: m })))
+                }
+                Err(e) => {
+                    let Ws::Binary(b) = db_err(e) else { return None };
+                    let Ok(ServerMsg::Error { code, message }) = decode::<ServerMsg>(&b) else { return None };
+                    Some(Ws::Binary(encode(&ServerMsg::Rejected { client_id, code, message })))
+                }
+            }
+        }
         ClientMsg::Edit { id, content } => match st.db.edit_message(uid, id, &content) {
             Ok(m) => {
                 let users = st.db.channel_users(m.channel_id);
