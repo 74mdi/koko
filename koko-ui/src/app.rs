@@ -734,6 +734,9 @@ impl App {
 
     /// Scrolls to a message that is already in the list, growing the window if it sits just outside it.
     fn jump_to_loaded(&mut self, id: i64) -> Task<Msg> {
+        if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+            eprintln!("jump: jump_to_loaded id={id} in_list={} current={:?}", self.msgs.iter().any(|m| m.id == id), self.current);
+        }
         // Stop following new messages: an anchored list re-pins to the bottom on the next content change, which is
         // what made every jump land somewhere arbitrary.
         self.anchor = false;
@@ -1164,18 +1167,24 @@ impl App {
             }
             Msg::JumpLoaded(id) => {
                 if let Some(ch) = self.current {
-                    // The page around the target is in the cache; rebuild the visible window so it ends just after
-                    // the target, which puts the message on screen with its context above it.
-                    self.msgs = self.core.cached(ch, Some(id + 41), self.window.max(WINDOW_STEP));
+                    // Put the target at the top of the list rather than scrolling to it: the window is rebuilt to the
+                    // sixty messages starting at the target, so the first row is the message someone asked for and the
+                    // offset is zero. Asking the widget tree where the row is (`Locate`) needs a layout that already
+                    // contains it, and a jump by definition changes the layout - which is how it kept landing wrong.
+                    self.anchor = false;
+                    let want = id;
+                    self.msgs = self.core.cached(ch, Some(id + WINDOW_STEP as i64), WINDOW_STEP);
                     self.window = self.msgs.len().max(WINDOW_STEP);
                     if std::env::var_os("KOKO_FRAME_LOG").is_some() {
-                        let has = self.msgs.iter().any(|m| m.id == id);
-                        eprintln!("jump: loaded around id={id} msgs={} first={:?} last={:?} has_target={has}", self.msgs.len(), self.msgs.first().map(|m| m.id), self.msgs.last().map(|m| m.id));
+                        eprintln!(
+                            "jump: window rebuilt from the target id={id} msgs={} first={:?} last={:?}",
+                            self.msgs.len(),
+                            self.msgs.first().map(|m| m.id),
+                            self.msgs.last().map(|m| m.id)
+                        );
                     }
-                    // One frame of grace: `Locate` reports positions in the list as it is laid out, and the list was
-                    // just rebuilt, so asking immediately measures the old layout and scrolls to the wrong place.
-                    let want = id;
-                    return Task::perform(async move { tokio::time::sleep(Duration::from_millis(60)).await; want }, Msg::JumpNow);
+                    let _ = want;
+                    return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(0.0) });
                 }
             }
             Msg::JumpNow(id) => return self.jump_to_loaded(id),
@@ -1186,7 +1195,11 @@ impl App {
                 self.scroll_off = to;
                 return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(to) });
             }
-            Msg::JumpAt(None) => {}
+            Msg::JumpAt(None) => {
+                if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                    eprintln!("jump: Locate found no widget for the target");
+                }
+            }
             Msg::RestoreScroll(Some(y)) => {
                 return iced::widget::operation::scroll_to(MSG_LIST, iced::widget::operation::AbsoluteOffset { x: None, y: Some(y) });
             }
