@@ -203,6 +203,10 @@ struct App {
     loading_older: bool,
     /// A real scroll has happened in this channel, so an offset of 0 means the top rather than not laid out yet.
     scrolled_once: bool,
+    /// Follow the newest messages by pinning the view to the bottom. Turned off as soon as the person scrolls away
+    /// from the bottom, because an anchored list re-pins itself on every content change - which is how a message
+    /// arriving pulled a reader out of history.
+    anchor: bool,
     typing: Vec<(i64, String, Instant)>,
     selected_msg: Option<i64>,
     // composer
@@ -531,6 +535,7 @@ impl App {
             msgs: vec![],
             window: WINDOW_STEP,
             scrolled_once: false,
+            anchor: true,
             loading_older: false,
             typing: vec![],
             selected_msg: None,
@@ -764,6 +769,7 @@ impl App {
         if changed {
             self.window = WINDOW_STEP;
             self.scrolled_once = false;
+            self.anchor = true;
             self.editing = None;
             self.reply = None;
             self.selected_msg = None;
@@ -915,7 +921,10 @@ impl App {
                 }
             }
             Msg::Opened(r) => match r {
-                Ok(_) => self.refresh_msgs(),
+                // Same rule: the page that lands when a channel opens must not replace a view someone has scrolled
+                // back from, and a state refresh re-fires this.
+                Ok(_) if self.anchor => self.refresh_msgs(),
+                Ok(_) => {}
                 Err(e) => self.notice = Some(err(e)),
             },
             Msg::Older(r) => {
@@ -1163,6 +1172,8 @@ impl App {
                 // offset of 0 counts as the top only once a real scroll has happened in this channel.
                 if y > 8.0 {
                     self.scrolled_once = true;
+                    // Away from the bottom: stop following new messages, or the next one yanks the view.
+                    self.anchor = false;
                 }
                 if y <= 2.0 && self.scrolled_once && !self.loading_older && self.window < MAX_WINDOW {
                     if let (Some(ch), Some(first)) = (self.current, self.msgs.first().map(|m| m.id)) {
@@ -1485,7 +1496,12 @@ impl App {
             }
             Event::MessagesChanged { channel_id } => {
                 if channel_id == 0 || Some(channel_id) == self.current {
-                    self.refresh_msgs();
+                    // Only follow the newest messages while the person is at the bottom. A refresh re-reads the newest
+                    // page, so doing it while someone is reading history throws their view away - which is what a
+                    // message arriving used to do.
+                    if self.anchor {
+                        self.refresh_msgs();
+                    }
                 }
             }
             Event::Notify { author, content, .. } => {
@@ -2214,7 +2230,8 @@ impl App {
                 eprintln!("frame: rows={} window={} handles={} handle_bytes={} rss_kb={}", self.msgs.len().min(self.window), self.window, n, bytes, rss);
             }
         }
-        let scroll = scrollable(list).id(MSG_LIST).anchor_bottom().on_scroll(|v| Msg::Scrolled(v.absolute_offset().y)).height(Fill);
+        let scroll = scrollable(list).id(MSG_LIST).on_scroll(|v| Msg::Scrolled(v.absolute_offset().y)).height(Fill);
+        let scroll = if self.anchor { scroll.anchor_bottom() } else { scroll };
         let typing: Vec<&str> = self.typing.iter().filter(|(c, u, _)| *c == ch && *u != self.me()).map(|(_, u, _)| u.as_str()).collect();
         let hint = match typing.len() {
             0 => String::new(),
