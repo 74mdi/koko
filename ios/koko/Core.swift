@@ -42,6 +42,12 @@ final class Listener: EventListener {
 /// than the event that asked for it.
 enum Root {
     static func showLogin(reason: String? = nil) {
+        #if DEBUG
+        // Every root swap says so, with where it came from: the frames showed the login screen at ~160 s in a run
+        // whose trace had no `session ended` line, and a swap that cannot be attributed is a frame that cannot be
+        // explained.
+        SimTrace.note("root: showLogin reason=\(reason ?? "-") caller=\(Thread.callStackSymbols.dropFirst().prefix(3).joined(separator: " | "))")
+        #endif
         let swap = {
             guard let win = UIApplication.shared.keyWindow else { return }
             let login = LoginViewController()

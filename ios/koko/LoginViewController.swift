@@ -47,11 +47,21 @@ final class LoginViewController: UIViewController {
     /// Debug builds only, and only when a caller asks for it: the simulator job in CI signs in this way so the
     /// screen after the login can be photographed. Nothing in a release build reads these variables, so a shipped
     /// app has no path that takes a password from its environment.
+    /// The debug sign-in runs once per launch, not once per appearance of the login screen.
+    private static var simSignedIn = false
+
     private func autoSignInIfAsked() {
         #if DEBUG
+        // Once per launch. The login screen comes back when a session ends, and signing in again from it defeated the
+        // thing the screen exists to show: the run of 13:22 ended a session for real, the sentence was drawn, and the
+        // auto sign-in put the app back on the channel list in about a second, so the frames photographed the
+        // recovery. A shipped app has no such path either - nobody signs you back in after the server ends your
+        // session.
+        guard !Self.simSignedIn else { return }
         let env = ProcessInfo.processInfo.environment
         guard let url = env["KOKO_SIM_SERVER"], let name = env["KOKO_SIM_USER"], let secret = env["KOKO_SIM_PASS"],
               !url.isEmpty, !name.isEmpty, !secret.isEmpty else { return }
+        Self.simSignedIn = true
         server.text = url
         user.text = name
         pass.text = secret
