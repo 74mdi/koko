@@ -62,6 +62,23 @@ pub enum Event {
     Notify { channel_id: i64, message_id: i64, author: String, content: String, mention: bool, direct: bool },
 }
 
+/// The type sent with an upload, from the name alone. The server refuses the types that execute in a browser, so a
+/// wrong guess here is a refusal with a sentence rather than a silent one.
+pub fn mime_for(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "pdf" => "application/pdf",
+        "txt" | "log" | "md" => "text/plain",
+        "zip" => "application/zip",
+        "mp4" => "video/mp4",
+        "mp3" => "audio/mpeg",
+        _ => "application/octet-stream",
+    }
+}
+
 /// Blocking event reader for hosts without an async runtime (the FFI layer).
 pub struct EventStream(broadcast::Receiver<Event>);
 
@@ -134,6 +151,18 @@ struct Inner {
     conn: Mutex<Option<tokio::task::JoinHandle<()>>>,
     counter: AtomicU64,
     nonce: u64,
+    /// Attachments by message id, filled from `File` frames and from a per-channel sync on open. In memory on
+    /// purpose: it is small (a name, a type, a hash) and a restart refills it from the server.
+    files: Mutex<std::collections::HashMap<i64, koko_protocol::Attachment>>,
+    /// Bytes of a message that were uploaded here but whose message id is not known until the ack arrives.
+    pending_files: Mutex<std::collections::HashMap<String, (String, String, i64, String)>>,
+    /// Where downloaded bytes live, and which downloads are already running.
+    files_dir: Option<std::path::PathBuf>,
+    fetching: Mutex<std::collections::HashSet<i64>>,
+    /// How many attachment downloads may run at once. Fifty images in one channel is an ordinary channel, and fifty
+    /// simultaneous requests for their links trips the server's per-user limit - so the client asks for a few at a
+    /// time instead of being told to slow down.
+    fetch_slots: tokio::sync::Semaphore,
 }
 
 struct RuntimeHolder(Option<Runtime>);
@@ -173,6 +202,50 @@ impl Inner {
 
     fn frame(&self, m: ClientMsg) -> bool {
         lock(&self.ws_tx).as_ref().map(|tx| tx.send(m).is_ok()).unwrap_or(false)
+    }
+
+    /// The download cache, oldest first, under a byte cap. Fifty screenshots and fifty thumbnails are not the same
+    /// problem, so the limit is bytes and not a file count.
+    fn cap_files(&self) {
+        const CAP: u64 = 64 * 1024 * 1024;
+        let Some(dir) = &self.files_dir else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let mut entries: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = Vec::new();
+        for e in rd.flatten() {
+            let Ok(md) = e.metadata() else { continue };
+            if !md.is_file() {
+                continue;
+            }
+            entries.push((md.modified().unwrap_or(std::time::UNIX_EPOCH), md.len(), e.path()));
+        }
+        let mut total: u64 = entries.iter().map(|(_, s, _)| *s).sum();
+        if total <= CAP {
+            return;
+        }
+        entries.sort_by_key(|(t, _, _)| *t);
+        for (_, size, path) in entries {
+            if total <= CAP {
+                break;
+            }
+            if std::fs::remove_file(&path).is_ok() {
+                total -= size;
+            }
+        }
+    }
+
+    fn file_cache_bytes(&self) -> (u64, usize) {
+        let Some(dir) = &self.files_dir else { return (0, 0) };
+        let Ok(rd) = std::fs::read_dir(dir) else { return (0, 0) };
+        let mut bytes = 0u64;
+        let mut files = 0usize;
+        for e in rd.flatten() {
+            let Ok(md) = e.metadata() else { continue };
+            if md.is_file() {
+                bytes += md.len();
+                files += 1;
+            }
+        }
+        (bytes, files)
     }
 
     fn save_state(&self, st: &State) {
@@ -306,6 +379,12 @@ impl Inner {
                 self.bump_last_seen(message.id);
                 self.cache.put_messages(std::slice::from_ref(&message));
                 self.cache.outbox_remove(&message.client_id);
+                if let Some((name, mime, size, sha256)) = lock(&self.pending_files).remove(&message.client_id) {
+                    lock(&self.files).insert(
+                        message.id,
+                        koko_protocol::Attachment { id: message.id, name, mime, size, sha256 },
+                    );
+                }
                 self.with_channel(ch, |c, _| c.last_id = c.last_id.max(message.id));
                 self.emit(Event::OutboxChanged { channel_id: ch });
                 self.emit(Event::MessagesChanged { channel_id: ch });
@@ -352,9 +431,13 @@ impl Inner {
                 self.handle.spawn(async move { me.refresh_state().await });
             }
             // A `File` frame arrives after the message it belongs to, only on connections that declared
-            // `Caps { files: true }`. Nothing here asks for it yet, so it is ignored rather than guessed at: the
-            // client half of attachments stores it and draws it.
-            ServerMsg::Welcome { .. } | ServerMsg::Pong | ServerMsg::File { .. } => {}
+            // `Caps { files: true }`. The bytes are already on the server; this is what makes the row draw them.
+            ServerMsg::File { message_id, attachment } => {
+                lock(&self.files).insert(message_id, attachment);
+                let channel_id = self.cache.channel_of(message_id).unwrap_or(0);
+                self.emit(Event::MessagesChanged { channel_id });
+            }
+            ServerMsg::Welcome { .. } | ServerMsg::Pong => {}
             ServerMsg::Error { code, message } => {
                 // Every refusal gets a sentence. The auth one ends the session (the same event the refresh path
                 // handles); anything else is a refusal the person asked for and must see, not a frame dropped on
@@ -398,6 +481,9 @@ impl Inner {
                                     attempt = 0;
                                     *lock(&self.ws_tx) = Some(tx.clone());
                                     self.online.store(true, Ordering::SeqCst);
+                                    // Declare the capability before anything else goes down the socket: the server
+                                    // sends `File` frames only to connections that asked for them.
+                                    self.frame(ClientMsg::Caps { files: true });
                                     if *gap {
                                         self.cache.clear_messages();
                                         self.emit(Event::MessagesChanged { channel_id: 0 });
@@ -501,6 +587,11 @@ impl Core {
             conn: Mutex::new(None),
             counter: AtomicU64::new(0),
             nonce: nanos(),
+            files: Mutex::new(Default::default()),
+            pending_files: Mutex::new(Default::default()),
+            files_dir: data_dir.map(|d| std::path::Path::new(d).join("files")),
+            fetching: Mutex::new(Default::default()),
+            fetch_slots: tokio::sync::Semaphore::new(3),
         });
         if saved.is_some() {
             inner.start_conn();
@@ -635,6 +726,134 @@ impl Core {
     /// Cache-only read for fast first paint and event-driven refresh.
     pub fn cached(&self, channel_id: i64, before: Option<i64>, limit: usize) -> Vec<Message> {
         self.inner.cache.messages(channel_id, before, limit)
+    }
+
+    // ---- files -----------------------------------------------------------------------------------------------
+
+    /// The attachment on a message, if it has one.
+    pub fn attachment(&self, message_id: i64) -> Option<koko_protocol::Attachment> {
+        lock(&self.inner.files).get(&message_id).cloned()
+    }
+
+    /// Fill in a channel's attachments. A `File` frame only reaches the connections that were there when the message
+    /// was sent, so history needs this to draw files that were posted earlier.
+    pub async fn sync_files(&self, channel: i64) -> Result<(), CoreError> {
+        let inner = self.inner.clone();
+        self.run(async move {
+            let s = inner.need_session()?;
+            let list = inner.blocking(move || rest::channel_files(&s.server, &s.token, channel)).await?;
+            let n = list.len();
+            {
+                let mut m = lock(&inner.files);
+                for a in list {
+                    m.insert(a.id, a);
+                }
+            }
+            if n > 0 {
+                inner.emit(Event::MessagesChanged { channel_id: channel });
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Where the bytes of an attachment are, fetching them on first use. `None` means "not here yet": the fetch is
+    /// running and a `MessagesChanged` for its channel lands when it finishes.
+    pub fn file_path(&self, a: &koko_protocol::Attachment) -> Option<std::path::PathBuf> {
+        let dir = self.inner.files_dir.clone()?;
+        let path = dir.join(&a.sha256);
+        if path.exists() {
+            return Some(path);
+        }
+        if !lock(&self.inner.fetching).insert(a.id) {
+            return None;
+        }
+        let inner = self.inner.clone();
+        let want = a.clone();
+        self.inner.handle.spawn(async move {
+            let _slot = inner.fetch_slots.acquire().await;
+            let mut got = Err(CoreError::Internal("no attempt".into()));
+            for attempt in 0..3 {
+                let i2 = inner.clone();
+                let w2 = want.clone();
+                let sess = match i2.need_session() {
+                    Ok(s) => s,
+                    Err(e) => {
+                        got = Err(e);
+                        break;
+                    }
+                };
+                got = i2
+                    .blocking(move || -> Result<Vec<u8>, CoreError> {
+                        let url = rest::signed_url(&sess.server, &sess.token, w2.id)?;
+                        rest::download(&sess.server, &url)
+                    })
+                    .await;
+                match &got {
+                    // A refusal is worth one more try after a pause: the limit is per minute, not per file.
+                    Err(CoreError::Server(_)) if attempt < 2 => {
+                        tokio::time::sleep(std::time::Duration::from_millis(700 * (attempt as u64 + 1))).await;
+                    }
+                    _ => break,
+                }
+            }
+            if let Ok(bytes) = got {
+                let _ = std::fs::create_dir_all(&dir);
+                let tmp = dir.join(format!("{}.part", want.sha256));
+                if std::fs::write(&tmp, &bytes).is_ok() {
+                    let _ = std::fs::rename(&tmp, dir.join(&want.sha256));
+                }
+                inner.cap_files();
+            }
+            lock(&inner.fetching).remove(&want.id);
+            let ch = inner.cache.channel_of(want.id).unwrap_or(0);
+            inner.emit(Event::MessagesChanged { channel_id: ch });
+        });
+        None
+    }
+
+    /// Bytes and files in the download cache. Reported in settings, because a cache that only grows is a disk leak
+    /// with a friendlier name.
+    pub fn file_cache(&self) -> (u64, usize) {
+        self.inner.file_cache_bytes()
+    }
+
+    /// Upload one file and send it as a message. The bytes go over REST, the socket carries only the token, so a
+    /// large file does not stall the connection and a retry of the message cannot upload twice.
+    pub async fn send_file(&self, channel: i64, path: &str, caption: &str) -> Result<String, CoreError> {
+        let inner = self.inner.clone();
+        let p = std::path::PathBuf::from(path);
+        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+        let bytes = std::fs::read(&p).map_err(|e| CoreError::Invalid(format!("cannot read that file: {e}")))?;
+        if bytes.is_empty() {
+            return Err(CoreError::Invalid("that file is empty".into()));
+        }
+        if bytes.len() as u64 > koko_core::FILE_MAX_BYTES {
+            return Err(CoreError::Invalid(format!("that file is larger than {} MB", koko_core::FILE_MAX_BYTES / (1024 * 1024))));
+        }
+        let mime = mime_for(&name).to_string();
+        let caption = caption.to_string();
+        self.run(async move {
+            inner.need_session()?;
+            let up = {
+                let i2 = inner.clone();
+                let n2 = name.clone();
+                let m2 = mime.clone();
+                let sess = i2.need_session()?;
+                i2.blocking(move || rest::upload(&sess.server, &sess.token, channel, &n2, &m2, &bytes)).await?
+            };
+            let token = up["token"].as_str().ok_or_else(|| CoreError::Internal("upload reply had no token".into()))?.to_string();
+            let sha = up["sha256"].as_str().unwrap_or_default().to_string();
+            let size = up["size"].as_i64().unwrap_or(0);
+            let client_id = format!("{:x}-{}", inner.nonce, inner.counter.fetch_add(1, Ordering::Relaxed));
+            lock(&inner.pending_files).insert(client_id.clone(), (name.clone(), mime.clone(), size, sha));
+            let shown = if caption.trim().is_empty() { name.clone() } else { caption.clone() };
+            inner.cache.outbox_add(&OutboxItem { client_id: client_id.clone(), channel_id: channel, content: shown, reply_to: None });
+            inner.emit(Event::OutboxChanged { channel_id: channel });
+            inner.frame(ClientMsg::SendFile { channel_id: channel, client_id: client_id.clone(), content: caption, reply_to: None, token });
+            Ok(client_id)
+        })
+        .await
     }
 
     pub fn outbox(&self, channel_id: Option<i64>) -> Vec<OutboxItem> {
