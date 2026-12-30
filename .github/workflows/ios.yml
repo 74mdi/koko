@@ -276,9 +276,13 @@ jobs:
           # again." followed by a fresh "sign in: ok"). So the shutter cannot wait thirty-five seconds for a screen that
           # lasts one - it takes a frame every two seconds and keeps them all, and the one that carries the sentence is
           # the one to read.
-          for i in $(seq 12); do
-            sleep 2
+          # One frame every half second for fifteen seconds. The auto sign-in no longer re-signs the app in after a
+          # sign-out, so the login screen should stay, but a shutter that assumes that is a shutter that can miss it
+          # again: this one cannot miss a screen that lasts a second, and if the screen is there for longer the later
+          # frames say so.
+          for i in $(seq 30); do
             xcrun simctl io "$udid" screenshot "ios-refused-$i.png" || true
+            sleep 0.5
           done
           echo "--- what the server said to the reconnecting client"
           grep -E 'ws hello|auth:' server.log | tail -8 || true
