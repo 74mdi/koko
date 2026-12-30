@@ -124,6 +124,11 @@ pub fn channel_files(server: &str, token: &str, channel: i64) -> Result<Vec<koko
         .collect())
 }
 
+/// The messages either side of one id, for a jump to a message that is not in the window.
+pub fn history_around(server: &str, token: &str, channel: i64, around: i64, half: usize) -> Result<Vec<Message>, CoreError> {
+    get(server, token, &format!("/api/channels/{channel}/messages?around={around}&limit={half}"))
+}
+
 pub fn signed_url(server: &str, token: &str, message_id: i64) -> Result<String, CoreError> {
     let v = get_json(server, token, &format!("/api/attachments/{message_id}/url"))?;
     Ok(v["url"].as_str().unwrap_or_default().to_string())

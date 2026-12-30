@@ -723,6 +723,20 @@ impl Core {
         .await
     }
 
+    /// Load the messages around one id. A jump to a message that is not in the window needs this: search can point
+    /// at any message, and a window cap would otherwise make old hits unreachable.
+    pub async fn page_around(&self, channel: i64, around: i64, half: usize) -> Result<Vec<Message>, CoreError> {
+        let inner = self.inner.clone();
+        self.run(async move {
+            let s = inner.need_session()?;
+            let list = inner.blocking(move || rest::history_around(&s.server, &s.token, channel, around, half)).await?;
+            inner.cache.put_messages(&list);
+            inner.emit(Event::MessagesChanged { channel_id: channel });
+            Ok(list)
+        })
+        .await
+    }
+
     /// Cache-only read for fast first paint and event-driven refresh.
     pub fn cached(&self, channel_id: i64, before: Option<i64>, limit: usize) -> Vec<Message> {
         self.inner.cache.messages(channel_id, before, limit)
