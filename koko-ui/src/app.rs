@@ -320,6 +320,8 @@ enum Msg {
     Send,
     Select(i64),
     JumpTo(i64),
+    /// The page around a jumped-to message has loaded (0 when it failed).
+    JumpLoaded(i64),
     /// An upload finished (or did not). The row appears from the ack, so this only carries the refusal.
     FileSent(Result<String, CoreError>),
     FileSynced,
@@ -709,6 +711,18 @@ impl App {
             }
         }
         st.dms.iter().find(|c| c.id == id).map(|c| c.name.clone()).unwrap_or_default()
+    }
+
+    /// Scrolls to a message that is already in the list, growing the window if it sits just outside it.
+    fn jump_to_loaded(&mut self, id: i64) -> Task<Msg> {
+        if let Some(i) = self.msgs.iter().position(|m| m.id == id) {
+            let start = self.msgs.len().saturating_sub(self.window);
+            if i < start {
+                self.window = self.msgs.len() - i + 3;
+            }
+            return iced::advanced::widget::operate(Locate { target: msg_id(id), list: MSG_LIST.into(), rel: None, view: None }).map(Msg::JumpAt);
+        }
+        Task::none()
     }
 
     /// Picks the first channel when nothing is open yet.
@@ -1107,12 +1121,24 @@ impl App {
                 self.input.clear();
             }
             Msg::JumpTo(id) => {
-                if let Some(i) = self.msgs.iter().position(|m| m.id == id) {
-                    let start = self.msgs.len().saturating_sub(self.window);
-                    if i < start {
-                        self.window = self.msgs.len() - i + 3;
-                    }
-                    return iced::advanced::widget::operate(Locate { target: msg_id(id), list: MSG_LIST.into(), rel: None, view: None }).map(Msg::JumpAt);
+                if self.msgs.iter().any(|m| m.id == id) {
+                    return self.jump_to_loaded(id);
+                }
+                // Not in the window: search can point at any message, and a capped window would otherwise make an
+                // old hit unreachable. Ask the server for the messages either side of it, then jump inside that page.
+                if let Some(ch) = self.current {
+                    let core = self.core.clone();
+                    return Task::perform(async move { core.page_around(ch, id, 40).await.map(|_| id) }, |r| Msg::JumpLoaded(r.unwrap_or(0)));
+                }
+            }
+            Msg::JumpLoaded(0) => {}
+            Msg::JumpLoaded(id) => {
+                if let Some(ch) = self.current {
+                    // The page around the target is in the cache; rebuild the visible window so it ends just after
+                    // the target, which puts the message on screen with its context above it.
+                    self.msgs = self.core.cached(ch, Some(id + 41), self.window.max(WINDOW_STEP));
+                    self.window = self.msgs.len().max(WINDOW_STEP);
+                    return self.jump_to_loaded(id);
                 }
             }
             Msg::JumpAt(Some(to)) => {
