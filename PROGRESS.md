@@ -14,7 +14,20 @@ platform nobody has run on.
   macOS jobs that were cancelled with no runner. **The iOS app has never run on a phone, and the root-swap
   change (9cf7882) has never run anywhere.** A compile is not a run.
 
+## Feature gaps, named
+
+These are missing features, not defects, and they are written down so they get planned rather than rediscovered
+as "nothing to fix" later.
+
+- **Files and media: absent everywhere, not just on the desktop.** No upload route on the server, no file picker
+  or attachment card in the desktop, no attach action in the Android or iOS app, nothing in the web client
+  either - `rg -i 'upload|attachment'` returns nothing across `koko-server`, `koko-ui`, `android`, `ios` and
+  `web/src/lib`. This is Phase 2 milestone B in the project's own list ("files/media"). The desktop is not
+  behind the other clients here; every client is behind the server, and the server has nothing either.
+- **Voice and video** are the flagged Phase 2 milestone C, and are absent for the same reason.
+
 ## Traps that cost a red run
+
 
 - **The Kotlin bindings are checked in.** `android/app/src/main/java/uniffi/koko_ffi/koko_ffi.kt` is generated,
   not built, so adding or renaming anything in `koko-ffi` breaks the Android build with "Unresolved reference"
