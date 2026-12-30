@@ -370,6 +370,10 @@ const PANEL_MAX: f32 = 360.0;
 const MSG_MIN: f32 = 320.0;
 const GRIP_W: f32 = 6.0;
 const TIME_W: f32 = 38.0;
+/// How many characters of a channel, server or member name fit a panel row before the label is cut. The panel is
+/// resizable, so this is a reading budget rather than a measurement: long enough that ordinary names are untouched,
+/// short enough that the cut is visible in the narrowest panel.
+const NAME_CHARS: usize = 22;
 
 /// Panel sizes and open state, kept in the data dir: `channels_w members_w channels_open members_open`.
 fn load_panels(dir: &std::path::Path) -> (f32, f32, bool, bool) {
@@ -1665,7 +1669,13 @@ impl App {
         let p = self.pal();
         let h = self.row_h();
         let tint = if selected || unread > 0 { p.ink } else { p.ink2 };
-        let mut r = row![icon(glyph, SIZE_ICON, tint), text(label).size(TEXT_BASE).color(tint).font(if unread > 0 { MEDIUM } else { FAMILY }).width(Fill).wrapping(text::Wrapping::None)].spacing(SPACE_2).height(Fill).align_y(iced::Center);
+        // A name the server allows can be longer than the panel (48 characters for a channel, 32 for a person), and
+        // the panel is resizable, so no character budget is right for every width. Cut the label with an ellipsis so
+        // it reads as cut rather than broken, and keep the whole name on the row's tooltip - a name nobody can read
+        // in full is a name two channels can share.
+        let cut = label.chars().count() > NAME_CHARS;
+        let shown = if cut { format!("{}…", label.chars().take(NAME_CHARS - 1).collect::<String>()) } else { label.clone() };
+        let mut r = row![icon(glyph, SIZE_ICON, tint), text(shown).size(TEXT_BASE).color(tint).font(if unread > 0 { MEDIUM } else { FAMILY }).width(Fill).wrapping(text::Wrapping::None)].spacing(SPACE_2).height(Fill).align_y(iced::Center);
         if let Some(on) = presence {
             r = r.push(self.presence_dot(on));
         }
@@ -1674,13 +1684,14 @@ impl App {
         } else if unread > 0 {
             r = r.push(container(space()).width(6).height(6).style(move |_| container::Style { background: flat(p.ink), border: Border { radius: 3.0.into(), ..Default::default() }, ..Default::default() }));
         }
-        button(r).on_press(on).width(Fill).height(h).padding([0.0, SPACE_3]).style(move |_, s| {
+        let row: Element<Msg> = button(r).on_press(on).width(Fill).height(h).padding([0.0, SPACE_3]).style(move |_, s| {
             let mut st = btn_style(p, false, false, r_row(), s);
             if selected {
                 st.background = None;
             }
             st
-        }).into()
+        }).into();
+        if cut { self.tip_at(row, label, tooltip::Position::Right) } else { row }
     }
 
     fn rail(&self) -> Element<'_, Msg> {
