@@ -121,7 +121,7 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
                 items(rows, key = { it.msg.clientId.ifEmpty { it.msg.id.toString() } }) { r ->
                     val mention = r.msg.author != me && !r.msg.deleted && mentionsMe(r.msg.content, me)
                     SwipeToReply(r.msg.deleted.not(), { m.editing = null; m.reply = r.msg }) {
-                        MessageItem(r, rows, me, !(m.dmMode && r.msg.author == me), mention, known, r.msg.author in admins, gutter, whoW, fs, clock, onJoin = { code -> m.join(code) }, onQuote = jump,
+                        MessageItem(r, rows, me, !(m.dmMode && r.msg.author == me), mention, known, r.msg.author in admins, gutter, whoW, fs, clock, m.core.attachment(r.msg.id), onJoin = { code -> m.join(code) }, onQuote = jump,
                             actions = MsgActions(r.msg, me, iAmAdmin, onReply = { m.editing = null; m.reply = r.msg }, onEdit = { m.reply = null; m.editing = r.msg }, onDelete = { m.delete(r.msg) }))
                     }
                 }
@@ -182,7 +182,7 @@ private fun Typing(who: String?) {
 @Composable
 private fun MessageItem(
     r: MsgRow, all: List<MsgRow>, me: String, showAuthor: Boolean, mention: Boolean, known: Set<String>, authorAdmin: Boolean,
-    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, onJoin: (String) -> Unit, onQuote: (Long) -> Unit, actions: MsgActions,
+    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, file: FfiAttachment?, onJoin: (String) -> Unit, onQuote: (Long) -> Unit, actions: MsgActions,
 ) {
     var menu by remember { mutableStateOf(false) }
     val c = Koko.colors
@@ -205,7 +205,6 @@ private fun MessageItem(
             // so a picture arrived as a message with a caption. The card is the honest first step: what the file is
             // called and how big, which is what decides whether to spend data on it. Drawing the picture needs a
             // download path on this platform, which is the next piece.
-            val file = remember(msg.id) { Koko.core.attachment(msg.id) }
             val body: @Composable () -> Unit = {
                 Column {
                     Body(msg, mine, known, authorAdmin, onJoin) { menu = true }
