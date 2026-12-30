@@ -15,6 +15,17 @@ export interface Message {
   deleted: boolean;
 }
 
+/// One file on a message. The server answers these per channel rather than as a field on Message, because the socket
+/// codec is positional msgpack and an extra field would break older clients. `message_id` is what the download route
+/// takes: attachments are keyed by the message they belong to.
+export interface ChannelFile {
+  message_id: number;
+  name: string;
+  mime: string;
+  size: number;
+  sha256: string;
+}
+
 export interface ChannelInfo {
   id: number;
   server_id: number | null;

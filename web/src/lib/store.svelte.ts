@@ -5,7 +5,7 @@ import { Api, ApiError, serverBase, wsUrl } from './api';
 import type { LinkState } from './connection';
 import { startLink, type Link } from './link';
 import { cacheGet, cachePut, draftGet, draftSet, kvGet, kvSet, outboxAll, outboxDel, outboxPut, wipe } from './idb';
-import type { AppState, ChannelInfo, Message, ServerMsg } from './protocol';
+import type {ChannelFile,  AppState, ChannelInfo, Message, ServerMsg } from './protocol';
 
 /** A message that has been typed but not acknowledged yet. */
 export interface Pending {
@@ -225,6 +225,37 @@ class Store {
     for (const c of this.channels()) if (c.id === id) c.unread = 0;
   }
 
+  /// The files on a channel's messages, keyed by the message they belong to, and the signed links the screen needs to
+  /// draw them. Links last an hour, so one fetch per file per session is enough; a re-fetch would only be needed by a
+  /// tab left open past that, and the image would already be in the browser's cache.
+  files: Record<number, ChannelFile> = {};
+  fileUrls: Record<number, string> = {};
+
+  async loadFiles(id: number): Promise<void> {
+    try {
+      const list = await this.api.channelFiles(id);
+      const next: Record<number, ChannelFile> = {};
+      for (const f of list) next[f.message_id] = f;
+      this.files = { ...this.files, ...next };
+    } catch {
+      // A channel whose files cannot be listed still shows its messages; a missing picture is not a broken chat.
+    }
+  }
+
+  /// The link for one file, fetched the first time it is asked for. The screen calls this from an effect, so it has to
+  /// be cheap when the answer is already known.
+  fileUrl(messageId: number): string | undefined {
+    const have = this.fileUrls[messageId];
+    if (have) return have;
+    void this.api
+      .attachmentUrl(messageId)
+      .then((r) => {
+        this.fileUrls = { ...this.fileUrls, [messageId]: r.url };
+      })
+      .catch(() => {});
+    return undefined;
+  }
+
   async load(id: number, before?: number): Promise<void> {
     try {
       const page = await this.api.history(id, before);
@@ -235,6 +266,8 @@ class Store {
       this.fetched.add(id);
       for (const m of page) this.seen = Math.max(this.seen, m.id);
       void cachePut(id, page);
+      // Once per channel, not once per page: paging older history should not re-list the files.
+      if (!before) void this.loadFiles(id);
     } catch (e) {
       this.error = e instanceof ApiError ? e.message : '';
     }
