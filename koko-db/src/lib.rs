@@ -3,7 +3,7 @@
 use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
 use koko_core::{normalize_username, password_ok, MESSAGE_MAX_BYTES};
-use koko_protocol::{CategoryInfo, ChannelInfo, Message, Role, ServerIcon, ServerInfo, State, WebhookInfo};
+use koko_protocol::{Attachment, CategoryInfo, ChannelInfo, Message, Role, ServerIcon, ServerInfo, State, WebhookInfo};
 use rand::RngCore;
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -65,6 +65,15 @@ CREATE TABLE IF NOT EXISTS push_subs(id INTEGER PRIMARY KEY, user_id INTEGER NOT
 CREATE INDEX IF NOT EXISTS push_user ON push_subs(user_id);
 CREATE TABLE IF NOT EXISTS push_vapid(id INTEGER PRIMARY KEY CHECK(id=1), priv BLOB NOT NULL, pub TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS appearance(user_id INTEGER PRIMARY KEY REFERENCES users(id), theme TEXT NOT NULL, shape TEXT NOT NULL, accent TEXT NOT NULL, updated INTEGER NOT NULL);
+-- Files (milestone B). The bytes live on disk under the database's directory as files/<sha256>, so the same file
+-- sent twice is one copy; `blobs` is the index of what is on disk and is what the storage total and the sweep read.
+CREATE TABLE IF NOT EXISTS blobs(sha256 TEXT PRIMARY KEY, size INTEGER NOT NULL, created INTEGER NOT NULL);
+-- An upload that has not been attached to a message yet. The token is what the message send carries, so the socket
+-- protocol never carries bytes and the outbox keeps working unchanged.
+CREATE TABLE IF NOT EXISTS uploads(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), channel_id INTEGER NOT NULL REFERENCES channels(id), name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS attachments(id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL UNIQUE REFERENCES messages(id), name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, created INTEGER NOT NULL);
+-- Small server-side secrets that have to survive a restart: the signing key for download URLs.
+CREATE TABLE IF NOT EXISTS secrets(k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS webhooks(id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL REFERENCES channels(id), user_id INTEGER NOT NULL REFERENCES users(id), token_hash TEXT NOT NULL, created_by INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS reads(user_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, last_id INTEGER NOT NULL, PRIMARY KEY(user_id,channel_id));
 ";
@@ -724,6 +733,135 @@ impl Db {
             return Err(DbError::Conflict("client_id already used for another channel".into()));
         }
         Ok((m, n == 1))
+    }
+
+    // ---- files (milestone B) -------------------------------------------------------------------------------
+
+    /// Record that these bytes are on disk. Idempotent: the same file twice is one row.
+    pub fn add_blob(&self, sha256: &str, size: i64) -> R<()> {
+        self.c().execute("INSERT OR IGNORE INTO blobs(sha256,size,created) VALUES(?,?,?)", params![sha256, size, now()])?;
+        Ok(())
+    }
+
+    pub fn blob_known(&self, sha256: &str) -> R<bool> {
+        Ok(self.c().query_row("SELECT 1 FROM blobs WHERE sha256=?", [sha256], |_| Ok(())).optional()?.is_some())
+    }
+
+    /// How much the server is holding, in bytes and files. The number a person can see in server settings.
+    pub fn storage_total(&self) -> R<(i64, i64)> {
+        Ok(self.c().query_row("SELECT COALESCE(SUM(size),0), COUNT(*) FROM blobs", [], |r| Ok((r.get(0)?, r.get(1)?)))?)
+    }
+
+    /// An upload waiting for its message. The token is returned to the uploader and is the only thing the message
+    /// carries.
+    pub fn create_upload(&self, uid: i64, cid: i64, name: &str, mime: &str, size: i64, sha256: &str) -> R<String> {
+        let mut raw = [0u8; 24];
+        rand::thread_rng().fill_bytes(&mut raw);
+        let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+        self.c().execute(
+            "INSERT INTO uploads(token,user_id,channel_id,name,mime,size,sha256,created) VALUES(?,?,?,?,?,?,?,?)",
+            params![token, uid, cid, name, mime, size, sha256, now()],
+        )?;
+        Ok(token)
+    }
+
+    /// Take an upload for use: it must belong to this user and channel, and it is consumed either way so a token
+    /// cannot be replayed into two messages.
+    pub fn take_upload(&self, uid: i64, cid: i64, token: &str) -> R<(String, String, i64, String)> {
+        let c = self.c();
+        let row: Option<(i64, i64, String, String, i64, String)> = c
+            .query_row("SELECT user_id,channel_id,name,mime,size,sha256 FROM uploads WHERE token=?", [token], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+            })
+            .optional()?;
+        let Some((owner, channel, name, mime, size, sha)) = row else { return Err(DbError::NotFound) };
+        if owner != uid || channel != cid {
+            return Err(DbError::Forbidden);
+        }
+        c.execute("DELETE FROM uploads WHERE token=?", [token])?;
+        Ok((name, mime, size, sha))
+    }
+
+    pub fn attach(&self, message_id: i64, name: &str, mime: &str, size: i64, sha256: &str) -> R<Attachment> {
+        let c = self.c();
+        c.execute(
+            "INSERT OR REPLACE INTO attachments(message_id,name,mime,size,sha256,created) VALUES(?,?,?,?,?,?)",
+            params![message_id, name, mime, size, sha256, now()],
+        )?;
+        Ok(Attachment { id: message_id, name: name.to_string(), mime: mime.to_string(), size, sha256: sha256.to_string() })
+    }
+
+    /// Every attachment on a channel's messages, newest message first, for clients that load history over REST.
+    pub fn channel_attachments(&self, cid: i64) -> R<Vec<Attachment>> {
+        let c = self.c();
+        let mut q = c.prepare(
+            "SELECT a.message_id,a.name,a.mime,a.size,a.sha256 FROM attachments a \
+             JOIN messages m ON m.id=a.message_id WHERE m.channel_id=? AND m.deleted=0 ORDER BY m.id DESC LIMIT 500",
+        )?;
+        let rows = q.query_map([cid], |r| {
+            Ok(Attachment { id: r.get(0)?, name: r.get(1)?, mime: r.get(2)?, size: r.get(3)?, sha256: r.get(4)? })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub fn attachment_for(&self, message_id: i64) -> R<Option<Attachment>> {
+        Ok(self
+            .c()
+            .query_row("SELECT message_id,name,mime,size,sha256 FROM attachments WHERE message_id=?", [message_id], |r| {
+                Ok(Attachment { id: r.get(0)?, name: r.get(1)?, mime: r.get(2)?, size: r.get(3)?, sha256: r.get(4)? })
+            })
+            .optional()?)
+    }
+
+    /// The attachment behind a download id, if the message is visible to this user.
+    pub fn attachment_for_user(&self, uid: i64, attachment_id: i64) -> R<Attachment> {
+        let c = self.c();
+        let a: Attachment = c
+            .query_row("SELECT message_id,name,mime,size,sha256 FROM attachments WHERE message_id=?", [attachment_id], |r| {
+                Ok(Attachment { id: r.get(0)?, name: r.get(1)?, mime: r.get(2)?, size: r.get(3)?, sha256: r.get(4)? })
+            })
+            .optional()?
+            .ok_or(DbError::NotFound)?;
+        let cid: i64 = c.query_row("SELECT channel_id FROM messages WHERE id=?", [attachment_id], |r| r.get(0))?;
+        if !Self::can_see(&c, uid, cid) {
+            return Err(DbError::Forbidden);
+        }
+        Ok(a)
+    }
+
+    /// Uploads nobody attached. They are the only way disk grows without a message pointing at it.
+    pub fn sweep_uploads(&self, older_than: i64) -> R<usize> {
+        Ok(self.c().execute("DELETE FROM uploads WHERE created < ?", [older_than])?)
+    }
+
+    /// Blobs no attachment references any more.
+    /// Blobs with no attachment on them, older than `before` (unix secs) so a blob that was written a moment ago and
+    /// is about to be attached is never swept out from under its upload.
+    pub fn orphan_blobs(&self, before: i64) -> R<Vec<(String, i64)>> {
+        let c = self.c();
+        let mut st = c.prepare(
+            "SELECT sha256,size FROM blobs WHERE created < ? AND sha256 NOT IN (SELECT sha256 FROM attachments)",
+        )?;
+        let rows = st.query_map([before], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub fn forget_blob(&self, sha256: &str) -> R<()> {
+        self.c().execute("DELETE FROM blobs WHERE sha256=?", [sha256])?;
+        Ok(())
+    }
+
+    /// A server secret, made on first use and kept across restarts.
+    pub fn secret(&self, key: &str) -> R<String> {
+        let c = self.c();
+        if let Some(v) = c.query_row("SELECT v FROM secrets WHERE k=?", [key], |r| r.get::<_, String>(0)).optional()? {
+            return Ok(v);
+        }
+        let mut raw = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut raw);
+        let v: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+        c.execute("INSERT OR IGNORE INTO secrets(k,v) VALUES(?,?)", params![key, v])?;
+        Ok(c.query_row("SELECT v FROM secrets WHERE k=?", [key], |r| r.get(0))?)
     }
 
     fn get(c: &Connection, id: i64) -> R<Message> {

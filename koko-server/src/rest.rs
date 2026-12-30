@@ -340,6 +340,204 @@ pub async fn history(State(st): S, h: HeaderMap, Path(cid): Path<i64>, Query(q):
     Ok(Json(st.db.history(uid, cid, q.before, q.limit.unwrap_or(50))?))
 }
 
+// ---- files (milestone B) ---------------------------------------------------------------------------------
+
+/// What a single upload may weigh. The route has its own body limit; the global 16 KB one is untouched, so no other
+/// route's behaviour changes.
+pub const MAX_FILE: u64 = 25 * 1024 * 1024;
+
+fn files_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var("KOKO_FILES").unwrap_or_else(|_| "files".into()))
+}
+
+/// A display name only: no separators, no control characters, and short enough to draw.
+fn clean_file_name(raw: &str) -> String {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or(raw).trim();
+    let cleaned: String = base.chars().filter(|c| !c.is_control()).take(120).collect();
+    if cleaned.is_empty() { "file".to_string() } else { cleaned }
+}
+
+fn sign(st: &AppState, path: &str) -> String {
+    use hmac::Mac;
+    let key = st.db.secret("url_key").unwrap_or_default();
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).expect("hmac key");
+    mac.update(path.as_bytes());
+    mac.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The path a signature covers: the exact path plus the expiry, so a signature for one file cannot be replayed onto
+/// another and cannot outlive its hour.
+fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+fn signed_path(id: i64, name: &str, exp: i64) -> String {
+    format!("/f/{id}/{name}?exp={exp}")
+}
+
+pub fn signed_url(st: &AppState, a: &koko_protocol::Attachment, ttl_secs: i64) -> String {
+    let exp = now_secs() + ttl_secs;
+    let p = signed_path(a.id, &a.name, exp);
+    format!("{p}&sig={}", sign(st, &p))
+}
+
+fn constant_eq(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// `POST /api/channels/:id/files` — raw body, name and type in headers. Streamed to a temp file and hashed on the
+/// way, so a 25 MB upload never sits in memory on a 512 MB box.
+pub async fn upload(State(st): S, h: HeaderMap, Path(cid): Path<i64>, req: axum::extract::Request) -> Res<serde_json::Value> {
+    let (uid, _) = auth(&st, &h)?;
+    if !st.db.can_access(uid, cid) {
+        return Err(ApiError(StatusCode::FORBIDDEN, "forbidden".into()));
+    }
+    if !st.limiter.allow(&format!("up:{uid}"), 10.0, 10.0 / 60.0) {
+        return Err(limited());
+    }
+    let mime = h.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string();
+    // Types that execute in a browser are refused outright rather than served as downloads: a chat that renders an
+    // uploaded page on the server's own origin is an XSS with extra steps.
+    if mime.starts_with("text/html") || mime.starts_with("image/svg") {
+        return Err(ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, "that type is not accepted".into()));
+    }
+    let name = clean_file_name(h.get("x-koko-name").and_then(|v| v.to_str().ok()).unwrap_or("file"));
+
+    let dir = files_dir();
+    tokio::fs::create_dir_all(dir.join("tmp")).await.map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into()))?;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let tmp = dir.join("tmp").join(format!("{nanos:x}-{uid}"));
+
+    use futures_util::StreamExt;
+    use sha2::Digest;
+    use tokio::io::AsyncWriteExt;
+    let mut file = tokio::fs::File::create(&tmp).await.map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into()))?;
+    let mut hasher = sha2::Sha256::new();
+    let mut size: u64 = 0;
+    let mut stream = req.into_body().into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let Ok(chunk) = chunk else {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(ApiError(StatusCode::BAD_REQUEST, "upload was cut off".into()));
+        };
+        size += chunk.len() as u64;
+        if size > MAX_FILE {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(ApiError(StatusCode::PAYLOAD_TOO_LARGE, "that file is too large".into()));
+        }
+        hasher.update(&chunk);
+        if file.write_all(&chunk).await.is_err() {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into()));
+        }
+    }
+    let _ = file.flush().await;
+    drop(file);
+    if size == 0 {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(ApiError(StatusCode::BAD_REQUEST, "that file is empty".into()));
+    }
+    let sha: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    // Content-addressed: the same bytes sent twice cost one copy on disk.
+    let final_path = dir.join(&sha);
+    if st.db.blob_known(&sha).unwrap_or(false) && final_path.exists() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    } else if tokio::fs::rename(&tmp, &final_path).await.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into()));
+    }
+    st.db.add_blob(&sha, size as i64)?;
+    // Housekeeping on the way past: uploads nobody claimed within a day, and blobs nothing points at, stop costing
+    // disk. Doing it here keeps the server a single process with no background threads to get wrong.
+    if let Ok(gone) = st.db.sweep_uploads(now_secs() - 24 * 3600) {
+        let _ = gone;
+    }
+    if let Ok(orphans) = st.db.orphan_blobs(now_secs() - 24 * 3600) {
+        for (old, _) in orphans {
+            if tokio::fs::remove_file(files_dir().join(&old)).await.is_ok() {
+                let _ = st.db.forget_blob(&old);
+            }
+        }
+    }
+    let token = st.db.create_upload(uid, cid, &name, &mime, size as i64, &sha)?;
+    Ok(Json(json!({ "token": token, "sha256": sha, "size": size })))
+}
+
+#[derive(Deserialize)]
+pub struct DownloadQuery {
+    exp: Option<i64>,
+    sig: Option<String>,
+}
+
+/// `GET /f/:id/:name?exp=&sig=` — a signed, one-hour URL. The signature covers the exact path and the expiry, the
+/// response is `no-store`, and nothing here is logged with its query string.
+pub async fn download(State(st): S, h: HeaderMap, Path((id, name)): Path<(i64, String)>, Query(q): Query<DownloadQuery>) -> Result<axum::response::Response, ApiError> {
+    let ok_sig = match (q.exp, q.sig.as_deref()) {
+        (Some(exp), Some(sig)) if exp > now_secs() => {
+            let p = signed_path(id, &name, exp);
+            constant_eq(&sign(&st, &p), sig)
+        }
+        _ => false,
+    };
+    let uid = if ok_sig {
+        None
+    } else {
+        Some(auth(&st, &h)?.0)
+    };
+    let a = match uid {
+        Some(uid) => st.db.attachment_for_user(uid, id)?,
+        None => st.db.attachment_for(id)?.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "not found".into()))?,
+    };
+    if a.name != name {
+        return Err(ApiError(StatusCode::NOT_FOUND, "not found".into()));
+    }
+    let bytes = tokio::fs::read(files_dir().join(&a.sha256)).await.map_err(|_| ApiError(StatusCode::NOT_FOUND, "not found".into()))?;
+    // The bytes go out as bytes: `Json(Vec<u8>)` would send a JSON array of numbers, which is not the file. `no-store`
+    // keeps a signed link from being cached past its hour, `nosniff` keeps a browser from deciding a file is a page,
+    // and the name is quoted so a space in it cannot end the header early.
+    use axum::response::IntoResponse;
+    let mut resp = axum::body::Body::from(bytes).into_response();
+    let hd = resp.headers_mut();
+    hd.insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_str(&a.mime).unwrap_or(axum::http::HeaderValue::from_static("application/octet-stream")));
+    hd.insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    hd.insert(axum::http::header::X_CONTENT_TYPE_OPTIONS, axum::http::HeaderValue::from_static("nosniff"));
+    let disp = format!("attachment; filename=\"{}\"", a.name.replace('"', ""));
+    if let Ok(v) = axum::http::HeaderValue::from_str(&disp) {
+        hd.insert(axum::http::header::CONTENT_DISPOSITION, v);
+    }
+    Ok(resp)
+}
+
+/// `GET /api/attachments/:id/url` — a signed link for one attachment, for clients that only hold the message id.
+pub async fn attachment_url(State(st): S, h: HeaderMap, Path(id): Path<i64>) -> Res<serde_json::Value> {
+    let (uid, _) = auth(&st, &h)?;
+    let a = st.db.attachment_for_user(uid, id)?;
+    let url = signed_url(&st, &a, 3600);
+    Ok(Json(json!({ "url": url, "expires_in": 3600 })))
+}
+
+/// `GET /api/storage` — what the server is holding, so growth is a number in settings and not a surprise.
+pub async fn storage(State(st): S, h: HeaderMap) -> Res<serde_json::Value> {
+    let _ = auth(&st, &h)?;
+    let (bytes, files) = st.db.storage_total()?;
+    Ok(Json(json!({ "bytes": bytes, "files": files })))
+}
+
+/// `GET /api/channels/:id/files` — the attachments for a channel's messages. A separate route rather than a field on
+/// `Message`, because the socket codec is positional msgpack and an extra field would break older clients.
+pub async fn channel_files(State(st): S, h: HeaderMap, Path(cid): Path<i64>) -> Res<Vec<serde_json::Value>> {
+    let (uid, _) = auth(&st, &h)?;
+    if !st.db.can_access(uid, cid) {
+        return Err(ApiError(StatusCode::FORBIDDEN, "forbidden".into()));
+    }
+    Ok(Json(st.db.channel_attachments(cid)?.into_iter().map(|a| json!({
+        "message_id": a.id, "name": a.name, "mime": a.mime, "size": a.size, "sha256": a.sha256,
+    })).collect()))
+}
+
 #[derive(Deserialize)]
 pub struct PushBody {
     kind: String,
