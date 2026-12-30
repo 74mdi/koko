@@ -249,15 +249,25 @@ jobs:
           # C: the app is in the second channel between seconds 122 and 190.
           sleep 65
           xcrun simctl io "$udid" screenshot ios-draft-elsewhere.png
-          # C2: the app asked the server for something it must refuse and the sentence it drew for the refusal. The
-          # request goes out at second 170 and the prompt is cleared twenty seconds later, so the shutter has to open
-          # in between; the frames after this one are not carrying it.
+          # C2: mid-flow, nothing asked of the server.
           sleep 15
-          xcrun simctl io "$udid" screenshot ios-refused.png
+          xcrun simctl io "$udid" screenshot ios-midflow.png
           sleep 15
           # D: after the return to the first channel, the words that were never sent are still in the composer.
           sleep 55
           xcrun simctl io "$udid" screenshot ios-simulator.png
+          # E: end the session for real. Deleting the rows is what a logout does to them, and it is the only way to
+          # make the app meet a refusal it did not ask for. The app then sends a frame on the token it still holds; if
+          # the server refuses that as auth, the core signs out with the sentence and the next frame carries it. If it
+          # does not, the frame shows that too and the trace says what the send returned - which is worth knowing
+          # either way, and is why this is a frame and not a claim.
+          sqlite3 -cmd '.timeout 2000' sim.db "delete from sessions where user_id=(select id from users where username='alice')"
+          echo "alice sessions after the revocation: $(alice_sessions)"
+          sleep 45
+          xcrun simctl io "$udid" screenshot ios-refused.png
+          echo "--- the app's own account of the revocation"
+          container=$(xcrun simctl get_app_container "$udid" app.koko.ios data || true)
+          [ -n "${container:-}" ] && [ -f "$container/Documents/sim-trace.log" ] && tail -20 "$container/Documents/sim-trace.log" || true
           # The socket has to be seen to matter: kill the server under the running app and photograph what it says.
           pkill -f 'koko-server' || true
           sleep 8
