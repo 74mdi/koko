@@ -31,8 +31,9 @@ as "nothing to fix" later.
 - **The history rate limiter, under a real scrollback load.** Loading a channel with 120 messages and scrolling to
   the top produced **3** `rate: slow down` server error frames in the client log, against **120** messages and
   about 100 scroll steps; the paging itself worked (the first view was the newest 50, scrolling pulled the older
-  70 in). The limit is `10.0` per second per user on the history route (`koko-server/src/limit.rs`,
-  `st.limiter.allow(&format!("hook:{id}"), 10.0, 1.0)` is the webhook form; the history route has its own). Not
+  70 in). The limiter that fired is the socket one, `ws:{uid}`, burst 20 with a 5-per-second refill
+  (`koko-server/src/ws.rs:162`); the HTTP API has its own, `api:{uid}`, burst 40 at 10 per second
+  (`koko-server/src/rest.rs:97`). Not
   loosened: a guard that fires under load and gets logged is the system working. The question is whether 3 refusals
   in a fast scroll is the right rate, and that is a tuning decision to make with a measurement, not a feeling.
 
