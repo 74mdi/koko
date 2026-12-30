@@ -137,7 +137,16 @@ pub async fn login(State(st): S, ConnectInfo(addr): ConnectInfo<SocketAddr>, h: 
 
 pub async fn logout(State(st): S, h: HeaderMap) -> Res<serde_json::Value> {
     if let Some(t) = bearer(&h) {
+        let uid = st.db.user_for_token(&t).map(|(uid, _)| uid);
         st.db.revoke(&t)?;
+        // Revoking the row is not enough on its own: a client that is already connected holds a socket the server
+        // stopped looking at when it said hello. Close them, so the revocation reaches the person it is about.
+        if let Some(uid) = uid {
+            let n = st.hub.close_user(uid);
+            if n > 0 {
+                eprintln!("auth: session revoked, closed {n} live socket(s) for user {uid}");
+            }
+        }
     }
     Ok(Json(json!({})))
 }

@@ -76,6 +76,7 @@ async fn session(st: Arc<AppState>, socket: WebSocket) {
         let shown: String = token.chars().take(8).collect();
         eprintln!("ws hello: token={} known={} last_seen={}", shown, looked_up.is_some(), last_seen);
     }
+    let live_token = token.clone();
     let Some((uid, username)) = looked_up else {
         let _ = tx.send(err("auth", "invalid or revoked token")).await;
         return;
@@ -119,7 +120,7 @@ async fn session(st: Arc<AppState>, socket: WebSocket) {
                     Ws::Close(_) => break,
                     _ => continue,
                 };
-                let reply = handle(&st, uid, &username, conn, &bytes);
+                let reply = handle(&st, uid, &username, conn, &live_token, &bytes);
                 if let Some(r) = reply {
                     if tx.send(r).await.is_err() { break }
                 }
@@ -154,13 +155,21 @@ async fn session(st: Arc<AppState>, socket: WebSocket) {
 }
 
 /// Returns a frame for this connection only; broadcasts go through the hub.
-fn handle(st: &Arc<AppState>, uid: i64, username: &str, conn: u64, bytes: &[u8]) -> Option<Ws> {
+fn handle(st: &Arc<AppState>, uid: i64, username: &str, conn: u64, token: &str, bytes: &[u8]) -> Option<Ws> {
     let msg: ClientMsg = match decode(bytes) {
         Ok(m) => m,
         Err(_) => return Some(err("decode", "bad frame")),
     };
     if !st.limiter.allow(&format!("ws:{uid}"), 20.0, 5.0) {
         return Some(err("rate", "slow down"));
+    }
+    // The token is checked on every frame, not only at hello. A session that is revoked while this socket is open
+    // used to keep writing: the server looked the token up once, at connect, and then trusted the connection. One
+    // primary-key lookup on `sessions` per inbound frame is what it costs; a ping is exempt because it changes
+    // nothing. The refusal is the same auth error the hello path sends, so a client that sees it signs out with the
+    // reason it already knows how to draw.
+    if !matches!(msg, ClientMsg::Ping) && st.db.user_for_token(token).is_none() {
+        return Some(err("auth", "invalid or revoked token"));
     }
     match msg {
         ClientMsg::Hello { .. } => Some(err("hello", "already signed in")),
