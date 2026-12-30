@@ -188,8 +188,16 @@ final class ChannelListViewController: UITableViewController {
         // Said out loud at load, so a run that never reaches the request says so in its trace instead of looking green.
         SimTrace.note("refuse: scheduled for 150s from now")
         DispatchQueue.main.asyncAfter(deadline: .now() + 150) { [weak self] in
-            SimTrace.note("refuse: joining an invite code that cannot exist")
-            Core.shared.run({ _ = try $0.joinServer(code: "000000000000") }, done: { _ in })
+            // A refused kick, not a refused join. The join is a direct call whose error comes back to the caller and
+            // is swallowed by the closure below, so nothing reaches the screen - which is what the run of 09:23
+            // showed: the request went out, the frame did not change. A kick is an action the core reports as a
+            // `Refused` event, which is the path the screen draws, and alice owns this server so the server answers
+            // with a refusal rather than a permission error of the app's own making.
+            SimTrace.note("refuse: kicking a user who does not exist")
+            let sid = (Core.shared.core?.state()?.servers.first?.id) ?? 0
+            Core.shared.run({ try $0.kick(serverId: sid, username: "nobody-here") }, done: { e in
+                SimTrace.note("refuse: kick returned \(e.map { "ok" } ?? "error")")
+            })
             // The sentence is cleared long after the shutter opens: the previous run cleared it at twenty-five seconds
             // and the screenshot came at forty, so the frame caught an empty prompt and the run looked green and
             // proved nothing.
