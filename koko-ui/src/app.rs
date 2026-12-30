@@ -203,6 +203,10 @@ struct App {
     loading_older: bool,
     /// A real scroll has happened in this channel, so an offset of 0 means the top rather than not laid out yet.
     scrolled_once: bool,
+    /// Follow the newest messages by pinning the view to the bottom. Turned off as soon as the person scrolls away
+    /// from the bottom, because an anchored list re-pins itself on every content change - which is how a message
+    /// arriving pulled a reader out of history.
+    anchor: bool,
     typing: Vec<(i64, String, Instant)>,
     selected_msg: Option<i64>,
     // composer
@@ -331,7 +335,8 @@ enum Msg {
     Edit(i64),
     Delete(i64),
     CancelCompose,
-    Scrolled(f32),
+    /// Scroll offset, and whether the view is at the bottom (which re-engages following new messages).
+    Scrolled(f32, bool),
     /// Put the view back where the person was after older history arrived above it.
     RestoreScroll(Option<f32>),
     /// Test-only: scroll the message list to an absolute offset.
@@ -531,6 +536,7 @@ impl App {
             msgs: vec![],
             window: WINDOW_STEP,
             scrolled_once: false,
+            anchor: true,
             loading_older: false,
             typing: vec![],
             selected_msg: None,
@@ -764,6 +770,7 @@ impl App {
         if changed {
             self.window = WINDOW_STEP;
             self.scrolled_once = false;
+            self.anchor = true;
             self.editing = None;
             self.reply = None;
             self.selected_msg = None;
@@ -915,7 +922,10 @@ impl App {
                 }
             }
             Msg::Opened(r) => match r {
-                Ok(_) => self.refresh_msgs(),
+                // Same rule: the page that lands when a channel opens must not replace a view someone has scrolled
+                // back from, and a state refresh re-fires this.
+                Ok(_) if self.anchor => self.refresh_msgs(),
+                Ok(_) => {}
                 Err(e) => self.notice = Some(err(e)),
             },
             Msg::Older(r) => {
@@ -1155,14 +1165,23 @@ impl App {
             Msg::DebugScroll(y) => {
                 return iced::widget::operation::scroll_to(MSG_LIST, iced::widget::operation::AbsoluteOffset { x: None, y: Some(y) });
             }
-            Msg::Scrolled(y) => {
+            Msg::Scrolled(y, at_bottom) => {
                 self.scroll_off = y;
+                // Back at the bottom: follow new messages again, and catch up on what arrived while reading.
+                if at_bottom {
+                    if !self.anchor {
+                        self.anchor = true;
+                        self.refresh_msgs();
+                    }
+                }
                 // `anchor_bottom` puts the view at the bottom after the first layout, and before that lands the offset
                 // reads 0 - which looks exactly like the person scrolled to the top. Treating it as that loaded every
                 // message in the channel, page after page, and grew `window` until the whole history was drawn. So an
                 // offset of 0 counts as the top only once a real scroll has happened in this channel.
-                if y > 8.0 {
+                if y > 8.0 && !at_bottom {
                     self.scrolled_once = true;
+                    // Away from the bottom: stop following new messages, or the next one yanks the view.
+                    self.anchor = false;
                 }
                 if y <= 2.0 && self.scrolled_once && !self.loading_older && self.window < MAX_WINDOW {
                     if let (Some(ch), Some(first)) = (self.current, self.msgs.first().map(|m| m.id)) {
@@ -1485,7 +1504,16 @@ impl App {
             }
             Event::MessagesChanged { channel_id } => {
                 if channel_id == 0 || Some(channel_id) == self.current {
-                    self.refresh_msgs();
+                    // Only follow the newest messages while the person is at the bottom. A refresh re-reads the newest
+                    // page, so doing it while someone is reading history throws their view away - which is what a
+                    // message arriving used to do.
+                    if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                        let newest = self.core.cached(self.current.unwrap_or(0), None, 1).first().map(|m| m.id);
+                        eprintln!("event: MessagesChanged channel={channel_id} newest={newest:?} anchor={} -> {}", self.anchor, if self.anchor { "followed the newest page" } else { "view left where it was" });
+                    }
+                    if self.anchor {
+                        self.refresh_msgs();
+                    }
                 }
             }
             Event::Notify { author, content, .. } => {
@@ -2214,7 +2242,11 @@ impl App {
                 eprintln!("frame: rows={} window={} handles={} handle_bytes={} rss_kb={}", self.msgs.len().min(self.window), self.window, n, bytes, rss);
             }
         }
-        let scroll = scrollable(list).id(MSG_LIST).anchor_bottom().on_scroll(|v| Msg::Scrolled(v.absolute_offset().y)).height(Fill);
+        let scroll = scrollable(list).id(MSG_LIST).on_scroll(|v| {
+            let at_bottom = v.absolute_offset().y + v.bounds().height >= v.content_bounds().height - 8.0;
+            Msg::Scrolled(v.absolute_offset().y, at_bottom)
+        }).height(Fill);
+        let scroll = if self.anchor { scroll.anchor_bottom() } else { scroll };
         let typing: Vec<&str> = self.typing.iter().filter(|(c, u, _)| *c == ch && *u != self.me()).map(|(_, u, _)| u.as_str()).collect();
         let hint = match typing.len() {
             0 => String::new(),
