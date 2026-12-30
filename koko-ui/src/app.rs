@@ -19,6 +19,10 @@ const FAMILY: Font = Font::with_name("Paper Mono");
 const MEDIUM: Font = Font { weight: Weight::Medium, ..Font::with_name("Paper Mono") };
 /// Rows rendered at once. Scrolling to the top grows the window and pages older history in.
 const WINDOW_STEP: usize = 60;
+/// Most messages held for one open channel. A bound, not a budget: past this, older history is a search or a jump
+/// away rather than a scroll away, and the memory one channel can take is decided here rather than by how far someone
+/// scrolled.
+const MAX_WINDOW: usize = 300;
 /// Error toasts close themselves after this long.
 const NOTICE_TTL: Duration = Duration::from_secs(8);
 const TYPING_TTL: Duration = Duration::from_secs(5);
@@ -197,6 +201,8 @@ struct App {
     msgs: Vec<Message>,
     window: usize,
     loading_older: bool,
+    /// A real scroll has happened in this channel, so an offset of 0 means the top rather than not laid out yet.
+    scrolled_once: bool,
     typing: Vec<(i64, String, Instant)>,
     selected_msg: Option<i64>,
     // composer
@@ -267,6 +273,7 @@ struct App {
     image_handles: std::cell::RefCell<std::collections::HashMap<i64, (iced::widget::image::Handle, usize, u64)>>,
     /// Bumped for every image drawn, so the least recently drawn handle is the one that goes first.
     image_tick: std::cell::Cell<u64>,
+    frame_log_at: std::cell::Cell<Option<Instant>>,
     notice: Option<String>,
     notice_since: Option<Instant>,
 }
@@ -504,6 +511,7 @@ impl App {
             current: None,
             msgs: vec![],
             window: WINDOW_STEP,
+            scrolled_once: false,
             loading_older: false,
             typing: vec![],
             selected_msg: None,
@@ -553,6 +561,7 @@ impl App {
             results: vec![],
             image_handles: std::cell::RefCell::new(Default::default()),
             image_tick: std::cell::Cell::new(0),
+            frame_log_at: std::cell::Cell::new(None),
             notice: None,
             notice_since: None,
         };
@@ -718,6 +727,7 @@ impl App {
         }
         self.current = Some(ch);
         self.window = WINDOW_STEP;
+        self.scrolled_once = false;
         self.editing = None;
         self.reply = None;
         self.selected_msg = None;
@@ -1079,7 +1089,14 @@ impl App {
             Msg::JumpAt(None) => {}
             Msg::Scrolled(y) => {
                 self.scroll_off = y;
-                if y <= 2.0 && !self.loading_older {
+                // `anchor_bottom` puts the view at the bottom after the first layout, and before that lands the offset
+                // reads 0 - which looks exactly like the person scrolled to the top. Treating it as that loaded every
+                // message in the channel, page after page, and grew `window` until the whole history was drawn. So an
+                // offset of 0 counts as the top only once a real scroll has happened in this channel.
+                if y > 8.0 {
+                    self.scrolled_once = true;
+                }
+                if y <= 2.0 && self.scrolled_once && !self.loading_older && self.window < MAX_WINDOW {
                     if let (Some(ch), Some(first)) = (self.current, self.msgs.first().map(|m| m.id)) {
                         if self.msgs.len() >= self.window {
                             self.loading_older = true;
@@ -2105,6 +2122,23 @@ impl App {
             let state = if self.online { "sending" } else { "not sent yet" };
             let head = row![text(self.me()).size(TEXT_BASE).font(MEDIUM).color(p.ink), text(state).size(TEXT_XS).color(if self.online { p.ink3 } else { p.warn })].spacing(SPACE_2).align_y(iced::Center);
             list = list.push(container(column![head, text(o.content).size(TEXT_BASE).color(p.ink2)].spacing(2.0)).padding([2.0, SPACE_3 + if phone { 0.0 } else { self.gutter() }]));
+        }
+        // Instrumentation for the memory work, off unless asked for: how many rows this frame built, how many decoded
+        // handles are held and what they cost, and what the process actually has. A number you cannot attribute is
+        // worse than no number.
+        if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+            let now = Instant::now();
+            if self.frame_log_at.get().map(|t: Instant| now.duration_since(t).as_secs() >= 1).unwrap_or(true) {
+                self.frame_log_at.set(Some(now));
+                let (n, bytes) = {
+                    let m = self.image_handles.borrow();
+                    (m.len(), m.values().map(|(_, b, _)| *b).sum::<usize>())
+                };
+                let rss = std::fs::read_to_string("/proc/self/status").ok()
+                    .and_then(|t| t.lines().find(|l| l.starts_with("VmRSS:")).map(|l| l.split_whitespace().nth(1).unwrap_or("?").to_string()))
+                    .unwrap_or_else(|| "?".into());
+                eprintln!("frame: rows={} window={} handles={} handle_bytes={} rss_kb={}", self.msgs.len().min(self.window), self.window, n, bytes, rss);
+            }
         }
         let scroll = scrollable(list).id(MSG_LIST).anchor_bottom().on_scroll(|v| Msg::Scrolled(v.absolute_offset().y)).height(Fill);
         let typing: Vec<&str> = self.typing.iter().filter(|(c, u, _)| *c == ch && *u != self.me()).map(|(_, u, _)| u.as_str()).collect();
