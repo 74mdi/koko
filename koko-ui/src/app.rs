@@ -4,7 +4,7 @@ use crate::design::{self, Palette, Theme as DTheme, *};
 use crate::icons::*;
 use crate::identity::{mix, slot, user_color, GLYPHS};
 use crate::tokens::{layout_for, Layout};
-use koko_client_core::{Core, CoreError, Event, Message, Role, ServerIcon, ServerInfo, State, ICON_FONTS};
+use koko_client_core::{Attachment, Core, CoreError, Event, Message, Role, ServerIcon, ServerInfo, State, ICON_FONTS};
 use koko_client_core::update;
 use iced::font::Weight;
 use iced::widget::{button, column, container, mouse_area, row, scrollable, Row, space, stack, text, text_input, tooltip, Column};
@@ -260,6 +260,9 @@ struct App {
     set_fg: String,
     set_bg: String,
     results: Vec<Message>,
+    /// One decoded-image handle per attachment. Building a handle inside the draw call builds a new one every frame,
+    /// and iced's rasteriser then draws an image whose load has not landed - which panics. One handle per message.
+    image_handles: std::cell::RefCell<std::collections::HashMap<i64, iced::widget::image::Handle>>,
     notice: Option<String>,
     notice_since: Option<Instant>,
 }
@@ -306,6 +309,10 @@ enum Msg {
     Send,
     Select(i64),
     JumpTo(i64),
+    /// An upload finished (or did not). The row appears from the ack, so this only carries the refusal.
+    FileSent(Result<String, CoreError>),
+    FileSynced,
+    OpenFile(i64),
     JumpAt(Option<f32>),
     Reply(i64),
     Edit(i64),
@@ -440,6 +447,20 @@ fn invite_code(content: &str) -> Option<String> {
     (code.len() == 12 && code.chars().all(|c| c.is_ascii_hexdigit())).then_some(code)
 }
 
+/// Bytes as a person reads them. A file size is not a number anyone wants in bytes.
+fn human_bytes(n: i64) -> String {
+    let n = n.max(0) as f64;
+    if n < 1024.0 {
+        format!("{n:.0} B")
+    } else if n < 1024.0 * 1024.0 {
+        format!("{:.0} KB", n / 1024.0)
+    } else if n < 1024.0 * 1024.0 * 1024.0 {
+        format!("{:.1} MB", n / (1024.0 * 1024.0))
+    } else {
+        format!("{:.1} GB", n / (1024.0 * 1024.0 * 1024.0))
+    }
+}
+
 fn err(e: CoreError) -> String {
     e.to_string()
 }
@@ -526,6 +547,7 @@ impl App {
             set_fg: "#ffffff".into(),
             set_bg: "#3a4a6a".into(),
             results: vec![],
+            image_handles: std::cell::RefCell::new(Default::default()),
             notice: None,
             notice_since: None,
         };
@@ -709,7 +731,12 @@ impl App {
             self.pane = Pane::Messages;
         }
         let core = self.core.clone();
-        Task::perform(async move { core.page(ch, None, WINDOW_STEP).await }, Msg::Opened)
+        let files = self.core.clone();
+        Task::batch([
+            Task::perform(async move { core.page(ch, None, WINDOW_STEP).await }, Msg::Opened),
+            // Files posted before this client connected never arrive as frames, so ask for the channel's list.
+            Task::perform(async move { let _ = files.sync_files(ch).await; }, |_| Msg::FileSynced),
+        ])
     }
 
     /// Put the "new messages" line where the person had got to, once there is a list to put it in.
@@ -978,6 +1005,30 @@ impl App {
                         self.reply = None;
                     }
                     Err(e) => self.notice = Some(err(e)),
+                }
+            }
+            // `/file <path>` in the composer. A typed path is the honest first way to attach on a desktop: it needs no
+            // file dialog, it works over ssh and in a test harness, and the picker button can come later.
+            Msg::Send if self.editing.is_none() && self.input.trim_start().starts_with("/file ") => {
+                let rest = self.input.trim_start()["/file ".len()..].trim().to_string();
+                if rest.is_empty() {
+                    self.notice = Some("give a path after /file".to_string());
+                    return Task::none();
+                }
+                let (Some(ch), core) = (self.current, self.core.clone()) else { return Task::none() };
+                self.input.clear();
+                return Task::perform(async move { core.send_file(ch, &rest, "").await }, Msg::FileSent);
+            }
+            Msg::FileSent(Ok(_)) => {}
+            Msg::FileSent(Err(e)) => self.notice = Some(err(e)),
+            Msg::FileSynced => {}
+            Msg::OpenFile(id) => {
+                if let Some(a) = self.core.attachment(id) {
+                    // A second press once the bytes are here opens it; the first press starts the download.
+                    match self.core.file_path(&a) {
+                        Some(path) => koko_platform::open::file(&path),
+                        None => self.notice = Some("fetching that file, try again in a moment".to_string()),
+                    }
                 }
             }
             Msg::Select(id) => self.selected_msg = if self.selected_msg == Some(id) { None } else { Some(id) },
@@ -1867,6 +1918,12 @@ impl App {
             row![container(gutter_time).width(TIME_W), container(gutter_user).width(self.who_w()), body_text].spacing(SPACE_2).align_y(iced::Top).into()
         };
         let mut body = Column::new().spacing(2);
+        if !m.deleted {
+            if let Some(a) = self.core.attachment(m.id) {
+                let pad = iced::Padding { top: 2.0, right: 0.0, bottom: 2.0, left: if phone { 0.0 } else { self.gutter() } };
+                body = body.push(container(self.attachment_block(&a)).padding(pad));
+            }
+        }
         if let Some(r) = m.reply_to.and_then(|id| self.msgs.iter().find(|x| x.id == id)) {
             let one: String = r.content.lines().next().unwrap_or("").to_string();
             let snip: String = if one.chars().count() > 70 { format!("{}…", one.chars().take(70).collect::<String>()) } else { one };
@@ -1909,6 +1966,36 @@ impl App {
             button::Style { background: tint.or(if hover { Some(lighten(p.surface2, 0.6)) } else { None }).map(Background::Color), text_color: p.ink, border: Border { radius: r_row().into(), ..Default::default() }, ..Default::default() }
         });
         container(mouse_area(b).on_right_press(Msg::MsgMenu(Some(m.id)))).id(msg_id(m.id)).into()
+    }
+
+    /// The bytes on a message: an image drawn inline, anything else a card that opens on a press. `file_path` starts
+    /// the download the first time it is asked, so the first paint is a placeholder and the next event draws it.
+    fn attachment_block(&self, a: &Attachment) -> Element<'_, Msg> {
+        let p = self.pal();
+        if a.mime.starts_with("image/") {
+            return match self.core.file_path(a) {
+                Some(path) => {
+                    let handle = self.image_handles.borrow_mut().entry(a.id).or_insert_with(|| iced::widget::image::Handle::from_path(path)).clone();
+                    container(
+                        container(iced::widget::image(handle).content_fit(iced::ContentFit::Contain))
+                            .max_width(360.0)
+                            .max_height(260.0),
+                    )
+                }
+                .style(move |_| container::Style { border: Border { radius: r_md().into(), ..Default::default() }, ..Default::default() })
+                .into(),
+                None => container(text(format!("loading {}…", a.name)).size(TEXT_SM).color(p.ink3)).into(),
+            };
+        }
+        let card = button(
+            row![text(a.name.clone()).size(TEXT_SM).color(p.ink), text(human_bytes(a.size)).size(TEXT_XS).color(p.ink3)]
+                .spacing(SPACE_2)
+                .align_y(iced::Center),
+        )
+        .on_press(Msg::OpenFile(a.id))
+        .padding([6.0, 10.0])
+        .style(move |_, st| btn_style(p, false, false, r_sm(), st));
+        card.into()
     }
 
     fn conn_pill(&self) -> Element<'_, Msg> {

@@ -81,6 +81,54 @@ fn get<T: DeserializeOwned>(server: &str, token: &str, path: &str) -> Result<T, 
     json(agent().get(&format!("{}{path}", http_base(server))).set("Authorization", &format!("Bearer {token}")).call().map_err(map_err)?)
 }
 
+
+/// One file, up. The body is the bytes; the name and the type ride in headers so the server never parses a multipart
+/// body for a route that only ever carries one file.
+pub fn upload(server: &str, token: &str, channel: i64, name: &str, mime: &str, bytes: &[u8]) -> Result<serde_json::Value, CoreError> {
+    let r = agent()
+        .post(&format!("{}/api/channels/{channel}/files", http_base(server)))
+        .set("Authorization", &format!("Bearer {token}"))
+        .set("Content-Type", mime)
+        .set("X-Koko-Name", name);
+    json(r.send_bytes(bytes).map_err(map_err)?)
+}
+
+/// A signed download, fetched without a token: the signature is the credential and it is already in the path.
+pub fn download(server: &str, path: &str) -> Result<Vec<u8>, CoreError> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    agent()
+        .get(&format!("{}{path}", http_base(server)))
+        .call()
+        .map_err(map_err)?
+        .into_reader()
+        .read_to_end(&mut out)
+        .map_err(|e| CoreError::Internal(e.to_string()))?;
+    Ok(out)
+}
+
+/// The attachments on a channel's messages. The server answers with `message_id` rather than `id`, because what a
+/// client holds for a message is its id.
+pub fn channel_files(server: &str, token: &str, channel: i64) -> Result<Vec<koko_protocol::Attachment>, CoreError> {
+    let v: Vec<serde_json::Value> = get(server, token, &format!("/api/channels/{channel}/files"))?;
+    Ok(v.into_iter()
+        .filter_map(|j| {
+            Some(koko_protocol::Attachment {
+                id: j["message_id"].as_i64()?,
+                name: j["name"].as_str()?.to_string(),
+                mime: j["mime"].as_str()?.to_string(),
+                size: j["size"].as_i64()?,
+                sha256: j["sha256"].as_str()?.to_string(),
+            })
+        })
+        .collect())
+}
+
+pub fn signed_url(server: &str, token: &str, message_id: i64) -> Result<String, CoreError> {
+    let v = get_json(server, token, &format!("/api/attachments/{message_id}/url"))?;
+    Ok(v["url"].as_str().unwrap_or_default().to_string())
+}
+
 pub fn auth(server: &str, register: bool, username: &str, password: &str) -> Result<TokenReply, CoreError> {
     let v = post(server, None, if register { "/api/register" } else { "/api/login" }, &serde_json::json!({ "username": username, "password": password }))?;
     serde_json::from_value(v).map_err(|e| CoreError::Internal(e.to_string()))

@@ -11,4 +11,4 @@ mod rest;
 pub use crate::core::{mentions, Core, CoreError, Event, EventStream, MemberInfo, Recv, SessionInfo};
 pub use refusal::Refusal;
 pub use cache::OutboxItem;
-pub use koko_protocol::{ChannelInfo, Message, Role, ServerIcon, ServerInfo, State, ICON_FONTS};
+pub use koko_protocol::{Attachment, ChannelInfo, Message, Role, ServerIcon, ServerInfo, State, ICON_FONTS};
