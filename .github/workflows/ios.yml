@@ -306,11 +306,39 @@ jobs:
           set -eu
           echo "ipa: $IPA"
           echo "simulator: $SIM"
-          for r in "$IPA" "$SIM"; do
-            if [ "$r" = "success" ] || [ "$r" = "failure" ]; then
-              echo "this run did something: $r"
-              exit 0
+          # Name what actually ran, not just that something did. A green tick covering "the IPA was packaged while the
+          # simulator was skipped" reads as proof the app ran, and it is not: this repository has iOS runs where the
+          # simulator never booted, and the tick said nothing about it. Now the run page says which one happened.
+          built=no
+          exercised=no
+          if [ "$IPA" = "success" ]; then built=yes; fi
+          if [ "$SIM" = "success" ]; then exercised=yes; fi
+          what=""
+          if [ "$exercised" = "yes" ] && [ "$built" = "yes" ]; then
+            what="ipa and simulator - the app was built, booted and photographed"
+          elif [ "$exercised" = "yes" ]; then
+            what="simulator only - the app was booted and photographed, no IPA was packaged"
+          elif [ "$built" = "yes" ]; then
+            what="ipa only - the app was BUILT, not exercised; nothing booted it"
+          fi
+          {
+            echo "### iOS: ${what:-nothing ran}"
+            echo ""
+            echo "| job | result |"
+            echo "| --- | --- |"
+            echo "| ipa (device build) | $IPA |"
+            echo "| simulator (boots the app, signs in, screenshots it) | $SIM |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$what" ]; then
+            echo "iOS run: $what"
+            if [ "$IPA" = "failure" ] || [ "$SIM" = "failure" ]; then
+              echo "::error::a job in this run failed (ipa=$IPA simulator=$SIM)"
             fi
-          done
-          echo "::error::nothing in this run ran - every job was skipped or abandoned (ipa=$IPA simulator=$SIM), which is not a pass"
+            exit 0
+          fi
+          if [ "$IPA" = "failure" ] || [ "$SIM" = "failure" ]; then
+            echo "::error::a job failed and nothing completed (ipa=$IPA simulator=$SIM), which is not a pass"
+          else
+            echo "::error::nothing in this run ran - every job was skipped or abandoned (ipa=$IPA simulator=$SIM), which is not a pass"
+          fi
           exit 1
