@@ -5,6 +5,9 @@ pub const USERNAME_MAX: usize = 32;
 pub const PASSWORD_MIN: usize = 8;
 pub const PASSWORD_MAX: usize = 128;
 pub const MESSAGE_MAX_BYTES: usize = 4000;
+/// One attachment, in bytes. The server refuses anything larger and every client says so before uploading, so the
+/// number is one place and not three.
+pub const FILE_MAX_BYTES: u64 = 25 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum UsernameError {
