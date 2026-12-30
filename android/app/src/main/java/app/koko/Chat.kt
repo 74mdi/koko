@@ -242,7 +242,7 @@ private fun MessageItem(
 
 /// One file on a message: its name and its size. No picture yet - see the note where this is called.
 @Composable
-private fun FileCard(a: FfiAttachment) {
+internal fun FileCard(a: FfiAttachment) {
     val c = Koko.colors
     Row(
         Modifier.padding(top = 4.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).background(c.surface2)
@@ -255,7 +255,7 @@ private fun FileCard(a: FfiAttachment) {
     }
 }
 
-private fun humanSize(n: Long): String = when {
+internal fun humanSize(n: Long): String = when {
     n < 1024 -> "$n B"
     n < 1024 * 1024 -> "${n / 1024} KB"
     else -> String.format(java.util.Locale.US, "%.1f MB", n / (1024.0 * 1024.0))
