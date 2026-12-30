@@ -37,3 +37,32 @@ jobs:
       - name: JVM tests, including the Robolectric Compose tests
         working-directory: android
         run: ./gradlew testDebugUnitTest --no-daemon
+
+  # The app compiles against a checked-in copy of the Kotlin bindings. That copy can go stale the moment the FFI
+  # grows a method: the app then builds fine and fails later on a name, which is how the file card first failed -
+  # on FfiAttachment not existing in what the app builds against, not on anything the card did wrong. Regenerating
+  # here and comparing turns that from luck into a gate. The comparison ignores layout because the generator formats
+  # through ktlint when ktlint is on PATH and does not when it is not; --no-format makes the generated side
+  # deterministic either way, and the whitespace-stripped diff ignores the formatting of the checked-in side.
+  bindings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the FFI so bindgen can read it
+        run: cargo build -p koko-ffi --features bindgen,blocking --locked
+      - name: Regenerate the Kotlin bindings
+        run: cargo run -p koko-ffi --features bindgen,blocking --locked --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.so --language kotlin --no-format --out-dir /tmp/bindings
+      - name: Fail if the checked-in bindings are stale
+        run: |
+          checked=android/app/src/main/java/uniffi/koko_ffi/koko_ffi.kt
+          fresh=/tmp/bindings/uniffi/koko_ffi/koko_ffi.kt
+          norm() { tr -d ' \t\r\n' < "$1"; }
+          if ! diff <(norm "$checked") <(norm "$fresh") > /tmp/bindings.diff; then
+            echo "::error::the checked-in Kotlin bindings no longer match the FFI. Regenerate with:"
+            echo "cargo run -p koko-ffi --features bindgen,blocking --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.so --language kotlin --out-dir android/app/src/main/java"
+            echo "and commit the result. First difference:"
+            head -c 2000 /tmp/bindings.diff
+            exit 1
+          fi
+          echo "checked-in bindings match the FFI"

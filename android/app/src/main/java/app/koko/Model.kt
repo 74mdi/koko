@@ -210,6 +210,10 @@ class Model(private val app: App) : ViewModel() {
             loadingFirst = messages.isEmpty()
             viewModelScope.launch {
                 try { core.page(channel, null, 50u); reload() } catch (e: Exception) { error = clean(e) }
+                // A File frame only reaches the connections that were there when the message was sent, so a channel
+                // opened later has to ask for its files or every picture older than the socket looks like a message
+                // with nothing on it.
+                try { core.syncFiles(channel); reload() } catch (_: Exception) {}
                 loadingFirst = false
             }
         }
