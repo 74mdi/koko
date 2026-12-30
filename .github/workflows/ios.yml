@@ -271,8 +271,15 @@ jobs:
           xcrun simctl io "$udid" screenshot ios-offline.png
           KOKO_HTTP_LOG=1 KOKO_DB=$PWD/sim.db KOKO_BIND=127.0.0.1:8080 ./target/release/koko-server >> server.log 2>&1 &
           echo $! > server.pid
-          sleep 35
-          xcrun simctl io "$udid" screenshot ios-refused.png
+          # The login screen is up for a moment, not for good: the debug auto sign-in signs the app back in as soon as
+          # the login screen appears (the trace of run 52753500321 shows "signed out, reason=Your session ended. Sign in
+          # again." followed by a fresh "sign in: ok"). So the shutter cannot wait thirty-five seconds for a screen that
+          # lasts one - it takes a frame every two seconds and keeps them all, and the one that carries the sentence is
+          # the one to read.
+          for i in $(seq 12); do
+            sleep 2
+            xcrun simctl io "$udid" screenshot "ios-refused-$i.png" || true
+          done
           echo "--- what the server said to the reconnecting client"
           grep -E 'ws hello|auth:' server.log | tail -8 || true
           echo "--- the app's own account of the revocation"
