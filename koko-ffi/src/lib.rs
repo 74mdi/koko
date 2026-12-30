@@ -67,6 +67,25 @@ pub struct FfiMessage {
     pub deleted: bool,
 }
 
+/// A file on a message. The phone clients had no way to know a message carried one at all: `FfiMessage` has no field
+/// for it and there was no call that answered, so a picture arrived as a message with a caption and nothing else. This
+/// is the smallest thing that closes that: what the file is called, what it is, and how big - enough for a card, and
+/// enough to decide whether to fetch the bytes.
+#[derive(uniffi::Record, Clone, Debug)]
+pub struct FfiAttachment {
+    pub message_id: i64,
+    pub name: String,
+    pub mime: String,
+    pub size: i64,
+    pub sha256: String,
+}
+
+impl From<core::Attachment> for FfiAttachment {
+    fn from(a: core::Attachment) -> Self {
+        FfiAttachment { message_id: a.id, name: a.name, mime: a.mime, size: a.size, sha256: a.sha256 }
+    }
+}
+
 impl From<core::Message> for FfiMessage {
     fn from(m: core::Message) -> Self {
         FfiMessage { id: m.id, channel_id: m.channel_id, author: m.author, client_id: m.client_id, content: m.content, reply_to: m.reply_to, created: m.created, edited: m.edited, deleted: m.deleted }
@@ -545,6 +564,17 @@ net! {
 
     fn kick(&self, server_id: i64, username: String) -> Result<(), FfiError> {
         Ok(self.core.kick(server_id, &username).await?)
+    }
+
+    /// The file on a message, if it has one. A `File` frame only reaches the connections that were there when the
+    /// message was sent, so a client that opens a channel full of older pictures has to ask the server for them:
+    /// that is `sync_files`, and it lands as a `MessagesChanged` for the channel when it has.
+    fn attachment(&self, message_id: i64) -> Option<FfiAttachment> {
+        self.core.attachment(message_id).map(FfiAttachment::from)
+    }
+
+    fn sync_files(&self, channel_id: i64) -> Result<(), FfiError> {
+        Ok(self.core.sync_files(channel_id).await?)
     }
 
     fn appearance_get(&self) -> Option<FfiAppearance> {
