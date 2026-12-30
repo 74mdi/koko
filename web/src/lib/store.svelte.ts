@@ -211,6 +211,9 @@ class Store {
   async select(id: number, cacheOnly = false): Promise<void> {
     this.channelId = id;
     void kvSet('channel', id);
+    // The files come from their own route, so opening a channel asks for them whether or not its messages were
+    // already here: a channel whose messages arrive over the socket never reaches `load()`.
+    void this.loadFiles(id);
     if (!this.messages[id]) {
       const cached = await cacheGet(id);
       if (cached.length) this.messages[id] = cached;
@@ -228,8 +231,8 @@ class Store {
   /// The files on a channel's messages, keyed by the message they belong to, and the signed links the screen needs to
   /// draw them. Links last an hour, so one fetch per file per session is enough; a re-fetch would only be needed by a
   /// tab left open past that, and the image would already be in the browser's cache.
-  files: Record<number, ChannelFile> = {};
-  fileUrls: Record<number, string> = {};
+  files: Record<number, ChannelFile> = $state({});
+  fileUrls: Record<number, string> = $state({});
 
   async loadFiles(id: number): Promise<void> {
     try {
@@ -250,7 +253,11 @@ class Store {
     void this.api
       .attachmentUrl(messageId)
       .then((r) => {
-        this.fileUrls = { ...this.fileUrls, [messageId]: r.url };
+        // The server answers with a path of its own, not an absolute URL: a web client served from another origin has
+        // to put the server's base in front of it or the picture is asked of the wrong host.
+        const base = this.base.replace(/\/+$/, '');
+        const u = r.url.startsWith('/') ? base + r.url : r.url;
+        this.fileUrls = { ...this.fileUrls, [messageId]: u };
       })
       .catch(() => {});
     return undefined;
