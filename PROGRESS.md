@@ -28,6 +28,16 @@ as "nothing to fix" later.
 
 ## Open questions, with numbers
 
+- **A channel's memory is set by how many rows it draws, not by how many pictures it holds.** Measured on the
+  desktop client with 320x240 images, one line per second, same binary and window: **55,536 KB** with no files,
+  **91,684 KB** at sixty rows with pictures (the window bound, 200 messages in the channel), and **583 MB** - 596,572 KB
+  to be exact - at the three-hundred-row cap, reached by scrolling one channel to the cap. At the cap the decoded
+  handle cache held **218 handles, 66,969,600 bytes** and the process was still at 583 MB, so the cap bounds one of the
+  two costs and not the expensive one: about **88%** of that figure is the per-row cost of drawing three hundred rows,
+  each row's widget tree plus the rasteriser's own copy of each picture. The cap ships and it is not the fix. The
+  design question is therefore not "what should the window size be" - it is "how do we draw only the rows near the
+  viewport", and that is the next piece of work, with a before and after measurement of this same number.
+
 - **The history rate limiter, under a real scrollback load.** Loading a channel with 120 messages and scrolling to
   the top produced **3** `rate: slow down` server error frames in the client log, against **120** messages and
   about 100 scroll steps; the paging itself worked (the first view was the newest 50, scrolling pulled the older
