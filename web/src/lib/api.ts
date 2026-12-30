@@ -70,6 +70,19 @@ export class Api {
   channelFiles = (channel: number) => this.call<ChannelFile[]>('GET', `/api/channels/${channel}/files`);
   /// A signed link for one file, good for an hour. The bytes never travel on this call.
   attachmentUrl = (messageId: number) => this.call<{ url: string; expires_in: number }>('GET', `/api/attachments/${messageId}/url`);
+  /// Sends a file's bytes to a channel and gets back the token that attaches them to a message. The route takes the
+  /// raw body with the name and the type in headers, so this is a plain fetch rather than the JSON helper - a file
+  /// put through JSON would be base64 and a third larger, and the server streams this straight to disk.
+  upload = async (channel: number, file: File): Promise<{ token: string; sha256: string; size: number }> => {
+    const r = await fetch(`${this.base}/api/channels/${channel}/files`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${this.token}`, 'content-type': file.type || 'application/octet-stream', 'x-koko-name': file.name },
+      body: file,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new Error((body as { error?: string } | null)?.error ?? `upload failed (${r.status})`);
+    return body as { token: string; sha256: string; size: number };
+  };
   createServer = (name: string) => this.call<{ server_id: number }>('POST', '/api/servers', { name });
   createChannel = (server: number, name: string) => this.call<{ channel_id: number }>('POST', `/api/servers/${server}/channels`, { name });
   invite = (server: number) => this.call<{ code: string }>('POST', `/api/servers/${server}/invites`);

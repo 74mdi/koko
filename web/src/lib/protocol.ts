@@ -66,6 +66,9 @@ export interface AppState {
 export type ClientMsg =
   | { t: 'Hello'; token: string; last_seen: number }
   | { t: 'Send'; channel_id: number; client_id: string; content: string; reply_to: number | null }
+  /// The same as Send, with a token from `POST /api/channels/:id/files` attaching a file the server already has. The
+  /// bytes never travel on the socket - a 25 MB upload would stall every other frame behind it.
+  | { t: 'SendFile'; channel_id: number; client_id: string; content: string; reply_to: number | null; token: string }
   | { t: 'Edit'; id: number; content: string }
   | { t: 'Delete'; id: number }
   | { t: 'Typing'; channel_id: number }
@@ -94,6 +97,9 @@ export function encodeClient(m: ClientMsg): Uint8Array {
       return encode({ Hello: [m.token, m.last_seen] });
     case 'Send':
       return encode({ Send: [m.channel_id, m.client_id, m.content, m.reply_to] });
+    case 'SendFile':
+      // Field order is the Rust enum's: channel_id, client_id, content, reply_to, token.
+      return encode({ SendFile: [m.channel_id, m.client_id, m.content, m.reply_to, m.token] });
     case 'Edit':
       return encode({ Edit: [m.id, m.content] });
     case 'Delete':

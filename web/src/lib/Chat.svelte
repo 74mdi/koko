@@ -126,6 +126,32 @@
       store.error = e instanceof Error ? e.message : 'Could not join.';
     }
   }
+  /// Attaching a file: the bytes go up first and the message carries the token the upload returned, so a message that
+  /// was queued offline is retried without uploading its file again. The composer's text becomes the caption, which is
+  /// why it is read before the input is cleared.
+  let picker: HTMLInputElement;
+  let uploading = $state(false);
+  async function attach(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || store.channelId === null) return;
+    uploading = true;
+    try {
+      const up = await new Api(store.base, store.token).upload(store.channelId, file);
+      store.sendFile(store.channelId, draft.trim(), { token: up.token, name: file.name, size: file.size }, replyTo);
+      draft = '';
+      replyTo = null;
+      clearTimeout(saveTimer);
+      store.setDraft(store.channelId, '');
+    } catch (err) {
+      cmdNote = err instanceof Error ? err.message : 'that file did not go';
+      setTimeout(() => (cmdNote = ''), 6000);
+    } finally {
+      uploading = false;
+    }
+  }
+
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     if (store.channelId === null || !messageOk(draft)) return;
@@ -246,6 +272,8 @@
     <form class="composer" onsubmit={submit}>
       <label class="sr" for="msg">Message</label>
       <textarea id="msg" bind:this={area} rows="1" placeholder={editing !== null ? 'Edit message, Esc to cancel' : 'Message'} bind:value={draft} onkeydown={keydown} oninput={() => { saveDraft(); if (store.channelId !== null) store.sendTyping(store.channelId); }}></textarea>
+      <button type="button" class="ic" aria-label="Attach a file" title="Attach a file" disabled={uploading || store.channelId === null} onclick={() => picker.click()}>{uploading ? '…' : '📎'}</button>
+      <input class="sr" type="file" bind:this={picker} onchange={attach} tabindex="-1" aria-hidden="true" />
       <button class="send" aria-label="Send" title="Send" disabled={!messageOk(draft)}><Icon name="send" /></button>
     </form>
   </section>
