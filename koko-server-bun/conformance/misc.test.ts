@@ -273,7 +273,7 @@ describe(`cors (${KIND})`, () => {
     expect(p.status).toBe(204);
     expect(p.headers.get("access-control-allow-origin")).toBe("https://a.example");
     expect(p.headers.get("access-control-allow-methods")).toBe("GET, POST, PUT, DELETE, OPTIONS");
-    expect(p.headers.get("access-control-allow-headers")).toBe("authorization, content-type");
+    expect(p.headers.get("access-control-allow-headers")).toBe("authorization, content-type, x-koko-name");
     expect(p.headers.get("access-control-max-age")).toBe("600");
   });
 
