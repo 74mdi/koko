@@ -12,7 +12,10 @@ export default {
         'style-src': ['self'],
         // SvelteKit's screen-reader route announcer sets one fixed inline style. Allow exactly that hash, nothing else.
         'style-src-attr': ['unsafe-hashes', 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='],
-        'img-src': ['self', 'data:'],
+        // A picture on a message is served by the server the user chose, not by this origin, so images need the same
+        // latitude connect-src already has. Without it the browser refuses the file the app just fetched a signed link
+        // for: the element renders and the picture never arrives, which is what a headless run showed.
+        'img-src': ['self', 'data:', 'https:', 'http:'],
         'font-src': ['self'],
         // http: and ws: are here because the server address is the user's to choose, including a LAN box. Browsers still block plain http from an https page, see mixedContent().
         'connect-src': ['self', 'https:', 'wss:', 'http:', 'ws:'],
