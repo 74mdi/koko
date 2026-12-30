@@ -136,7 +136,6 @@ final class ChannelListViewController: UITableViewController {
         rows.append(st.dms.map { Row(id: $0.id, title: $0.name, unread: $0.unread) })
         tableView.reloadData()
         autoOpenIfAsked()
-        autoRefuseIfAsked()
     }
 
     /// Long-press a channel to move it into a category (admins; the server says no otherwise).
@@ -166,54 +165,6 @@ final class ChannelListViewController: UITableViewController {
         cell.textLabel?.textColor = Theme.palette.ink
         cell.detailTextLabel?.textColor = Theme.palette.accent
         return cell
-    }
-
-    /// Debug builds only: when the simulator job asks, open the first channel so the chat screen is the picture.
-    /// Nothing in a release build reads this.
-    /// Debug builds only: ask the server for something it must refuse, so the sentence the app draws for a refusal is
-    /// proved by a frame instead of by reading the switch. This lives here rather than on the chat screen because the
-    /// chat screen is popped and re-pushed during the draft proof, and a block scheduled on it fires into nothing -
-    /// which is exactly what the first attempt at this did: a green run whose frame was the login screen. The list
-    /// outlives the whole run, and a join is refused from the list anyway.
-    private static var refuseScheduled = false
-    private static var simFlowScheduled = false
-
-    private func autoRefuseIfAsked() {
-        #if DEBUG
-        guard ProcessInfo.processInfo.environment["KOKO_SIM_REFUSE"] != nil else { return }
-        // The list reloads many times during a run, and a hook that scheduled itself on every reload sent fourteen
-        // join requests at once in the run that proved this. One request, once.
-        guard !Self.refuseScheduled else { return }
-        Self.refuseScheduled = true
-        // Said out loud at load, so a run that never reaches the request says so in its trace instead of looking green.
-        SimTrace.note("refuse: scheduled for 150s from now")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 290) { [weak self] in
-            // A refused kick, not a refused join. The join is a direct call whose error comes back to the caller and
-            // is swallowed by the closure below, so nothing reaches the screen - which is what the run of 09:23
-            // showed: the request went out, the frame did not change. A kick is an action the core reports as a
-            // `Refused` event, which is the path the screen draws, and alice owns this server so the server answers
-            // with a refusal rather than a permission error of the app's own making.
-            // The earlier attempt kicked a user who does not exist: the server answered 404, no session ended, and
-            // the frame showed the chat still signed in - a green run that proved nothing about the sentence. The
-            // session is now ended for real by the harness (its rows are deleted, which is what a logout does), and
-            // this asks the server to carry a frame on a token it no longer knows. The auth refusal the server sends
-            // back is the one path in the core that draws "Your session ended. Sign in again." on the login screen.
-            SimTrace.note("refuse: sending on a token the server has forgotten")
-            Core.shared.run({ _ = try $0.send(channelId: 1, content: "does this still work", replyTo: nil) }, done: { e in
-                let what = e == nil ? "ok" : "error"
-                SimTrace.note("refuse: send returned " + what)
-            })
-            // The sentence is cleared long after the shutter opens: the previous run cleared it at twenty-five seconds
-            // and the screenshot came at forty, so the frame caught an empty prompt and the run looked green and
-            // proved nothing.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
-                self?.navigationItem.prompt = nil
-                if let nav = self?.navigationController, let top = nav.topViewController, top !== self {
-                    top.navigationItem.prompt = nil
-                }
-            }
-        }
-        #endif
     }
 
     private func autoOpenIfAsked() {
