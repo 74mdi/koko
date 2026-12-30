@@ -330,6 +330,8 @@ enum Msg {
     Delete(i64),
     CancelCompose,
     Scrolled(f32),
+    /// Test-only: scroll the message list to an absolute offset.
+    DebugScroll(f32),
     OpenDialog(Dialog),
     DialogIn(String),
     DialogOk,
@@ -470,6 +472,19 @@ fn human_bytes(n: i64) -> String {
     } else {
         format!("{:.1} GB", n / (1024.0 * 1024.0 * 1024.0))
     }
+}
+
+/// Test-only scroll driver: middle of the list, then the top, once the window has had time to lay out.
+fn scroll_test_events() -> impl iced::futures::Stream<Item = f32> {
+    iced::stream::channel(4, |mut out: iced::futures::channel::mpsc::Sender<f32>| async move {
+        use iced::futures::SinkExt;
+        tokio::time::sleep(Duration::from_secs(12)).await;
+        let _ = out.send(400.0).await;
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let _ = out.send(0.0).await;
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        std::future::pending::<()>().await;
+    })
 }
 
 fn err(e: CoreError) -> String {
@@ -883,6 +898,11 @@ impl App {
             },
             Msg::Older(r) => {
                 self.loading_older = false;
+                // One page per scroll to the top. Loading older content changes the content height, and with
+                // `anchor_bottom` the view can be reported back at 0 while it re-lays out - which read as another
+                // scroll to the top and paged through the whole history in one gesture. The flag goes back to false
+                // here, so the next page needs the person to scroll up again.
+                self.scrolled_once = false;
                 match r {
                     Ok(list) => {
                         self.window += list.len().max(1);
@@ -1087,6 +1107,9 @@ impl App {
                 return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(self.jump.value()) });
             }
             Msg::JumpAt(None) => {}
+            Msg::DebugScroll(y) => {
+                return iced::widget::operation::scroll_to(MSG_LIST, iced::widget::operation::AbsoluteOffset { x: None, y: Some(y) });
+            }
             Msg::Scrolled(y) => {
                 self.scroll_off = y;
                 // `anchor_bottom` puts the view at the bottom after the first layout, and before that lands the offset
@@ -1474,6 +1497,12 @@ impl App {
         subs.push(Subscription::run(crate::tray::events).map(Msg::Tray));
         if self.updates && update::current().is_some() {
             subs.push(iced::time::every(Duration::from_secs(24 * 60 * 60)).map(|_| Msg::UpdateCheck));
+        }
+        // Test-only: `KOKO_SCROLL_TEST=1` scrolls the list down and then back to the top through iced's own
+        // scrollable, so the harness can prove that older history still loads when a person scrolls there. It drives
+        // the same path a wheel event does, which a synthetic X11 wheel event did not reach.
+        if std::env::var_os("KOKO_SCROLL_TEST").is_some() {
+            subs.push(Subscription::run(scroll_test_events).map(Msg::DebugScroll));
         }
         if !self.typing.is_empty() || (self.notice.is_some() && self.signed_in) {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Msg::Tick));
