@@ -37,14 +37,16 @@ export async function startServer(env: Record<string, string> = {}, dbPath?: str
     });
     const url = `http://127.0.0.1:${port}`;
     let up = false;
-    for (let i = 0; i < 100 && !up; i++) {
+    // Three seconds was not enough for a cold debug Rust binary, and the loop gave up silently, so the next request
+    // in the test failed as ECONNREFUSED instead of as "the server never started". Thirty seconds, and a pause on a
+    // non-ok answer too, so a 503 from a server that is up but not ready cannot spin this loop hot.
+    for (let i = 0; i < 300 && !up; i++) {
       if (proc.exitCode !== null) break;
       try {
         const r = await fetch(`${url}/healthz`);
         up = r.ok;
-      } catch {
-        await Bun.sleep(30);
-      }
+      } catch {}
+      if (!up) await Bun.sleep(100);
     }
     if (up) {
       return {

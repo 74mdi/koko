@@ -12,19 +12,34 @@ describe.skipIf(!both)("a database file moves between the Rust and Bun servers",
   test.each([["bun", "rust"], ["rust", "bun"]] as const)("written by %s, read by %s", async (first, second) => {
     const db = join(mkdtempSync(join(tmpdir(), "koko-x-")), "x.db");
     // startServer picks the binary from KOKO_SERVER at import time, so spawn directly for each side.
+    // Wait for the server to answer, and say so when it never does. The old loop tried 100 times 30 ms apart and
+    // then handed back a URL with nothing listening on it, so a slow start failed three seconds later as
+    // "ECONNREFUSED ... /api/register" - which reads like a broken database and is really a cold debug binary. It
+    // also took whatever port it drew; a collision made the child exit and the loop spend its three seconds on a
+    // corpse. Now: up to 30 s, a new port if the child exits, and the child's own stderr in the error.
     const spawn = async (kind: "bun" | "rust") => {
-      const port = 41000 + Math.floor(Math.random() * 9000);
       const cmd = kind === "rust" ? [rustBin] : [process.execPath, resolve(import.meta.dir, "../src/main.ts")];
-      const proc = Bun.spawn(cmd, { env: { ...process.env, KOKO_BIND: `127.0.0.1:${port}`, KOKO_DB: db, KOKO_TRUST_PROXY: "1" }, stdout: "ignore", stderr: "ignore" });
-      const url = `http://127.0.0.1:${port}`;
-      for (let i = 0; i < 100; i++) {
-        try {
-          if ((await fetch(`${url}/healthz`)).ok) break;
-        } catch {
-          await Bun.sleep(30);
+      let lastErr = "";
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const port = 41000 + Math.floor(Math.random() * 9000);
+        const proc = Bun.spawn(cmd, { env: { ...process.env, KOKO_BIND: `127.0.0.1:${port}`, KOKO_DB: db, KOKO_TRUST_PROXY: "1" }, stdout: "ignore", stderr: "pipe" });
+        const url = `http://127.0.0.1:${port}`;
+        let up = false;
+        for (let i = 0; i < 300 && !up; i++) {
+          if (proc.exitCode !== null) break;
+          try {
+            if ((await fetch(`${url}/healthz`)).ok) up = true;
+          } catch {}
+          if (!up) await Bun.sleep(100);
         }
+        if (up) {
+          return { url, ws: `ws://127.0.0.1:${port}/ws`, dbPath: db, async stop() { proc.kill(); await proc.exited; } };
+        }
+        lastErr = await new Response(proc.stderr as ReadableStream).text().catch(() => "");
+        proc.kill();
+        await proc.exited;
       }
-      return { url, ws: `ws://127.0.0.1:${port}/ws`, dbPath: db, async stop() { proc.kill(); await proc.exited; } };
+      throw new Error(`${kind} server never became healthy on 10 ports; last stderr: ${lastErr.slice(0, 2000)}`);
     };
     const name = uname("x");
     const a = await spawn(first);
