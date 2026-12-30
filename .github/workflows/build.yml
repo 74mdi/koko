@@ -323,11 +323,14 @@ jobs:
     # it runs even when one of them produced nothing, and whatever is missing is named in the body instead of
     # blocking the release. The files a release cannot be made without are checked explicitly below.
     if: always() && !cancelled() && startsWith(github.ref, 'refs/tags/v')
-    # desktop-macos belongs in this list because the job below copies its file: without it the release gathered
-    # whatever had finished and reported the macOS binary as "the build did not produce it for this tag" when the
-    # build had produced it and simply landed later. Seen on v4.3.23: desktop-macos succeeded, the page said the
-    # file was pending, and the release shipped without it.
-    needs: [server, desktop-linux, desktop-windows, desktop-macos, android-apk, ios-ipa, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
+    # The macOS jobs are deliberately NOT in this list. They are the two that can take hours on this account - one
+    # machine, and release builds keep losing it - and a tag that publishes nothing for hours is worse than a tag
+    # missing one platform. On 2026-12-29 v4.3.35 and v4.3.36 both sat unpublished while their Linux and Windows
+    # files were ready, because this job waited on desktop-macos. So the release ships what is ready, the pending
+    # line names `koko-client-macos` and `koko-unsigned.ipa` truthfully, and two jobs attach them later:
+    # `attach-late` below for the macOS client and `ios-retry` for the IPA. Each clears its own pending line when
+    # the file is actually on the release.
+    needs: [server, desktop-linux, desktop-windows, android-apk, windows7, pkg-deb, pkg-rpm, pkg-appimage, pkg-flatpak, pkg-arch, pkg-windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
@@ -446,6 +449,44 @@ jobs:
             echo "the published release is missing files this job gathered:"; echo "$missing"; exit 1
           fi
           echo "all $(wc -l < gathered.txt) gathered files are on the release"
+  attach-late:
+    # The macOS client, attached to the tag it was built for, without waiting for a person and without holding the
+    # release hostage. Same steps as the manual `attach-macos` sweep, triggered by the tag build instead of a
+    # dispatch. It only runs when the macOS job actually produced something; otherwise the pending line stands and
+    # that is the truth.
+    needs: [release, desktop-macos]
+    if: always() && !cancelled() && github.ref_type == 'tag' && needs.desktop-macos.result == 'success'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: koko-desktop-macos, path: macos }
+      - name: attach it to the release and fix the sums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          test -f macos/koko-client
+          cp macos/koko-client koko-client-macos
+          gh release upload "$TAG" koko-client-macos --clobber
+          mkdir -p sums
+          gh release download "$TAG" --pattern SHA256SUMS --dir sums
+          # Merge, never regenerate: every line that is not the macOS one keeps its exact bytes and its place.
+          hash=$(sha256sum koko-client-macos | cut -d' ' -f1)
+          awk -v line="$hash  koko-client-macos" '
+            $0 ~ /  koko-client-macos$/ { print line; seen = 1; next }
+            { print }
+            END { if (!seen) print line }
+          ' sums/SHA256SUMS > sums/SHA256SUMS.new
+          echo "SHA256SUMS diff for $TAG (nothing but the macOS line may appear here):"
+          diff -u "sums/SHA256SUMS" sums/SHA256SUMS.new || true
+          scripts/release-sums.sh replace "$TAG" sums/SHA256SUMS.new
+          scripts/release-pending.sh clear "$TAG" koko-client-macos
+          echo "the release now carries:"
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort
+
   ios-retry:
     # A macOS runner is a lottery, and the iOS job has lost it three releases running. Rather than wait for a person
     # to notice the gap, the release asks again itself - twice - and then stops and says so. The pending line in the
