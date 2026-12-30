@@ -39,6 +39,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         SimTrace.note("chat open id=\(channelId) name=\(channelName)")
         #endif
         table.dataSource = self
+        syncFilesOnce()
         navigationItem.rightBarButtonItems = [UIBarButtonItem(title: "search", style: .plain, target: self, action: #selector(searchTapped)), UIBarButtonItem(title: "members", style: .plain, target: self, action: #selector(membersTapped))]
         table.separatorStyle = .none
         table.contentInset = UIEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)
@@ -208,6 +209,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         applyTheme()
     }
 
+    /// A `File` frame only reaches the connections that were there when the message was sent, so a channel opened
+    /// later has to ask the server for its files: without this every file older than the socket looks like a message
+    /// with nothing on it. Once per open, and the list is redrawn when the answer lands.
+    private var filesSynced = false
+    private func syncFilesOnce() {
+        guard !filesSynced, Core.shared.core != nil else { return }
+        filesSynced = true
+        let ch = channelId
+        // The FFI is built with the blocking feature, so this is a plain call: it goes on Core's own serial queue,
+        // never on the main thread, and the list is redrawn when the answer lands.
+        Core.shared.run({ try $0.syncFiles(channelId: ch) }, done: { [weak self] _ in self?.reload() })
+    }
+
     func reload() {
         guard let core = Core.shared.core else { return }
         // Oldest first, by id, the way Android does it: the core hands back newest-first, and the chat read
@@ -280,6 +294,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let rtl = !m.deleted && isRtl(text: m.content)
         cell.body.textAlignment = rtl ? .right : .left
         cell.author.textAlignment = rtl ? .right : .left
+        if let a = Core.shared.core?.attachment(messageId: m.id) {
+            cell.showFile(a.name, bytes: a.size, background: p.surface2, color: p.ink2)
+        }
         if let id = m.replyTo, let q = messages.first(where: { $0.id == id }) {
             cell.showQuote("\(q.author)  \(q.content.split(separator: "\n").first.map(String.init) ?? "")", background: p.surface2, color: p.ink2) { [weak self] in
                 guard let self = self, let at = self.messages.firstIndex(where: { $0.id == id }) else { return }
@@ -331,6 +348,8 @@ final class MessageCell: UITableViewCell {
     let body = UILabel()
     private let quoteBox = UIView()
     private let quoteLabel = UILabel()
+    private let fileBox = UIView()
+    private let fileLabel = UILabel()
     private var onQuote: (() -> Void)?
 
     init() {
@@ -350,7 +369,19 @@ final class MessageCell: UITableViewCell {
             quoteLabel.leadingAnchor.constraint(equalTo: quoteBox.leadingAnchor, constant: 6),
             quoteLabel.trailingAnchor.constraint(equalTo: quoteBox.trailingAnchor, constant: -6),
         ])
-        let stack = UIStackView(arrangedSubviews: [author, quoteBox, body])
+        fileLabel.font = .systemFont(ofSize: 12)
+        fileLabel.lineBreakMode = .byTruncatingMiddle
+        fileLabel.translatesAutoresizingMaskIntoConstraints = false
+        fileBox.layer.cornerRadius = 3
+        fileBox.isHidden = true
+        fileBox.addSubview(fileLabel)
+        NSLayoutConstraint.activate([
+            fileLabel.topAnchor.constraint(equalTo: fileBox.topAnchor, constant: 3),
+            fileLabel.bottomAnchor.constraint(equalTo: fileBox.bottomAnchor, constant: -3),
+            fileLabel.leadingAnchor.constraint(equalTo: fileBox.leadingAnchor, constant: 6),
+            fileLabel.trailingAnchor.constraint(equalTo: fileBox.trailingAnchor, constant: -6),
+        ])
+        let stack = UIStackView(arrangedSubviews: [author, quoteBox, body, fileBox])
         stack.axis = .vertical
         stack.alignment = .leading
         stack.spacing = 2
@@ -373,6 +404,21 @@ final class MessageCell: UITableViewCell {
         quoteBox.backgroundColor = background
         quoteBox.isHidden = false
         onQuote = onTap
+    }
+
+    /// A file on the message: its name and its size, the same card Android draws. The picture itself is not drawn
+    /// yet - that needs a download path on this platform - so this says what arrived without pretending to show it.
+    func showFile(_ name: String, bytes: Int64, background: UIColor, color: UIColor) {
+        fileLabel.text = "\(name)  \(Self.humanSize(bytes))"
+        fileLabel.textColor = color
+        fileBox.backgroundColor = background
+        fileBox.isHidden = false
+    }
+
+    static func humanSize(_ n: Int64) -> String {
+        if n < 1024 { return "\(n) B" }
+        if n < 1024 * 1024 { return "\(n / 1024) KB" }
+        return String(format: "%.1f MB", Double(n) / (1024 * 1024))
     }
 
     @objc private func quoteTapped() { onQuote?() }
