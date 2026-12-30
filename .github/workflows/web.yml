@@ -1,0 +1,35 @@
+name: web
+# The web client had no check at all: ci.yml ignores web/** on purpose, because the Rust suite has nothing to say
+# about Svelte, so a web-only pull request went through with nothing run and nothing parsed. This is the check that
+# was missing - types, unit tests and a real static build, which is what catches a component that does not compile.
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['web/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: types
+        working-directory: web
+        run: npx tsc --noEmit -p tsconfig.json
+      - name: unit tests
+        working-directory: web
+        run: npm test
+      - name: a static build has to succeed
+        working-directory: web
+        run: npm run build
