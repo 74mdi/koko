@@ -330,6 +330,8 @@ enum Msg {
     Delete(i64),
     CancelCompose,
     Scrolled(f32),
+    /// Put the view back where the person was after older history arrived above it.
+    RestoreScroll(Option<f32>),
     /// Test-only: scroll the message list to an absolute offset.
     DebugScroll(f32),
     OpenDialog(Dialog),
@@ -730,7 +732,11 @@ impl App {
     }
 
     fn open(&mut self, ch: i64) -> Task<Msg> {
-        if self.current != Some(ch) {
+        // Re-opening the channel that is already open must not throw away how far back the person has read: a state
+        // refresh, a read receipt or a reconnect all call `open` again, and resetting the window here pulled the list
+        // back to the newest sixty messages under someone who had scrolled into history.
+        let changed = self.current != Some(ch);
+        if changed {
             if let Some(prev) = self.current {
                 if self.input.trim().is_empty() {
                     self.drafts.remove(&prev);
@@ -741,12 +747,14 @@ impl App {
             self.input = self.drafts.remove(&ch).unwrap_or_default();
         }
         self.current = Some(ch);
-        self.window = WINDOW_STEP;
-        self.scrolled_once = false;
-        self.editing = None;
-        self.reply = None;
-        self.selected_msg = None;
-        self.msgs = self.core.cached(ch, None, self.window);
+        if changed {
+            self.window = WINDOW_STEP;
+            self.scrolled_once = false;
+            self.editing = None;
+            self.reply = None;
+            self.selected_msg = None;
+            self.msgs = self.core.cached(ch, None, self.window);
+        }
         // Where the person had got to, taken before opening marks the channel read.
         let unread = self
             .state
@@ -898,6 +906,10 @@ impl App {
             },
             Msg::Older(r) => {
                 self.loading_older = false;
+                // The message that was at the top before the page arrived. Older content grows the list above it, so
+                // without this the view stays at the same absolute offset and the person is thrown to a different
+                // place - or, with anchor_bottom, straight back to the bottom.
+                let keep = self.msgs.first().map(|m| m.id);
                 // One page per scroll to the top. Loading older content changes the content height, and with
                 // `anchor_bottom` the view can be reported back at 0 while it re-lays out - which read as another
                 // scroll to the top and paged through the whole history in one gesture. The flag goes back to false
@@ -907,6 +919,9 @@ impl App {
                     Ok(list) => {
                         self.window += list.len().max(1);
                         self.refresh_msgs();
+                        if let Some(id) = keep {
+                            return iced::advanced::widget::operate(Locate { target: msg_id(id), list: MSG_LIST.into(), rel: None, view: None }).map(Msg::RestoreScroll);
+                        }
                     }
                     Err(e) => self.notice = Some(err(e)),
                 }
@@ -1107,6 +1122,10 @@ impl App {
                 return iced::widget::operation::scroll_to(MSG_LIST, scrollable::AbsoluteOffset { x: None, y: Some(self.jump.value()) });
             }
             Msg::JumpAt(None) => {}
+            Msg::RestoreScroll(Some(y)) => {
+                return iced::widget::operation::scroll_to(MSG_LIST, iced::widget::operation::AbsoluteOffset { x: None, y: Some(y) });
+            }
+            Msg::RestoreScroll(None) => {}
             Msg::DebugScroll(y) => {
                 return iced::widget::operation::scroll_to(MSG_LIST, iced::widget::operation::AbsoluteOffset { x: None, y: Some(y) });
             }
