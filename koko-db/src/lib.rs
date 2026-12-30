@@ -909,6 +909,23 @@ impl Db {
         Ok(v)
     }
 
+    /// The messages around one id: `half` on each side, so a jump to an old message lands with context above and
+    /// below it rather than at the edge of a page.
+    pub fn history_around(&self, uid: i64, cid: i64, around: i64, half: usize) -> R<Vec<Message>> {
+        let c = self.c();
+        if !Self::can_see(&c, uid, cid) {
+            return Err(DbError::Forbidden);
+        }
+        let half = half.clamp(1, 100) as i64;
+        let mut s = c.prepare(&format!("SELECT {MSG_COLS} FROM messages m JOIN users u ON u.id=m.author_id WHERE m.channel_id=? AND m.id<=? ORDER BY m.id DESC LIMIT ?"))?;
+        let mut v: Vec<Message> = s.query_map(params![cid, around, half], row_msg)?.collect::<Result<_, _>>()?;
+        let mut a = c.prepare(&format!("SELECT {MSG_COLS} FROM messages m JOIN users u ON u.id=m.author_id WHERE m.channel_id=? AND m.id>? ORDER BY m.id ASC LIMIT ?"))?;
+        let after: Vec<Message> = a.query_map(params![cid, around, half], row_msg)?.collect::<Result<_, _>>()?;
+        v.extend(after);
+        v.sort_by_key(|m| m.id);
+        Ok(v)
+    }
+
     /// Messages with id > last_seen in channels the user can see. `gap` when truncated.
     pub fn since(&self, uid: i64, last_seen: i64) -> R<(Vec<Message>, bool)> {
         let c = self.c();
