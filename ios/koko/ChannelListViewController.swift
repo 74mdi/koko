@@ -176,6 +176,7 @@ final class ChannelListViewController: UITableViewController {
     /// which is exactly what the first attempt at this did: a green run whose frame was the login screen. The list
     /// outlives the whole run, and a join is refused from the list anyway.
     private static var refuseScheduled = false
+    private static var simFlowScheduled = false
 
     private func autoRefuseIfAsked() {
         #if DEBUG
@@ -205,6 +206,13 @@ final class ChannelListViewController: UITableViewController {
     private func autoOpenIfAsked() {
         #if DEBUG
         guard ProcessInfo.processInfo.environment["KOKO_SIM_OPEN"] != nil else { return }
+        // Once, not once per appearance. The list reloads and reappears many times in a run, and every appearance used
+        // to schedule another full set of pops and pushes: they then race each other, the stack gets popped past the
+        // list, and the frames show the login screen while nothing has ended the session. That is what the runs of
+        // 2026-12-30 photographed at about 160 seconds, and the trace's missing `root: showLogin` line is the proof it
+        // was navigation and not a sign-out.
+        guard !Self.simFlowScheduled else { return }
+        Self.simFlowScheduled = true
         let flat = rows.flatMap { $0 }
         guard let first = flat.first else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
