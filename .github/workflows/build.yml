@@ -483,6 +483,11 @@ jobs:
     if: always() && !cancelled() && github.ref_type == 'tag' && needs.desktop-macos.result == 'success'
     runs-on: ubuntu-latest
     permissions: { contents: write }
+    # attach-ipa merges a second line into the same published sums file. Two jobs downloading it, adding their line
+    # and re-uploading it can drop one of them, so they take turns instead of racing.
+    concurrency:
+      group: release-attach-${{ github.ref_name }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -509,6 +514,50 @@ jobs:
           diff -u "sums/SHA256SUMS" sums/SHA256SUMS.new || true
           scripts/release-sums.sh replace "$TAG" sums/SHA256SUMS.new
           scripts/release-pending.sh clear "$TAG" koko-client-macos
+          echo "the release now carries:"
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort
+
+  attach-ipa:
+    # The same hole the macOS client had, in the same release. The release job runs before the iOS job finishes, so
+    # its copy step finds nothing and its `|| true` hides that; and ios-retry only fires when the iOS job FAILED. On
+    # v4.3.47 the IPA built, its artifact sat in the run, and no job ever attached it - the release shipped one file
+    # short with nothing red anywhere. This attaches it whenever the release does not already carry it, and merges
+    # its line into the sums in the same step, so the published sums cover it from the moment it exists.
+    needs: [release, ios-ipa]
+    if: always() && !cancelled() && github.ref_type == 'tag' && needs.ios-ipa.result == 'success'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    concurrency:
+      group: release-attach-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: attach the IPA if the release does not have it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'koko-unsigned.ipa'; then
+            echo "the release already carries koko-unsigned.ipa; nothing to do"
+            exit 0
+          fi
+          gh run download "$GITHUB_RUN_ID" -n koko-ipa-unsigned -D ipa
+          test -f ipa/koko-unsigned.ipa
+          gh release upload "$TAG" ipa/koko-unsigned.ipa --clobber
+          mkdir -p sums
+          gh release download "$TAG" --pattern SHA256SUMS --dir sums
+          # Merge, never regenerate: every line that is not the IPA one keeps its exact bytes and its place.
+          hash=$(sha256sum ipa/koko-unsigned.ipa | cut -d' ' -f1)
+          awk -v line="$hash  koko-unsigned.ipa" '
+            $0 ~ /  koko-unsigned[.]ipa$/ { print line; seen = 1; next }
+            { print }
+            END { if (!seen) print line }
+          ' sums/SHA256SUMS > sums/SHA256SUMS.new
+          echo "SHA256SUMS diff for $TAG (nothing but the IPA line may appear here):"
+          diff -u "sums/SHA256SUMS" sums/SHA256SUMS.new || true
+          scripts/release-sums.sh replace "$TAG" sums/SHA256SUMS.new
+          scripts/release-pending.sh clear "$TAG" koko-unsigned.ipa
           echo "the release now carries:"
           gh release view "$TAG" --json assets --jq '.assets[].name' | sort
 
