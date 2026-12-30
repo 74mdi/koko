@@ -217,6 +217,7 @@ jobs:
             SIMCTL_CHILD_KOKO_SIM_OPEN=1 \
             SIMCTL_CHILD_KOKO_SIM_NO_ASK=1 \
             SIMCTL_CHILD_KOKO_SIM_DRAFT="half a thought for general" \
+            SIMCTL_CHILD_KOKO_SIM_REFUSE=1 \
               xcrun simctl launch "$udid" app.koko.ios
             for i in $(seq 12); do
               sleep 5
@@ -248,6 +249,12 @@ jobs:
           # C: the app is in the second channel between seconds 122 and 190.
           sleep 65
           xcrun simctl io "$udid" screenshot ios-draft-elsewhere.png
+          # C2: the app asked the server for something it must refuse and the sentence it drew for the refusal. The
+          # request goes out at second 170 and the prompt is cleared twenty seconds later, so the shutter has to open
+          # in between; the frames after this one are not carrying it.
+          sleep 15
+          xcrun simctl io "$udid" screenshot ios-refused.png
+          sleep 15
           # D: after the return to the first channel, the words that were never sent are still in the composer.
           sleep 55
           xcrun simctl io "$udid" screenshot ios-simulator.png
