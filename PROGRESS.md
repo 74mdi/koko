@@ -26,7 +26,17 @@ as "nothing to fix" later.
   behind the other clients here; every client is behind the server, and the server has nothing either.
 - **Voice and video** are the flagged Phase 2 milestone C, and are absent for the same reason.
 
-## Traps that cost a red run
+## Open questions, with numbers
+
+- **The history rate limiter, under a real scrollback load.** Loading a channel with 120 messages and scrolling to
+  the top produced **3** `rate: slow down` server error frames in the client log, against **120** messages and
+  about 100 scroll steps; the paging itself worked (the first view was the newest 50, scrolling pulled the older
+  70 in). The limit is `10.0` per second per user on the history route (`koko-server/src/limit.rs`,
+  `st.limiter.allow(&format!("hook:{id}"), 10.0, 1.0)` is the webhook form; the history route has its own). Not
+  loosened: a guard that fires under load and gets logged is the system working. The question is whether 3 refusals
+  in a fast scroll is the right rate, and that is a tuning decision to make with a measurement, not a feeling.
+
+
 
 
 - **The Kotlin bindings are checked in.** `android/app/src/main/java/uniffi/koko_ffi/koko_ffi.kt` is generated,
