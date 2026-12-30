@@ -18,7 +18,7 @@ koko-protocol = { path = "../koko-protocol" }
 koko-core = { path = "../koko-core" }
 koko-db = { path = "../koko-db" }
 axum = { version = "0.7", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
-tokio = { version = "1", features = ["rt", "macros", "net", "time", "sync", "signal"] }
+tokio = { version = "1", features = ["rt", "macros", "net", "time", "sync", "signal", "fs", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
@@ -27,14 +27,14 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 ureq = { version = "2.10", default-features = false, features = ["tls"], optional = true }
 p256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdh", "ecdsa", "std"], optional = true }
 aes-gcm = { version = "0.10", optional = true }
-hmac = { version = "0.12", optional = true }
-sha2 = { version = "0.10", optional = true }
+hmac = "0.12"
+sha2 = "0.10"
 base64 = { version = "0.22", optional = true }
 rand = { version = "0.8", optional = true }
 
 [features]
 # Push notifications to offline users. Off by default to keep the binary at 2.3 MB.
-push = ["dep:ureq", "dep:p256", "dep:aes-gcm", "dep:hmac", "dep:sha2", "dep:base64", "dep:rand"]
+push = ["dep:ureq", "dep:p256", "dep:aes-gcm", "dep:base64", "dep:rand"]
 
 [dev-dependencies]
 tokio-tungstenite = "0.24"
