@@ -136,6 +136,7 @@ final class ChannelListViewController: UITableViewController {
         rows.append(st.dms.map { Row(id: $0.id, title: $0.name, unread: $0.unread) })
         tableView.reloadData()
         autoOpenIfAsked()
+        autoRefuseIfAsked()
     }
 
     /// Long-press a channel to move it into a category (admins; the server says no otherwise).
@@ -169,6 +170,29 @@ final class ChannelListViewController: UITableViewController {
 
     /// Debug builds only: when the simulator job asks, open the first channel so the chat screen is the picture.
     /// Nothing in a release build reads this.
+    /// Debug builds only: ask the server for something it must refuse, so the sentence the app draws for a refusal is
+    /// proved by a frame instead of by reading the switch. This lives here rather than on the chat screen because the
+    /// chat screen is popped and re-pushed during the draft proof, and a block scheduled on it fires into nothing -
+    /// which is exactly what the first attempt at this did: a green run whose frame was the login screen. The list
+    /// outlives the whole run, and a join is refused from the list anyway.
+    private func autoRefuseIfAsked() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.environment["KOKO_SIM_REFUSE"] != nil else { return }
+        // Said out loud at load, so a run that never reaches the request says so in its trace instead of looking green.
+        SimTrace.note("refuse: scheduled for 150s from now")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 150) { [weak self] in
+            SimTrace.note("refuse: joining an invite code that cannot exist")
+            Core.shared.run({ _ = try $0.joinServer(code: "000000000000") }, done: { _ in })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+                self?.navigationItem.prompt = nil
+                if let nav = self?.navigationController, let top = nav.topViewController, top !== self {
+                    top.navigationItem.prompt = nil
+                }
+            }
+        }
+        #endif
+    }
+
     private func autoOpenIfAsked() {
         #if DEBUG
         guard ProcessInfo.processInfo.environment["KOKO_SIM_OPEN"] != nil else { return }
