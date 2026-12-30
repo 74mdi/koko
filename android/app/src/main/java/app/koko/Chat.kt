@@ -249,7 +249,7 @@ private fun FileCard(a: FfiAttachment) {
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(a.name, KokoType.sm, c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(a.name, KokoType.sm, c.ink, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(8.dp))
         Text(humanSize(a.size), KokoType.xs, c.ink3, maxLines = 1)
     }
