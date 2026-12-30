@@ -30,7 +30,9 @@ export class Cors {
       h.append("vary", "Origin");
       if (preflight) {
         h.set("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS");
-        h.set("access-control-allow-headers", "authorization, content-type");
+        // `x-koko-name` carries the file name on an upload. A browser refuses a request whose header is not listed here,
+        // and the Rust server allows the same three - the conformance suite compares the two lists.
+        h.set("access-control-allow-headers", "authorization, content-type, x-koko-name");
         h.set("access-control-max-age", "600");
       }
       return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: h });

@@ -14,6 +14,9 @@ export interface Pending {
   content: string;
   reply_to: number | null;
   created: number;
+  /// Set when the message carries a file. The bytes are already on the server by the time this is queued - the
+  /// upload happens first and its token is what the socket carries, so a retry cannot upload twice.
+  file?: { token: string; name: string; size: number };
 }
 
 migrateLocalStorage();
@@ -285,6 +288,15 @@ class Store {
     return first ? this.load(id, first.id) : Promise.resolve();
   }
 
+  /// A message that carries a file. The upload is the caller's job - it needs the bytes - so this takes the token the
+  /// upload returned and queues the message behind it, the same way a plain message is queued.
+  sendFile(channel: number, content: string, file: { token: string; name: string; size: number }, replyTo: number | null = null): void {
+    const p: Pending = { client_id: newId(), channel_id: channel, content, reply_to: replyTo, created: Date.now(), file: { token: file.token, name: file.name, size: file.size } };
+    this.pending.push(p);
+    void outboxPut($state.snapshot(p));
+    this.flush();
+  }
+
   send(channel: number, content: string, replyTo: number | null = null): void {
     const p: Pending = { client_id: newId(), channel_id: channel, content, reply_to: replyTo, created: Date.now() };
     this.pending.push(p);
@@ -293,7 +305,13 @@ class Store {
   }
 
   private flush(): void {
-    for (const p of this.pending) this.conn?.send({ t: 'Send', channel_id: p.channel_id, client_id: p.client_id, content: p.content, reply_to: p.reply_to });
+    for (const p of this.pending) {
+      if (p.file) {
+        this.conn?.send({ t: 'SendFile', channel_id: p.channel_id, client_id: p.client_id, content: p.content, reply_to: p.reply_to, token: p.file.token });
+      } else {
+        this.conn?.send({ t: 'Send', channel_id: p.channel_id, client_id: p.client_id, content: p.content, reply_to: p.reply_to });
+      }
+    }
   }
 
   typingPing = 0;
@@ -335,13 +353,19 @@ class Store {
         void this.refresh();
         break;
       case 'Ack':
-      case 'New':
+      case 'New': {
+        const wasFile = this.pending.some((p) => p.client_id === m.message.client_id && p.file);
         for (const p of this.pending) if (p.client_id === m.message.client_id && m.message.author === this.me) void outboxDel(p.client_id);
         this.pending = this.pending.filter((p) => p.client_id !== m.message.client_id || m.message.author !== this.me);
         this.put(m.message);
+        // A message that carries a file arrives without it: the file list is a separate route, read when the channel
+        // opened, and this message did not exist then. Ask again now that the server has stored it, rather than leave
+        // the person looking at their own picture as a message with nothing on it.
+        if (wasFile) void this.loadFiles(m.message.channel_id);
         if (m.t === 'New' && m.message.channel_id === this.channelId && document.visibilityState === 'visible') this.conn?.send({ t: 'Read', channel_id: m.message.channel_id, message_id: m.message.id });
         else if (m.t === 'New') for (const c of this.channels()) if (c.id === m.message.channel_id) c.unread++;
         break;
+      }
       case 'Edited':
         this.put(m.message);
         break;

@@ -45,7 +45,10 @@ pub async fn layer(axum::extract::State(c): axum::extract::State<Cors>, req: Req
         h.append(header::VARY, HeaderValue::from_static("Origin"));
         if preflight {
             h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, PUT, DELETE, OPTIONS"));
-            h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("authorization, content-type"));
+            // `x-koko-name` is the file name on an upload, and a browser refuses the whole request when a header is not
+            // listed here - the upload failed in a real browser with "Request header field x-koko-name is not allowed by
+            // Access-Control-Allow-Headers" while the same request worked from a client that does not do CORS.
+            h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("authorization, content-type, x-koko-name"));
             h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
         }
     }
