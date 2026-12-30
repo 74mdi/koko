@@ -217,7 +217,6 @@ jobs:
             SIMCTL_CHILD_KOKO_SIM_OPEN=1 \
             SIMCTL_CHILD_KOKO_SIM_NO_ASK=1 \
             SIMCTL_CHILD_KOKO_SIM_DRAFT="half a thought for general" \
-            SIMCTL_CHILD_KOKO_SIM_REFUSE=1 \
               xcrun simctl launch "$udid" app.koko.ios
             for i in $(seq 12); do
               sleep 5
@@ -256,22 +255,29 @@ jobs:
           # D: after the return to the first channel, the words that were never sent are still in the composer.
           sleep 55
           xcrun simctl io "$udid" screenshot ios-simulator.png
-          # E: end the session for real. Deleting the rows is what a logout does to them, and it is the only way to
-          # make the app meet a refusal it did not ask for. The app then sends a frame on the token it still holds; if
-          # the server refuses that as auth, the core signs out with the sentence and the next frame carries it. If it
-          # does not, the frame shows that too and the trace says what the send returned - which is worth knowing
-          # either way, and is why this is a frame and not a claim.
+          # E: end the session for real. Deleting the rows is what a logout does to them.
           sqlite3 -cmd '.timeout 2000' sim.db "delete from sessions where user_id=(select id from users where username='alice')"
           echo "alice sessions after the revocation: $(alice_sessions)"
-          sleep 45
-          xcrun simctl io "$udid" screenshot ios-refused.png
-          echo "--- the app's own account of the revocation"
-          container=$(xcrun simctl get_app_container "$udid" app.koko.ios data || true)
-          [ -n "${container:-}" ] && [ -f "$container/Documents/sim-trace.log" ] && tail -20 "$container/Documents/sim-trace.log" || true
+          # E2: the socket the app opened before the revocation keeps working, because the server only looks a token
+          # up at hello. The run of 12:01 proved that the hard way: after the revocation the app sent a message and it
+          # went through, three messages became four, and the trace said "send returned ok". So a revocation does not
+          # reach a client that is already connected - it only bites when the client connects again. Dropping the
+          # server and bringing it back is what makes the app reconnect, and that is the moment the server looks the
+          # token up, finds nothing, and refuses it as auth. The frame after it either carries the sentence or shows
+          # what actually happens, and the hello lines in the server log say which.
           # The socket has to be seen to matter: kill the server under the running app and photograph what it says.
           pkill -f 'koko-server' || true
           sleep 8
           xcrun simctl io "$udid" screenshot ios-offline.png
+          KOKO_HTTP_LOG=1 KOKO_DB=$PWD/sim.db KOKO_BIND=127.0.0.1:8080 ./target/release/koko-server >> server.log 2>&1 &
+          echo $! > server.pid
+          sleep 35
+          xcrun simctl io "$udid" screenshot ios-refused.png
+          echo "--- what the server said to the reconnecting client"
+          grep -E 'ws hello|auth:' server.log | tail -8 || true
+          echo "--- the app's own account of the revocation"
+          container=$(xcrun simctl get_app_container "$udid" app.koko.ios data || true)
+          [ -n "${container:-}" ] && [ -f "$container/Documents/sim-trace.log" ] && tail -20 "$container/Documents/sim-trace.log" || true
           # What the app did, in its own words: which screen was pushed, what the draft store held, how many
           # messages the chat had. A frame says what a screen looked like; when a frame and the code disagree this
           # says which screen it was.
