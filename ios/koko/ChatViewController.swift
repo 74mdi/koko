@@ -453,6 +453,11 @@ final class MessageCell: UITableViewCell {
             fileLabel.trailingAnchor.constraint(equalTo: fileBox.trailingAnchor, constant: -6),
         ])
         pictureView.contentMode = .scaleAspectFit
+        // The image view's own intrinsic size is the image's pixel size, and at required priority it beat the height
+        // constraint: the frame showed a 240x160 picture drawn 445 points tall, so the cap was never applied. These two
+        // let the constraint win.
+        pictureView.setContentHuggingPriority(.defaultLow, for: .vertical)
+        pictureView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         pictureView.clipsToBounds = true
         pictureView.layer.cornerRadius = 4
         pictureView.isHidden = true
