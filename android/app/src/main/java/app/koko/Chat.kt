@@ -252,11 +252,11 @@ private fun MessageItem(
 /// lost; anything else stays a card. The bytes come from the client core, which fetches them once and tells the
 /// channel when they land - while they are on their way this is still the card, which is honest rather than a blank.
 @Composable
-internal fun AttachmentView(a: FfiAttachment, path: String?) {
+internal fun AttachmentView(a: FfiAttachment, path: String?, onOpen: ((String, String) -> Unit)? = null) {
     // A picture is a picture, but it must not take away what the card did: the whole file is still one tap away, and
     // the name and size stay on screen. A card that cannot be opened was never useful; now both can.
     val ctx = LocalContext.current
-    val open = { if (path != null) openFile(ctx, path, a.mime) }
+    val open = { if (path != null) (onOpen ?: { p, m -> openFile(ctx, p, m) })(path, a.mime) }
     // The two branches carry their own tags so a test can prove which one was taken without depending on a decode:
     // Robolectric decodes to a stand-in, and "the picture node exists" would otherwise be a claim about the decoder.
     if (a.mime.startsWith("image/") && path != null) {
