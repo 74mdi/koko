@@ -36,19 +36,21 @@ class AttachmentViewUiTest {
 
     @Test fun anImageWithItsBytesHereIsDrawnAsAPicture() {
         rule.setContent { KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) { AttachmentView(file("koko-mark.png", "image/png"), realFile()) } }
-        rule.onNodeWithTag("picture").assertIsDisplayed()
+        rule.onNodeWithTag("attachment-picture").assertIsDisplayed()
         // Nothing the card said is lost: the name and the size are still on screen under the picture.
         rule.onNodeWithText("koko-mark.png · 74 B").assertIsDisplayed()
     }
 
     @Test fun anImageWhoseBytesAreStillComingStaysACard() {
         rule.setContent { KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) { AttachmentView(file("koko-mark.png", "image/png"), null) } }
+        rule.onNodeWithTag("attachment-card").assertIsDisplayed()
         rule.onNodeWithText("koko-mark.png").assertIsDisplayed()
         rule.onNodeWithText("74 B").assertIsDisplayed()
     }
 
     @Test fun aFileThatIsNotAnImageStaysACard() {
         rule.setContent { KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) { AttachmentView(file("notes.pdf", "application/pdf"), realFile()) } }
+        rule.onNodeWithTag("attachment-card").assertIsDisplayed()
         rule.onNodeWithText("notes.pdf").assertIsDisplayed()
         rule.onNodeWithText("74 B").assertIsDisplayed()
     }

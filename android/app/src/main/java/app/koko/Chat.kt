@@ -252,7 +252,13 @@ private fun MessageItem(
 /// channel when they land - while they are on their way this is still the card, which is honest rather than a blank.
 @Composable
 internal fun AttachmentView(a: FfiAttachment, path: String?) {
-    if (a.mime.startsWith("image/") && path != null) Picture(a, path) else FileCard(a)
+    // The two branches carry their own tags so a test can prove which one was taken without depending on a decode:
+    // Robolectric decodes to a stand-in, and "the picture node exists" would otherwise be a claim about the decoder.
+    if (a.mime.startsWith("image/") && path != null) {
+        Box(Modifier.testTag("attachment-picture")) { Picture(a, path) }
+    } else {
+        Box(Modifier.testTag("attachment-card")) { FileCard(a) }
+    }
 }
 
 @Composable
