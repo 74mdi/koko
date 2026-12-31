@@ -161,7 +161,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: koko-apk, path: android/app/build/outputs/apk/**/*.apk }
   ios-ipa:
-    if: github.ref_type == 'tag'
+    # After the macOS desktop build, not beside it. This account gets one macOS machine at a time, so two jobs that
+    # want one at the same moment is a job that sits in the queue and is abandoned - which is what happened to
+    # desktop-macos on v4.3.51 (cancelled with no steps while the IPA job held the machine) and again to a hand
+    # dispatched attach that never started. Ordering them costs the desktop build's three minutes and removes the
+    # queue position that gets thrown away. `always()` so that a desktop build which never got a machine does not
+    # take the IPA down with it.
+    needs: [desktop-macos]
+    if: always() && github.ref_type == 'tag'
     uses: ./.github/workflows/ios.yml
   windows7:
     if: github.ref_type == 'tag'
