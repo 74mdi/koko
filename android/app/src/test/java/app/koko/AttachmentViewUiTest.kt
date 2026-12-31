@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import app.koko.design.KokoTheme
 import app.koko.design.ShapeName
 import app.koko.design.ThemeName
@@ -46,6 +47,32 @@ class AttachmentViewUiTest {
         rule.onNodeWithTag("attachment-card").assertIsDisplayed()
         rule.onNodeWithText("koko-mark.png").assertIsDisplayed()
         rule.onNodeWithText("74 B").assertIsDisplayed()
+    }
+
+    @Test fun aTapOnThePictureReachesTheOpener() {
+        // One question, one test: does a click land on the composable and reach the callback. Whether the callback can
+        // then build an intent the provider accepts is the next test, and a single assertion on a started activity
+        // could only have told us "something in that chain broke", which is what the first attempt did.
+        var opened: Pair<String, String>? = null
+        val path = realFile()
+        rule.setContent {
+            KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) {
+                AttachmentView(file("koko-mark.png", "image/png"), path) { p, m -> opened = p to m }
+            }
+        }
+        rule.onNodeWithTag("attachment-picture").performClick()
+        org.junit.Assert.assertEquals(path to "image/png", opened)
+    }
+
+    @Test fun aTapOnACardWhoseBytesAreNotHereDoesNothing() {
+        var opened: Pair<String, String>? = null
+        rule.setContent {
+            KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) {
+                AttachmentView(file("koko-mark.png", "image/png"), null) { p, m -> opened = p to m }
+            }
+        }
+        rule.onNodeWithTag("attachment-card").performClick()
+        org.junit.Assert.assertNull(opened)
     }
 
     @Test fun theIntentThatOpensAFileCarriesItsTypeAndReadPermission() {
