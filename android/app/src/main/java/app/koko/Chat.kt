@@ -266,15 +266,19 @@ internal fun AttachmentView(a: FfiAttachment, path: String?) {
     }
 }
 
+/// The intent that hands a file to a viewer: the provider's content:// URI, the file's own type, and read permission
+/// for this one file. Pulled out so it can be tested without a device - the tap that calls it still needs one.
+internal fun viewIntent(uri: android.net.Uri, mime: String): android.content.Intent =
+    android.content.Intent(android.content.Intent.ACTION_VIEW)
+        .setDataAndType(uri, mime.ifEmpty { "*/*" })
+        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+
 /// Hand a message's file to whatever can open it. The bytes are in the app's private storage, so the viewer gets a
 /// content:// URI from the provider the updater already uses, with read permission for this one file.
 internal fun openFile(ctx: android.content.Context, path: String, mime: String) {
     try {
         val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${'$'}{ctx.packageName}.updates", java.io.File(path))
-        val i = android.content.Intent(android.content.Intent.ACTION_VIEW)
-            .setDataAndType(uri, mime.ifEmpty { "*/*" })
-            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(i)
+        ctx.startActivity(viewIntent(uri, mime))
     } catch (e: Exception) {
         // No viewer, or the provider refused: say so rather than doing nothing.
         android.widget.Toast.makeText(ctx, "couldn't open this file", android.widget.Toast.LENGTH_SHORT).show()
