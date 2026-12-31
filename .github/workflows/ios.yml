@@ -70,6 +70,7 @@ jobs:
           plutil -extract CFBundleIcons xml1 -o - "$app/Info.plist" | grep -q AppIcon
       - name: ad-hoc sign with the application-identifier entitlement
         run: |
+          set -euo pipefail
           brew install ldid
           app=ios/build/Build/Products/Release-iphoneos/koko.app
           ldid -Sios/entitlements.plist "$app/koko"
