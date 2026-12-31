@@ -43,3 +43,23 @@ machine. A web page cannot start with the computer, and the browser updates itse
   while the desktop named both. Fixed in the web's own note.
 - Everything else that differs is either a platform difference that should stay, or a capability the web does not have
   for a reason the code can show (the push payload).
+
+## The unread divider, in one sentence
+
+Where a channel opens with messages the reader has not seen, all four clients draw a line above the first message
+that was unread when it opened, and that position is captured once - never recomputed as messages arrive, or the line
+walks down the channel under a reader sitting above it.
+
+When the unread count is at or past the number of messages the client has loaded, **every loaded message is unread and
+the line belongs above the first loaded row**. Not nothing: the case where someone has been away longest is the case
+the line is for.
+
+How each client stands, as of this writing:
+
+- Desktop: `place_unread` computes `len.saturating_sub(unread_count)`, which lands on row 0. Correct.
+- iOS: `ChatViewController` has an explicit `at <= 0` branch for "every message here is unread". Correct.
+- Web: `firstUnread` used to return null when the count exceeded the page. Fixed.
+- Android: `buildRows` computed the right index and then required `i > 0` to draw it. Fixed.
+
+Each client carries its own fixture for the at-or-past-the-page case, because one test against a shared sentence
+checks the sentence on one client and leaves the other three unexamined.

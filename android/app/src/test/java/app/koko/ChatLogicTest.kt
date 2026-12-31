@@ -61,6 +61,15 @@ class ChatLogicTest {
         assertEquals(listOf(false, false, false, false, true, false), rows.map { it.unreadHere })
     }
 
+    /// The case the line exists for: someone has been away longer than the page that was loaded. Every message here is
+    /// unread, so the line belongs above the first one - not nowhere, which is what the old `i > 0` guard produced.
+    @Test fun unreadAtOrPastTheListPutsTheLineOnTheFirstRow() {
+        val day = 86_400_000L
+        val list = listOf(msg(1, "a", 10 * day), msg(2, "a", 10 * day + 1000), msg(3, "a", 10 * day + 2000))
+        assertEquals(listOf(true, false, false), buildRows(list, 3, ZoneOffset.UTC, LocalDate.ofEpochDay(12)).map { it.unreadHere })
+        assertEquals(listOf(true, false, false), buildRows(list, 40, ZoneOffset.UTC, LocalDate.ofEpochDay(12)).map { it.unreadHere })
+    }
+
     @Test fun unsentMessagesStayInTheDay() {
         val rows = buildRows(listOf(msg(1, "a", 5 * 86_400_000L), msg(-1, "a", 0)), 0, ZoneOffset.UTC, LocalDate.ofEpochDay(5))
         assertNull(rows[1].day)

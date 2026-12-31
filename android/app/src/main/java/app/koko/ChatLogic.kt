@@ -97,7 +97,11 @@ fun buildRows(list: List<FfiMessage>, unread: Int, zone: ZoneId, today: LocalDat
     return list.mapIndexed { i, m ->
         val prev = list.getOrNull(i - 1)
         val newDay = m.id > 0 && (prev == null || dayOf(prev.created, zone) != dayOf(m.created, zone))
-        val divider = i == firstUnread && i > 0
+        // No `i > 0` here. With nothing unread firstUnread is the list size, which no index equals, so the comparison
+        // already fails on its own; the only way it reaches 0 is when the unread count is at or past what is loaded,
+        // and that is exactly the case the line is for. The guard switched the line off in the worst case and read as
+        // if it were protecting something.
+        val divider = i == firstUnread
         MsgRow(m, if (newDay) dayLabel(dayOf(m.created, zone), today) else null, divider)
     }
 }
