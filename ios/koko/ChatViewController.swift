@@ -70,6 +70,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // frame unchanged). A reload always runs on screen with real bounds.
         if let at = ProcessInfo.processInfo.environment["KOKO_SIM_SCROLL_AT"].flatMap(Double.init) {
             simScrollAfter = SimTrace.startedAt.addingTimeInterval(at)
+            // A tick, not a single shot: the reload path covers a list that is rebuilt, and this covers a screen
+            // that sits still past the deadline with no reload to hang the scroll on. Either one fires, whichever
+            // comes first, and both only act when this screen is actually on display.
+            simScrollTick = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
+                guard let self else { t.invalidate(); return }
+                guard let due = self.simScrollAfter, Date() >= due else { return }
+                guard self.view.window != nil, !self.messages.isEmpty else { return }
+                t.invalidate()
+                self.simScrollAfter = nil
+                let y = max(0, self.table.contentSize.height - self.table.bounds.height)
+                self.table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                SimTrace.note("scrolled to the newest message: \(self.messages.count) rows, offset \(Int(y)), by tick")
+            }
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {
             Drafts.seeded = true
@@ -240,6 +253,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     #if DEBUG
     /// When the simulator job wants the list at the newest message; nil once it has happened.
     private var simScrollAfter: Date?
+    private var simScrollTick: Timer?
     #endif
 
     func reload() {
