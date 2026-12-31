@@ -174,3 +174,7 @@ button.mention:hover{text-decoration:underline}
 .crash h1{font-size:18px;margin:0}
 .crash p{margin:0;color:var(--muted,inherit);word-break:break-word}
 .crash button{border:1px solid currentColor;background:none;color:inherit;padding:8px 14px;border-radius:0;font:inherit;cursor:pointer}
+
+/* Where the reader had got to when the channel was opened. The desktop, Android and iOS all draw this; the web did not. */
+.unread-line { display: flex; align-items: center; gap: var(--s2); margin: var(--s2) 0; color: var(--accent); font-size: var(--t-xs); }
+.unread-line::before, .unread-line::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: 0.45; }
