@@ -1,6 +1,6 @@
 import { PUBLIC_SERVER_URL } from '$env/static/public';
 import { migrateLocalStorage } from './legacy';
-import { ui, adopt, setPusher, isDefault } from './ui.svelte';
+import { ui, adopt, setPusher, isDefault, saveState } from './ui.svelte';
 import { Api, ApiError, serverBase, wsUrl } from './api';
 import type { LinkState } from './connection';
 import { startLink, type Link } from './link';
@@ -187,7 +187,12 @@ class Store {
   }
 
   async refresh(): Promise<void> {
-    setPusher((u) => void this.api.appearancePut(u).catch(() => {}));
+    setPusher((u) => {
+      void this.api.appearancePut(u).then(
+        () => { saveState.failed = false; },
+        () => { saveState.failed = true; },
+      );
+    });
     void this.syncAppearance();
     const s = await this.api.state();
     this.data = s;
