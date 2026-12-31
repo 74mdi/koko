@@ -266,6 +266,23 @@ class Store {
     return undefined;
   }
 
+  /// The signed URL for one file, fetched now if it is not held yet. `fileUrl` starts a fetch and returns undefined,
+  /// which is right for drawing - a picture appears when its link arrives - but wrong for a press: a card whose link
+  /// never arrived could not be pressed at all, and nothing said why. This one waits, and a press gets an answer.
+  async fetchUrl(messageId: number): Promise<string | null> {
+    const have = this.fileUrls[messageId];
+    if (have) return have;
+    try {
+      const r = await this.api.attachmentUrl(messageId);
+      const base = this.base.replace(/\/+$/, '');
+      const u = r.url.startsWith('/') ? base + r.url : r.url;
+      this.fileUrls = { ...this.fileUrls, [messageId]: u };
+      return u;
+    } catch {
+      return null;
+    }
+  }
+
   async load(id: number, before?: number): Promise<void> {
     try {
       const page = await this.api.history(id, before);
