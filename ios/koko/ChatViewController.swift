@@ -234,6 +234,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         table.reloadData()
         // The line goes above the first message that was unread when the screen opened, once there is a list to put
         // it in - the cache is empty at the moment a chat opens.
+        // A marker row that points past the end of a shrunken list is the same fault from the other side: the table
+        // would ask for a section 0 with more rows than there are messages.
+        if let at = unreadAt, at > messages.count { unreadAt = nil }
         if unreadAt == nil, unreadCount > 0, !messages.isEmpty, query == nil {
             let at = messages.count - unreadCount
             if at > 0 && at < messages.count {
@@ -244,9 +247,18 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 table.tableHeaderView = newMessagesLabel()
             }
         }
+        // Scroll to the newest message, but only to a row the table actually has. This threw
+        // NSInternalInconsistencyException out of -[UITableView _contentOffsetForScrollingToRowAtIndexPath:] on a
+        // simulator when the reload arrived with a file message in it (run 52901729912): the index path was built
+        // from a section count taken before the table had taken the new data. Ask the model, clamp to the table's
+        // own count, and let a list that is still laying out settle on its own - a missing scroll is cosmetic, a
+        // thrown exception kills the app.
         let lastSection = unreadAt == nil ? 0 : 1
-        let lastRow = tableView(table, numberOfRowsInSection: lastSection) - 1
-        if lastRow >= 0 { table.scrollToRow(at: IndexPath(row: lastRow, section: lastSection), at: .bottom, animated: false) }
+        let rowsInLastSection = unreadAt == nil ? messages.count : messages.count - (unreadAt ?? 0)
+        if rowsInLastSection > 0, lastSection < table.numberOfSections {
+            let lastRow = min(rowsInLastSection, table.numberOfRows(inSection: lastSection)) - 1
+            if lastRow >= 0 { table.scrollToRow(at: IndexPath(row: lastRow, section: lastSection), at: .bottom, animated: false) }
+        }
         core.markRead(channelId: channelId)
     }
 
