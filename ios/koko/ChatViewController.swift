@@ -64,15 +64,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // frame can photograph a picture that sits below the fold when the channel opens at the top. It moves the
         // scroll view's own offset rather than an index path, because the row numbering depends on whether the
         // new-messages line is a section. Nothing in a release build reads this.
+        // The deadline is recorded here and acted on at the next reload, not from a timer: a timer fires at whatever
+        // moment it lands, including while this controller is off screen, and a scroll on a table whose bounds are
+        // stale is a scroll to nowhere - which is exactly what the first attempt at this did (no trace line, the
+        // frame unchanged). A reload always runs on screen with real bounds.
         if let at = ProcessInfo.processInfo.environment["KOKO_SIM_SCROLL_AT"].flatMap(Double.init) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
-                guard let self, !self.messages.isEmpty else { return }
-                let y = max(0, self.table.contentSize.height - self.table.bounds.height)
-                self.table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-                #if DEBUG
-                SimTrace.note("scrolled to the newest message at +\(Int(at))s")
-                #endif
-            }
+            simScrollAfter = Date().addingTimeInterval(at)
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {
             Drafts.seeded = true
@@ -240,6 +237,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         Core.shared.run({ try $0.syncFiles(channelId: ch) }, done: { [weak self] _ in self?.reload() })
     }
 
+    #if DEBUG
+    /// When the simulator job wants the list at the newest message; nil once it has happened.
+    private var simScrollAfter: Date?
+    #endif
+
     func reload() {
         guard let core = Core.shared.core else { return }
         // Oldest first, by id, the way Android does it: the core hands back newest-first, and the chat read
@@ -261,6 +263,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         SimTrace.note("chat reload id=\(channelId) messages=\(messages.count)")
         #endif
         table.reloadData()
+        #if DEBUG
+        // Debug builds only: the simulator job asks for the list to be at the newest message after a deadline, so a
+        // frame can photograph a picture that sits below the fold when the channel opens at the top.
+        if let due = simScrollAfter, Date() >= due, !messages.isEmpty {
+            simScrollAfter = nil
+            let y = max(0, table.contentSize.height - table.bounds.height)
+            table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+            SimTrace.note("scrolled to the newest message: \(messages.count) rows, offset \(Int(y))")
+        }
+        #endif
         // The line goes above the first message that was unread when the screen opened, once there is a list to put
         // it in - the cache is empty at the moment a chat opens.
         // The line follows the message it was put above, so a reload that inserts rows above it moves the line down
