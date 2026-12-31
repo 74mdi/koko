@@ -271,12 +271,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 table.tableHeaderView = newMessagesLabel()
             }
         }
-        // Scroll to the newest message, but only to a row the table actually has. This threw
-        // NSInternalInconsistencyException out of -[UITableView _contentOffsetForScrollingToRowAtIndexPath:] on a
-        // simulator when the reload arrived with a file message in it (run 52901729912): the index path was built
-        // from a section count taken before the table had taken the new data. Ask the model, clamp to the table's
-        // own count, and let a list that is still laying out settle on its own - a missing scroll is cosmetic, a
-        // thrown exception kills the app.
+        // Put the reader back where they were, or follow the newest message if that is where they were already.
         if wasAtBottom {
             scrollToNewest()
         } else if let id = anchorId, let i = messages.firstIndex(where: { $0.id == id }) {
