@@ -77,11 +77,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 guard let self else { t.invalidate(); return }
                 guard let due = self.simScrollAfter, Date() >= due else { return }
                 guard self.view.window != nil, !self.messages.isEmpty else { return }
-                t.invalidate()
-                self.simScrollAfter = nil
-                let y = max(0, self.table.contentSize.height - self.table.bounds.height)
-                self.table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-                SimTrace.note("scrolled to the newest message: \(self.messages.count) rows, offset \(Int(y)), by tick")
+                if !self.simScrolled {
+                    self.simScrolled = true
+                    let y = max(0, self.table.contentSize.height - self.table.bounds.height)
+                    self.table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                    SimTrace.note("scrolled to the newest message: \(self.messages.count) rows, offset \(Int(y)), by tick")
+                }
+                // What the table actually shows, every couple of seconds, so a capture can assert on the picture
+                // instead of on the fact that some code ran. The first version of this proved only the latter: the
+                // trace said the scroll happened and the frame still showed the top of the channel.
+                let top = self.table.indexPathsForVisibleRows?.sorted().first
+                let row = top.map { $0.section == 0 ? $0.row : (self.unreadAt ?? 0) + $0.row }
+                let id = row.flatMap { $0 >= 0 && $0 < self.messages.count ? self.messages[$0].id : nil }
+                SimTrace.note("view: offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count)")
             }
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {
@@ -254,6 +262,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// When the simulator job wants the list at the newest message; nil once it has happened.
     private var simScrollAfter: Date?
     private var simScrollTick: Timer?
+    private var simScrolled = false
     #endif
 
     func reload() {

@@ -335,7 +335,24 @@ jobs:
             exit 1
           fi
           grep 'scrolled to the newest message:' "$trace" | tail -1
+          # What the table itself says it is showing, at the moment before the capture. A scroll line proves code
+          # ran; this proves the list is not still at the top - which is what the frame has to show.
+          view=$(grep 'view: offset=' "$trace" | tail -1 || true)
+          echo "the table at capture time: ${view:-<no view line>}"
+          offset=$(printf '%s' "$view" | sed -n 's/.*offset=\([0-9]*\).*/\1/p')
+          toprow=$(printf '%s' "$view" | sed -n 's/.*topRow=\([0-9]*\).*/\1/p')
+          if [ -z "${offset:-}" ] || [ "${offset:-0}" -le 0 ] || [ -z "${toprow:-}" ] || [ "${toprow:-0}" -le 0 ]; then
+            echo "::error::the list is still at the top at capture time (offset=${offset:-?} topRow=${toprow:-?}), so a frame here would show the first message and prove nothing about a picture below the fold"
+            exit 1
+          fi
           xcrun simctl io "$udid" screenshot ios-picture-big.png
+          # And the symptom check, which needs no reasoning about which explanation was true: a scroll that changed the
+          # offset but not the picture is indistinguishable from no scroll at all.
+          if cmp -s ios-picture-big.png ios-simulator.png; then
+            echo "::error::the big-picture frame is byte-identical to the top-of-channel frame, so it shows the top of the channel whatever the trace says"
+            rm -f ios-picture-big.png
+            exit 1
+          fi
           # E: end the session for real. Deleting the rows is what a logout does to them.
           sqlite3 -cmd '.timeout 2000' sim.db "delete from sessions where user_id=(select id from users where username='alice')"
           echo "alice sessions after the revocation: $(alice_sessions)"
