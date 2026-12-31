@@ -26,3 +26,23 @@ targets:
         NSHumanReadableCopyright: "7amdi, https://7amdi.is-a.dev"
         UILaunchStoryboardName: ""
         UIApplicationSceneManifest: {}
+  kokoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [kokoTests]
+    dependencies:
+      - target: koko
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.koko.ios.tests
+        SWIFT_VERSION: "5.0"
+# The scheme names the test target, so `xcodebuild test -scheme koko` runs them. XcodeGen's automatic scheme has no
+# test action, which is how a test target can exist and never be run.
+schemes:
+  koko:
+    build:
+      targets:
+        koko: all
+    test:
+      targets:
+        - kokoTests
