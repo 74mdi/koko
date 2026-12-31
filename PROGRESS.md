@@ -18,6 +18,15 @@ platform nobody has run on.
   no signature and no provisioning profile, and `docs/ios-install.md` says what an install would take. Nothing here
   has exercised the root-swap change (9cf7882) that I can point at, and a compile is not a run.
 
+## The iOS unit tests, and the two independent reasons they never ran (2026-12-31)
+
+Nothing in `ios.yml` ever executed a unit test, and two separate faults had to be fixed before one could:
+
+1. The `kokoTests` target in `ios/project.yml` never had `SWIFT_INCLUDE_PATHS` for the generated FFI module, so the test target could not resolve `koko_ffiFFI` and every test build was cancelled.
+2. The reuse test built its fixture with `UIImage(systemName:)`, which is iOS 13 while the app targets iOS 12, so even with the include path the target could not compile.
+
+Either one alone produced the same silence, and the test step's `xcodebuild test ... | tail -60` reported `tail`'s exit status, so the job went green through both. The lesson worth keeping: fixing only the first would have produced a green job with no tests in it, and it would have been believed.
+
 ## Feature gaps, named
 
 These are missing features, not defects, and they are written down so they get planned rather than rediscovered

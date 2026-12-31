@@ -70,6 +70,7 @@ jobs:
           plutil -extract CFBundleIcons xml1 -o - "$app/Info.plist" | grep -q AppIcon
       - name: ad-hoc sign with the application-identifier entitlement
         run: |
+          set -euo pipefail
           brew install ldid
           app=ios/build/Build/Products/Release-iphoneos/koko.app
           ldid -Sios/entitlements.plist "$app/koko"
@@ -136,8 +137,11 @@ jobs:
                       print(dev["udid"]); raise SystemExit
           raise SystemExit("no iPhone simulator")')
           echo "testing on simulator $udid"
+          # pipefail, because `| tail` reports tail's status: a cancelled test build exited 0 through this line and
+          # the job went green while the log said TEST FAILED. The exit status now comes from xcodebuild.
+          set -o pipefail
           xcodebuild test -project koko.xcodeproj -scheme koko -sdk iphonesimulator \
-            -destination "id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+            -destination "id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -60
       - name: a server for it to sign in to
         run: |
           set -eu
@@ -192,6 +196,53 @@ jobs:
           cargo run --quiet --bin seed -p koko-client-core -- http://127.0.0.1:8080 bob password123 random \
             "elsewhere"
           echo "server up with a channel and three messages from bob"
+          # Four messages the frame can be read against, built so each of them can be seen to be right or wrong:
+          # a picture whose bytes are here (the picture branch), a plain line right after it (so scrolling makes a
+          # recycled row configure over a cell that still holds a picture - the only way the clearing is exercised),
+          # a file that is not an image (stays a card), and a file whose bytes are absent (the "not here yet" card).
+          python3 - <<'SEEDPIC'
+          import sqlite3, zlib, struct, hashlib, os, time
+          def png(w, h):
+              raw = bytearray()
+              for y in range(h):
+                  raw.append(0)
+                  for x in range(w):
+                      raw += bytes((x * 255 // w, y * 255 // h, 200))
+              def chunk(t, d):
+                  return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+              return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                      + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
+          db = sqlite3.connect("sim.db")
+          cid = db.execute("select id from channels where name='general'").fetchone()[0]
+          bob = db.execute("select id from users where username='bob'").fetchone()[0]
+          now = int(time.time() * 1000)
+          def say(text, ms_ago=0):
+              cur = db.execute("insert into messages(channel_id,author_id,client_id,content,created,deleted) values(?,?,?,?,?,0)",
+                               (cid, bob, "seed-%d" % (now + ms_ago), text, now + ms_ago))
+              return cur.lastrowid
+          def attach(mid, name, mime, data):
+              sha = hashlib.sha256(data).hexdigest() if data else "0" * 64
+              if data:
+                  os.makedirs("files", exist_ok=True)
+                  open(os.path.join("files", sha), "wb").write(data)
+              db.execute("insert into attachments(message_id,name,mime,size,sha256,created) values(?,?,?,?,?,?)",
+                         (mid, name, mime, len(data) if data else 74, sha, now))
+          pic = say("this one is a picture")
+          attach(pic, "koko-mark.png", "image/png", png(240, 160))
+          say("a plain line right after the picture", 1)
+          doc = say("this one is a file", 2)
+          attach(doc, "notes.pdf", "application/pdf", b"%PDF-1.4\n%seed\n")
+          gone = say("this one's bytes are not here", 3)
+          attach(gone, "missing.png", "image/png", None)
+          # A picture bigger than the cap, so the frame shows what a large image does rather than only a small one.
+          big = say("this one is a big picture", 4)
+          # tall on purpose: at a 359-point row this wants ~1077 points of height, so a 240-point draw
+          # proves the cap; a 1200x800 image would come out at ~239.5 either way
+          attach(big, "koko-big.png", "image/png", png(400, 1200))
+          db.commit()
+          print("seeded picture", pic, "text", pic + 1, "file", doc, "missing-bytes", gone)
+          SEEDPIC
+          echo "server up with bob's lines, a picture, a plain line after it, a file and a file whose bytes are absent"
       - name: run it and take a picture of what comes up
         run: |
           set -eu
