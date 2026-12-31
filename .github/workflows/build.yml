@@ -82,8 +82,14 @@ jobs:
         with: { name: koko-desktop-windows, path: target/release/koko-client.exe }
   # Its own job, not a leg of a matrix. As a matrix leg, one cancelled macOS runner failed the whole desktop
   # job that the packaging and release jobs needed, so an unavailable runner cost the entire release - twice.
+  #
+  # It no longer runs in the release path by default. This account has one macOS machine shared with the iPhone job,
+  # so the job was cancelled in the queue for v4.3.60 and v4.3.63, and a cancelled job makes the run's conclusion
+  # "failure" - which stops that conclusion answering the only question it exists to answer, whether the release is
+  # complete. The macOS client is now built by `attach-macos-late.yml` on a schedule, which is a late file rather
+  # than a red run. Set the repository variable KOKO_MACOS_IN_RELEASE=1 to build it here again.
   desktop-macos:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && vars.KOKO_MACOS_IN_RELEASE == '1'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
