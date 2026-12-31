@@ -330,8 +330,20 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let rtl = !m.deleted && isRtl(text: m.content)
         cell.body.textAlignment = rtl ? .right : .left
         cell.author.textAlignment = rtl ? .right : .left
+        cell.clearFile()
         if let a = Core.shared.core?.attachment(messageId: m.id) {
-            cell.showFile(a.name, bytes: a.size, background: p.surface2, color: p.ink2)
+            let filePath = Core.shared.core?.attachmentPath(messageId: m.id)
+            var drewPicture = false
+            if a.mime.hasPrefix("image/"), let fp = filePath, let img = UIImage(contentsOfFile: fp) {
+                cell.showPicture(img, name: a.name, bytes: a.size, color: p.ink2)
+                drewPicture = true
+            }
+            if !drewPicture {
+                cell.showFile(a.name, bytes: a.size, background: p.surface2, color: p.ink2)
+            }
+            if let fp = filePath {
+                cell.onOpenFile = { [weak self] in self?.openAttachment(fp) }
+            }
         }
         if let id = m.replyTo, let q = messages.first(where: { $0.id == id }) {
             cell.showQuote("\(q.author)  \(q.content.split(separator: "\n").first.map(String.init) ?? "")", background: p.surface2, color: p.ink2) { [weak self] in
@@ -341,6 +353,21 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         }
         cell.selectionStyle = .none
         return cell
+    }
+
+    /// The whole file, one tap away from the picture or the card. A preview when the system has one for that type,
+    /// and the share sheet when it does not - either way the file is reachable, which the card alone never made it.
+    private var docPreview: UIDocumentInteractionController?
+
+    func openAttachment(_ path: String) {
+        let url = URL(fileURLWithPath: path)
+        let d = UIDocumentInteractionController(url: url)
+        docPreview = d
+        if !d.presentPreview(animated: true) {
+            let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            share.popoverPresentationController?.sourceView = view
+            present(share, animated: true)
+        }
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -386,7 +413,10 @@ final class MessageCell: UITableViewCell {
     private let quoteLabel = UILabel()
     private let fileBox = UIView()
     private let fileLabel = UILabel()
+    private let pictureView = UIImageView()
     private var onQuote: (() -> Void)?
+    /// Called when the picture or the card is tapped: the whole file is one tap away, the way it is on Android now.
+    var onOpenFile: (() -> Void)?
 
     init() {
         super.init(style: .default, reuseIdentifier: nil)
@@ -417,7 +447,13 @@ final class MessageCell: UITableViewCell {
             fileLabel.leadingAnchor.constraint(equalTo: fileBox.leadingAnchor, constant: 6),
             fileLabel.trailingAnchor.constraint(equalTo: fileBox.trailingAnchor, constant: -6),
         ])
-        let stack = UIStackView(arrangedSubviews: [author, quoteBox, body, fileBox])
+        pictureView.contentMode = .scaleAspectFit
+        pictureView.clipsToBounds = true
+        pictureView.layer.cornerRadius = 4
+        pictureView.isHidden = true
+        pictureView.isUserInteractionEnabled = true
+        pictureView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(fileTapped)))
+        let stack = UIStackView(arrangedSubviews: [author, quoteBox, body, pictureView, fileBox])
         stack.axis = .vertical
         stack.alignment = .leading
         stack.spacing = 2
@@ -429,6 +465,8 @@ final class MessageCell: UITableViewCell {
             stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
             body.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            pictureView.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            pictureView.heightAnchor.constraint(lessThanOrEqualToConstant: 240),
         ])
     }
 
@@ -450,6 +488,27 @@ final class MessageCell: UITableViewCell {
         fileBox.backgroundColor = background
         fileBox.isHidden = false
     }
+
+    /// A picture on a message: the picture itself, with its name and size under it so nothing the card said is lost.
+    /// The card stays the fallback for a file that is not an image, for bytes that have not arrived, and for a decode
+    /// that fails - a card is honest, a blank space is not.
+    func showPicture(_ image: UIImage, name: String, bytes: Int64, color: UIColor) {
+        pictureView.image = image
+        pictureView.isHidden = false
+        fileLabel.text = "\(name)  \(Self.humanSize(bytes))"
+        fileLabel.textColor = color
+        fileBox.isHidden = false
+    }
+
+    /// Nothing on this row carries a file: the row is reused, so both have to be cleared.
+    func clearFile() {
+        pictureView.isHidden = true
+        pictureView.image = nil
+        fileBox.isHidden = true
+        onOpenFile = nil
+    }
+
+    @objc private func fileTapped() { onOpenFile?() }
 
     static func humanSize(_ n: Int64) -> String {
         if n < 1024 { return "\(n) B" }
