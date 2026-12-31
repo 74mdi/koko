@@ -1,0 +1,68 @@
+name: attach-macos-late
+
+# The macOS runner on this account is one machine shared with the iPhone job, so the desktop-macos job is sometimes
+# cancelled in the queue before it starts - v4.3.60 and v4.3.63 both shipped without `koko-client-macos` for that
+# reason. A cancelled job is a late file, not a missing one: this workflow looks for the newest release that does not
+# have the macOS client and asks build.yml for it through `attach_macos_to`, which builds it on a tag and attaches it
+# with its sums line. It runs on a schedule and does nothing when there is nothing to attach, so the payload arrives
+# whenever a runner is finally handed out rather than depending on someone remembering.
+on:
+  schedule:
+    - cron: "23,53 * * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to attach the macOS client to (leave empty for the newest release that lacks it)"
+        required: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: attach-macos-late
+  cancel-in-progress: false
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: find a release whose macOS client never arrived
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WANTED: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="$WANTED"
+          if [ -z "$tag" ]; then
+            # The newest few releases, newest first: a release is only worth a late build while it is the one people
+            # are installing. Older tags are left alone on purpose.
+            tag=$(gh release list --repo "$REPO" --limit 3 --json tagName --jq '.[0].tagName')
+          fi
+          echo "looking at $tag"
+          has=$(gh release view "$tag" --repo "$REPO" --json assets --jq '[.assets[].name] | index("koko-client-macos") // "missing"')
+          if [ "$has" != "missing" ]; then
+            echo "$tag already has koko-client-macos; nothing to do"
+            exit 0
+          fi
+          # One attach at a time: a dispatch that is still queued or running is the work this would repeat.
+          busy=$(gh run list --repo "$REPO" --workflow build.yml --limit 20 \
+                   --json status,event,createdAt --jq '[.[] | select(.status == "in_progress" or .status == "queued")] | length')
+          echo "build.yml runs queued or running: $busy"
+          if [ "$busy" != "0" ]; then
+            echo "a build.yml run is already in flight; it owns the macOS queue right now"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: ask build.yml for the macOS client, on that tag
+        if: steps.find.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh workflow run build.yml --repo "$REPO" --ref "$TAG" -f attach_macos_to="$TAG"
+          echo "asked build.yml to attach the macOS client to $TAG; the file and its sums line land when a runner is handed out"
