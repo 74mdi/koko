@@ -69,7 +69,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // stale is a scroll to nowhere - which is exactly what the first attempt at this did (no trace line, the
         // frame unchanged). A reload always runs on screen with real bounds.
         if let at = ProcessInfo.processInfo.environment["KOKO_SIM_SCROLL_AT"].flatMap(Double.init) {
-            simScrollAfter = Date().addingTimeInterval(at)
+            simScrollAfter = SimTrace.startedAt.addingTimeInterval(at)
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {
             Drafts.seeded = true
@@ -617,6 +617,11 @@ final class MessageCell: UITableViewCell {
 /// when a frame and the code disagree this says which screen it was, what the draft held, and how many messages the
 /// chat had. Debug builds only - a release build carries none of this.
 enum SimTrace {
+    /// When this process started, so a deadline can be measured from launch rather than from whenever a particular
+    /// chat screen happened to be created. The first attempt measured it from the screen's own init and the deadline
+    /// moved every time the harness changed channels - the screen on display at the deadline was a new one, and the
+    /// scroll never ran.
+    static let startedAt = Date()
     static var url: URL {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return d.appendingPathComponent("sim-trace.log")
