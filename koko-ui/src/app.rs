@@ -2762,7 +2762,11 @@ impl App {
         let mut facts = Column::new().spacing(SPACE_1).padding([0.0, SPACE_3]);
         match &self.member_info {
             Some(Ok(i)) => {
-                facts = facts.push(fact("status", if i.online { "online".into() } else { "offline".into() })).push(fact("role", i.role.clone())).push(fact("joined server", ymd(i.joined))).push(fact("account created", ymd(i.account_created))).push(fact("messages here", i.messages.to_string()));
+                // The card printed the status it read when it opened, while the member list beside it drew the live
+                // one - two answers to the same question in one window. The live value wins; the snapshot is only
+                // what the server said at the moment the card opened.
+                let live = if i.username == me { self.online } else { self.core.user_online(&i.username) };
+                facts = facts.push(fact("status", if live { "online".into() } else { "offline".into() })).push(fact("role", i.role.clone())).push(fact("joined server", ymd(i.joined))).push(fact("account created", ymd(i.account_created))).push(fact("messages here", i.messages.to_string()));
             }
             Some(Err(e)) => facts = facts.push(text(format!("could not load: {e}")).size(TEXT_SM).color(p.danger)),
             None => facts = facts.push(text("loading").size(TEXT_SM).color(p.ink3)),
