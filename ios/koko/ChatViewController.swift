@@ -64,10 +64,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // frame can photograph a picture that sits below the fold when the channel opens at the top. It moves the
         // scroll view's own offset rather than an index path, because the row numbering depends on whether the
         // new-messages line is a section. Nothing in a release build reads this.
-        // The deadline is recorded here and acted on at the next reload, not from a timer: a timer fires at whatever
-        // moment it lands, including while this controller is off screen, and a scroll on a table whose bounds are
-        // stale is a scroll to nowhere - which is exactly what the first attempt at this did (no trace line, the
-        // frame unchanged). A reload always runs on screen with real bounds.
+        // Everything below is inside `#if DEBUG` and inside a check for the launch variable, so a release build does
+        // not compile it and a debug build without KOKO_SIM_SCROLL_AT never starts the timer. That gating is the only
+        // thing standing between this and a re-assert loop that would drag a person back to the bottom every two
+        // seconds while they read history - so it stays a launch-variable-only path, never a default.
+        //
+        // The deadline is acted on twice: at the next reload (on screen, with real bounds) and on a two-second tick
+        // (for a screen that sits still past the deadline with no reload to hang the scroll on). The first attempt
+        // used a single timer with no reload path and fired while the controller was off screen; the trace had no
+        // line at all, which is how that was told apart from a scroll that ran and was undone.
         if let at = ProcessInfo.processInfo.environment["KOKO_SIM_SCROLL_AT"].flatMap(Double.init) {
             simScrollAfter = SimTrace.startedAt.addingTimeInterval(at)
             // A tick, not a single shot: the reload path covers a list that is rebuilt, and this covers a screen
