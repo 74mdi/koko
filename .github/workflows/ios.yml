@@ -282,6 +282,7 @@ jobs:
             SIMCTL_CHILD_KOKO_SIM_OPEN=1 \
             SIMCTL_CHILD_KOKO_SIM_NO_ASK=1 \
             SIMCTL_CHILD_KOKO_SIM_DRAFT="half a thought for general" \
+            SIMCTL_CHILD_KOKO_SIM_SCROLL_AT=255 \
               xcrun simctl launch "$udid" app.koko.ios
             for i in $(seq 12); do
               sleep 5
@@ -320,6 +321,10 @@ jobs:
           # D: after the return to the first channel, the words that were never sent are still in the composer.
           sleep 55
           xcrun simctl io "$udid" screenshot ios-simulator.png
+          # D2: twenty seconds later the app has scrolled itself to the newest message, which is where the 400x1200
+          # picture lives - the case a frame from the top of the channel can never show, because it is below the fold.
+          sleep 20
+          xcrun simctl io "$udid" screenshot ios-picture-big.png
           # E: end the session for real. Deleting the rows is what a logout does to them.
           sqlite3 -cmd '.timeout 2000' sim.db "delete from sessions where user_id=(select id from users where username='alice')"
           echo "alice sessions after the revocation: $(alice_sessions)"

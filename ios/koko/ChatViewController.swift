@@ -60,6 +60,20 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // trip to another channel and back. It goes through the same handler a keystroke does. Nothing in a release
         // build reads this.
         #if DEBUG
+        // Debug builds only: the simulator job asks the list to scroll to the newest message at a chosen moment, so a
+        // frame can photograph a picture that sits below the fold when the channel opens at the top. It moves the
+        // scroll view's own offset rather than an index path, because the row numbering depends on whether the
+        // new-messages line is a section. Nothing in a release build reads this.
+        if let at = ProcessInfo.processInfo.environment["KOKO_SIM_SCROLL_AT"].flatMap(Double.init) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
+                guard let self, !self.messages.isEmpty else { return }
+                let y = max(0, self.table.contentSize.height - self.table.bounds.height)
+                self.table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                #if DEBUG
+                SimTrace.note("scrolled to the newest message at +\(Int(at))s")
+                #endif
+            }
+        }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {
             Drafts.seeded = true
             input.text = words
