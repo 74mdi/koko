@@ -192,9 +192,10 @@ jobs:
           cargo run --quiet --bin seed -p koko-client-core -- http://127.0.0.1:8080 bob password123 random \
             "elsewhere"
           echo "server up with a channel and three messages from bob"
-          # A message that carries a picture, so the frame can photograph the picture and not just a card. The server
-          # keeps attachments in the attachments table with the bytes on disk under their sha256, so the seed writes
-          # both: the row the channel's file list reads, and the bytes the download route serves.
+          # Four messages the frame can be read against, built so each of them can be seen to be right or wrong:
+          # a picture whose bytes are here (the picture branch), a plain line right after it (so scrolling makes a
+          # recycled row configure over a cell that still holds a picture - the only way the clearing is exercised),
+          # a file that is not an image (stays a card), and a file whose bytes are absent (the "not here yet" card).
           python3 - <<'SEEDPIC'
           import sqlite3, zlib, struct, hashlib, os, time
           def png(w, h):
@@ -207,19 +208,32 @@ jobs:
                   return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
               return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
                       + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
-          data = png(240, 160)
-          sha = hashlib.sha256(data).hexdigest()
-          os.makedirs("files", exist_ok=True)
-          open(os.path.join("files", sha), "wb").write(data)
           db = sqlite3.connect("sim.db")
           cid = db.execute("select id from channels where name='general'").fetchone()[0]
-          mid = db.execute("select max(id) from messages where channel_id=?", (cid,)).fetchone()[0]
-          db.execute("insert into attachments(message_id,name,mime,size,sha256,created) values(?,?,?,?,?,?)",
-                     (mid, "koko-mark.png", "image/png", len(data), sha, int(time.time() * 1000)))
+          bob = db.execute("select id from users where username='bob'").fetchone()[0]
+          now = int(time.time() * 1000)
+          def say(text, ms_ago=0):
+              cur = db.execute("insert into messages(channel_id,author_id,client_id,content,created,deleted) values(?,?,?,?,?,0)",
+                               (cid, bob, "seed-%d" % (now + ms_ago), text, now + ms_ago))
+              return cur.lastrowid
+          def attach(mid, name, mime, data):
+              sha = hashlib.sha256(data).hexdigest() if data else "0" * 64
+              if data:
+                  os.makedirs("files", exist_ok=True)
+                  open(os.path.join("files", sha), "wb").write(data)
+              db.execute("insert into attachments(message_id,name,mime,size,sha256,created) values(?,?,?,?,?,?)",
+                         (mid, name, mime, len(data) if data else 74, sha, now))
+          pic = say("this one is a picture")
+          attach(pic, "koko-mark.png", "image/png", png(240, 160))
+          say("a plain line right after the picture", 1)
+          doc = say("this one is a file", 2)
+          attach(doc, "notes.pdf", "application/pdf", b"%PDF-1.4\n%seed\n")
+          gone = say("this one's bytes are not here", 3)
+          attach(gone, "missing.png", "image/png", None)
           db.commit()
-          print("seeded a picture on message", mid, "sha", sha)
+          print("seeded picture", pic, "text", pic + 1, "file", doc, "missing-bytes", gone)
           SEEDPIC
-          echo "server up with a channel, three messages from bob and a picture"
+          echo "server up with bob's lines, a picture, a plain line after it, a file and a file whose bytes are absent"
       - name: run it and take a picture of what comes up
         run: |
           set -eu
