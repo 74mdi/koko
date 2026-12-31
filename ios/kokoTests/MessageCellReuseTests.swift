@@ -7,7 +7,11 @@ import XCTest
 final class MessageCellReuseTests: XCTestCase {
     func testAPictureDoesNotSurviveIntoTheNextMessage() {
         let cell = MessageCell()
-        let image = UIImage(systemName: "star") ?? UIImage()
+        // Drawn rather than taken from a symbol: UIImage(systemName:) needs iOS 13 and this app targets iOS 12,
+        // so the test target could not compile with it and the whole suite was cancelled before it ran.
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 160)).image { ctx in
+            UIColor.systemBlue.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 240, height: 160))
+        }
         cell.showPicture(image, name: "koko-mark.png", bytes: 74, color: .white)
         XCTAssertFalse(cell.pictureIsHidden, "the picture should be showing for the message that has one")
         XCTAssertNotNil(cell.pictureImage)
