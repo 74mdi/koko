@@ -81,11 +81,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 // came to assert on code that ran rather than on the picture.
                 guard let due = self.simScrollAfter, Date() >= due else { return }
                 guard self.view.window != nil, !self.messages.isEmpty else { return }
-                if !self.simScrolled {
-                    self.simScrolled = true
-                    let y = max(0, self.table.contentSize.height - self.table.bounds.height)
+                // Re-assert the bottom on every tick rather than once: a reload between the scroll and the capture
+                // puts the list back where the reader was, and the capture has to find it where the frame claims.
+                let y = max(0, self.table.contentSize.height - self.table.bounds.height)
+                if abs(self.table.contentOffset.y - y) > 1 {
                     self.table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-                    SimTrace.note("scrolled to the newest message: \(self.messages.count) rows, offset \(Int(y)), by tick")
+                    if !self.simScrolled {
+                        self.simScrolled = true
+                        SimTrace.note("scrolled to the newest message: \(self.messages.count) rows, offset \(Int(y)), by tick")
+                    }
                 }
                 // What the table actually shows, every couple of seconds, so a capture can assert on the picture
                 // instead of on the fact that some code ran. The first version of this proved only the latter: the
@@ -295,9 +299,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // frame can photograph a picture that sits below the fold when the channel opens at the top.
         if let due = simScrollAfter, Date() >= due, !messages.isEmpty, !simScrolled {
             simScrolled = true
-            let y = max(0, table.contentSize.height - table.bounds.height)
-            table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-            SimTrace.note("scrolled to the newest message: \(messages.count) rows, offset \(Int(y))")
+            // After the layout pass, not inside it: a setContentOffset during a reload is clamped back to the top by
+            // the layout that follows it, which is what the trace showed - the scroll at offset 294 and, three
+            // milliseconds later, the table at -6 with the first message on top.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.table.layoutIfNeeded()
+                let y = max(0, self.table.contentSize.height - self.table.bounds.height)
+                self.table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                SimTrace.note("scrolled to the newest message: \(self.messages.count) rows, offset \(Int(y))")
+            }
         }
         #endif
         // The line goes above the first message that was unread when the screen opened, once there is a list to put
