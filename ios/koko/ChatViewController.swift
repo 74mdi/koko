@@ -75,6 +75,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             // comes first, and both only act when this screen is actually on display.
             simScrollTick = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
                 guard let self else { t.invalidate(); return }
+                // The deadline is not cleared when the scroll happens: the tick keeps running afterwards so the
+                // table can report what it is showing at the moment of a capture. The first version cleared it and
+                // the reporting died with it - the trace had a scroll line and no view line, which is how a capture
+                // came to assert on code that ran rather than on the picture.
                 guard let due = self.simScrollAfter, Date() >= due else { return }
                 guard self.view.window != nil, !self.messages.isEmpty else { return }
                 if !self.simScrolled {
@@ -289,8 +293,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         #if DEBUG
         // Debug builds only: the simulator job asks for the list to be at the newest message after a deadline, so a
         // frame can photograph a picture that sits below the fold when the channel opens at the top.
-        if let due = simScrollAfter, Date() >= due, !messages.isEmpty {
-            simScrollAfter = nil
+        if let due = simScrollAfter, Date() >= due, !messages.isEmpty, !simScrolled {
+            simScrolled = true
             let y = max(0, table.contentSize.height - table.bounds.height)
             table.setContentOffset(CGPoint(x: 0, y: y), animated: false)
             SimTrace.note("scrolled to the newest message: \(messages.count) rows, offset \(Int(y))")
