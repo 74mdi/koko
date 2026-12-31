@@ -510,6 +510,11 @@ final class MessageCell: UITableViewCell {
 
     @objc private func fileTapped() { onOpenFile?() }
 
+    /// What the row is showing, for the tests that check a reused cell does not keep the last message's picture.
+    var pictureIsHidden: Bool { pictureView.isHidden }
+    var pictureImage: UIImage? { pictureView.image }
+    var cardIsHidden: Bool { fileBox.isHidden }
+
     static func humanSize(_ n: Int64) -> String {
         if n < 1024 { return "\(n) B" }
         if n < 1024 * 1024 { return "\(n / 1024) KB" }
