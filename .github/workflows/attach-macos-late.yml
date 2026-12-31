@@ -45,16 +45,32 @@ jobs:
           has=$(gh release view "$tag" --repo "$REPO" --json assets --jq '[.assets[].name] | index("koko-client-macos") // "missing"')
           if [ "$has" != "missing" ]; then
             echo "$tag already has koko-client-macos; nothing to do"
+            { echo "### attach-macos-late: nothing to do"
+              echo "- newest release: \`$tag\`"
+              echo "- \`koko-client-macos\`: present"
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # One attach at a time: a dispatch that is still queued or running is the work this would repeat.
-          busy=$(gh run list --repo "$REPO" --workflow build.yml --limit 20 \
-                   --json status,event,createdAt --jq '[.[] | select(.status == "in_progress" or .status == "queued")] | length')
-          echo "build.yml runs queued or running: $busy"
+          # Only its own kind of work counts as busy. Skipping while *any* build.yml run is queued would silence
+          # this on exactly the busy days it exists for - the queue is contended precisely when other builds are
+          # running. What must not happen is two attaches for the same tag, so that is what is looked for.
+          busy=$(gh run list --repo "$REPO" --workflow build.yml --limit 40 --json status,displayTitle \
+                   --jq '[.[] | select((.status == "in_progress" or .status == "queued") and (.displayTitle | test("attach_macos_to")))] | length')
+          echo "attach runs queued or running: $busy"
           if [ "$busy" != "0" ]; then
-            echo "a build.yml run is already in flight; it owns the macOS queue right now"
+            echo "an attach is already queued or running; not adding a second one for $tag"
+            { echo "### attach-macos-late: waiting"
+              echo "- newest release: \`$tag\`"
+              echo "- \`koko-client-macos\`: missing"
+              echo "- stopped because an attach run is already queued or running ($busy)"
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          { echo "### attach-macos-late: dispatching"
+            echo "- newest release: \`$tag\`"
+            echo "- \`koko-client-macos\`: missing"
+            echo "- asking build.yml for it with attach_macos_to=$tag"
+          } >> "$GITHUB_STEP_SUMMARY"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: ask build.yml for the macOS client, on that tag
         if: steps.find.outputs.tag != ''
