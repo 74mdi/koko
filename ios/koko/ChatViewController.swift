@@ -14,6 +14,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// Where the person had got to: the index of the first message that was unread when this chat opened. Opening
     /// marks the channel read, so it is taken before that, and it only stands for the opening load.
     private var unreadAt: Int?
+    /// The message the "new messages" line sits above. Kept by id because the list changes under the index: a
+    /// reload that shifts rows must move the line with its message, and a line whose message is gone must go, not
+    /// be dropped because its number is now out of range - dropping it marks messages read that nobody read.
+    private var unreadMarkerId: Int64?
     private var unreadCount = 0
     private var gone = false
     private var tableBottomInput = NSLayoutConstraint()
@@ -226,6 +230,17 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         guard let core = Core.shared.core else { return }
         // Oldest first, by id, the way Android does it: the core hands back newest-first, and the chat read
         // newest-first on the screen - visible only once there is more than one message in it.
+        // Where the reader is, before the list changes under them: the message at the top of the viewport and how
+        // far its top sits below the viewport's. A reload that lands on the last row because the list shrank is the
+        // list deciding what the person was reading; landing on the last row is right for a send and wrong here.
+        let visible = table.indexPathsForVisibleRows?.sorted().first
+        let anchorIndex = visible.map { $0.section == 0 ? $0.row : (unreadAt ?? 0) + $0.row }
+        let anchorId: Int64? = anchorIndex.flatMap { $0 >= 0 && $0 < messages.count ? messages[$0].id : nil }
+        let anchorDelta: CGFloat = {
+            guard let ip = visible, ip.section < table.numberOfSections, ip.row < table.numberOfRows(inSection: ip.section) else { return 0 }
+            return table.rectForRow(at: ip).minY - table.contentOffset.y
+        }()
+        let wasAtBottom = messages.isEmpty || table.contentOffset.y + table.bounds.height >= table.contentSize.height - 40
         if let q = query { messages = core.search(query: q, channelId: channelId, serverId: nil, limit: 100).sorted { $0.id < $1.id } }
         else { messages = core.cached(channelId: channelId, before: nil, limit: 100).sorted { $0.id < $1.id } }
         #if DEBUG
@@ -234,20 +249,54 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         table.reloadData()
         // The line goes above the first message that was unread when the screen opened, once there is a list to put
         // it in - the cache is empty at the moment a chat opens.
+        // The line follows the message it was put above. If that message is still here the line moves with it; only
+        // when it is genuinely gone does the line go with it, because a marker that is merely out of range still
+        // stands for messages nobody has read.
+        if unreadAt != nil {
+            if let id = unreadMarkerId, let i = messages.firstIndex(where: { $0.id == id }) {
+                unreadAt = i
+            } else {
+                unreadAt = nil
+                unreadMarkerId = nil
+            }
+        }
         if unreadAt == nil, unreadCount > 0, !messages.isEmpty, query == nil {
             let at = messages.count - unreadCount
             if at > 0 && at < messages.count {
                 unreadAt = at
+                unreadMarkerId = messages[at].id
             } else if at <= 0 {
                 // Every message here is unread: the line belongs above the first one, where a section header cannot
                 // go, so it is the table's own header.
                 table.tableHeaderView = newMessagesLabel()
             }
         }
-        let lastSection = unreadAt == nil ? 0 : 1
-        let lastRow = tableView(table, numberOfRowsInSection: lastSection) - 1
-        if lastRow >= 0 { table.scrollToRow(at: IndexPath(row: lastRow, section: lastSection), at: .bottom, animated: false) }
+        // Put the reader back where they were, or follow the newest message if that is where they were already.
+        if wasAtBottom {
+            scrollToNewest()
+        } else if let id = anchorId, let i = messages.firstIndex(where: { $0.id == id }) {
+            let section = unreadAt != nil && i >= (unreadAt ?? 0) ? 1 : 0
+            let row = section == 0 ? i : i - (unreadAt ?? 0)
+            if section < table.numberOfSections, row >= 0, row < table.numberOfRows(inSection: section) {
+                table.scrollToRow(at: IndexPath(row: row, section: section), at: .top, animated: false)
+                table.contentOffset.y = max(0, table.contentOffset.y - anchorDelta)
+            }
+        }
         core.markRead(channelId: channelId)
+    }
+
+    /// Scrolls to the newest message, and only to a row the table actually has. This threw
+    /// NSInternalInconsistencyException out of -[UITableView _contentOffsetForScrollingToRowAtIndexPath:] on a
+    /// simulator when the reload arrived with a file message in it (run 52901729912): the index path was built from a
+    /// section count taken before the table had taken the new data. Ask the model, clamp to the table's own count,
+    /// and do nothing when there is nothing to land on - a missing scroll is cosmetic, a thrown exception kills the app.
+    private func scrollToNewest() {
+        let lastSection = unreadAt == nil ? 0 : 1
+        let rowsInLastSection = unreadAt == nil ? messages.count : messages.count - (unreadAt ?? 0)
+        guard rowsInLastSection > 0, lastSection < table.numberOfSections else { return }
+        let lastRow = min(rowsInLastSection, table.numberOfRows(inSection: lastSection)) - 1
+        guard lastRow >= 0 else { return }
+        table.scrollToRow(at: IndexPath(row: lastRow, section: lastSection), at: .bottom, animated: false)
     }
 
     private func newMessagesLabel() -> UILabel {
