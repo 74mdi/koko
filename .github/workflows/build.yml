@@ -591,8 +591,32 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -eu
+          # "Already attached" is not "nothing to do": the page can still say the IPA is pending, and the sums can
+          # still lack its line. v4.3.63 shipped exactly that - the file on the release, the body telling the reader
+          # to re-run the build, and the sums covering thirteen of fifteen - because this branch exited before the
+          # pending line was cleared. Clear it and cover it, then stop.
           if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'koko-unsigned.ipa'; then
-            echo "the release already carries koko-unsigned.ipa; nothing to do"
+            echo "the release already carries koko-unsigned.ipa; making the page and the sums agree with it"
+            scripts/release-pending.sh clear "$TAG" koko-unsigned.ipa || true
+            mkdir -p sums
+            if gh release download "$TAG" --pattern SHA256SUMS --dir sums; then
+              if ! grep -q '  koko-unsigned.ipa$' sums/SHA256SUMS; then
+                hash=$(gh release view "$TAG" --json assets \
+                         --jq '.assets[] | select(.name == "koko-unsigned.ipa") | .digest' | sed 's/^sha256://')
+                if [ -z "$hash" ] || [ "$hash" = "null" ]; then
+                  echo "::error::the release does not report a sha256 digest for koko-unsigned.ipa, so its sums line cannot be written from the published file; not guessing one"
+                  exit 1
+                fi
+                printf '%s  %s\n' "$hash" "koko-unsigned.ipa" >> sums/SHA256SUMS
+                echo "SHA256SUMS gains the IPA line:"
+                tail -1 sums/SHA256SUMS
+                scripts/release-sums.sh replace "$TAG" sums/SHA256SUMS
+              else
+                echo "the sums already cover koko-unsigned.ipa"
+              fi
+            else
+              echo "::warning::$TAG has no SHA256SUMS at all, so there is nothing to add a line to"
+            fi
             exit 0
           fi
           gh run download "$GITHUB_RUN_ID" -n koko-ipa-unsigned -D ipa
