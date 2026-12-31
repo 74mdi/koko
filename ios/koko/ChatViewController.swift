@@ -230,17 +230,17 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         guard let core = Core.shared.core else { return }
         // Oldest first, by id, the way Android does it: the core hands back newest-first, and the chat read
         // newest-first on the screen - visible only once there is more than one message in it.
-        // Where the reader is, before the list changes under them: the message at the top of the viewport and how
-        // far its top sits below the viewport's. A reload that lands on the last row because the list shrank is the
-        // list deciding what the person was reading; landing on the last row is right for a send and wrong here.
+        // Where the person is, before the list changes under them. The row is turned into a message id here and the
+        // decision about what to do with it is ChatScrollPlan's, which is tested without a table.
         let visible = table.indexPathsForVisibleRows?.sorted().first
-        let anchorIndex = visible.map { $0.section == 0 ? $0.row : (unreadAt ?? 0) + $0.row }
-        let anchorId: Int64? = anchorIndex.flatMap { $0 >= 0 && $0 < messages.count ? messages[$0].id : nil }
-        let anchorDelta: CGFloat = {
-            guard let ip = visible, ip.section < table.numberOfSections, ip.row < table.numberOfRows(inSection: ip.section) else { return 0 }
-            return table.rectForRow(at: ip).minY - table.contentOffset.y
-        }()
-        let wasAtBottom = messages.isEmpty || table.contentOffset.y + table.bounds.height >= table.contentSize.height - 40
+        let topIndex = visible.map { $0.section == 0 ? $0.row : (unreadAt ?? 0) + $0.row }
+        let topId: Int64? = topIndex.flatMap { $0 >= 0 && $0 < messages.count ? messages[$0].id : nil }
+        let topOffset = visible.flatMap { ip -> Double? in
+            guard ip.section < table.numberOfSections, ip.row < table.numberOfRows(inSection: ip.section) else { return nil }
+            return Double(table.rectForRow(at: ip).minY - table.contentOffset.y)
+        } ?? 0
+        // A threshold, not an equality: a list that shifts by a point must not stop a send from following the newest.
+        let atBottom = messages.isEmpty || table.contentOffset.y + table.bounds.height >= table.contentSize.height - 40
         if let q = query { messages = core.search(query: q, channelId: channelId, serverId: nil, limit: 100).sorted { $0.id < $1.id } }
         else { messages = core.cached(channelId: channelId, before: nil, limit: 100).sorted { $0.id < $1.id } }
         #if DEBUG
@@ -249,9 +249,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         table.reloadData()
         // The line goes above the first message that was unread when the screen opened, once there is a list to put
         // it in - the cache is empty at the moment a chat opens.
-        // The line follows the message it was put above. If that message is still here the line moves with it; only
-        // when it is genuinely gone does the line go with it, because a marker that is merely out of range still
-        // stands for messages nobody has read.
+        // The line follows the message it was put above, so a reload that inserts rows above it moves the line down
+        // with its message - that is right, not a bug: the line means "everything below here is new", and the
+        // message below it has not changed. Only when that message is genuinely gone does the line go with it; a
+        // marker that is merely out of range still stands for messages nobody has read.
         if unreadAt != nil {
             if let id = unreadMarkerId, let i = messages.firstIndex(where: { $0.id == id }) {
                 unreadAt = i
@@ -271,32 +272,18 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 table.tableHeaderView = newMessagesLabel()
             }
         }
-        // Put the reader back where they were, or follow the newest message if that is where they were already.
-        if wasAtBottom {
-            scrollToNewest()
-        } else if let id = anchorId, let i = messages.firstIndex(where: { $0.id == id }) {
-            let section = unreadAt != nil && i >= (unreadAt ?? 0) ? 1 : 0
-            let row = section == 0 ? i : i - (unreadAt ?? 0)
-            if section < table.numberOfSections, row >= 0, row < table.numberOfRows(inSection: section) {
-                table.scrollToRow(at: IndexPath(row: row, section: section), at: .top, animated: false)
-                table.contentOffset.y = max(0, table.contentOffset.y - anchorDelta)
+        let plan = ChatScrollPlan.plan(ids: messages.map { $0.id }, markerRow: unreadAt,
+                                       reader: .init(topId: topId, topOffset: topOffset, atBottom: atBottom))
+        // A row is still checked against the table before it is used: the plan speaks for the model, and the table is
+        // the thing that throws when it is asked for a row it does not have.
+        if let t = plan.target, t.section < table.numberOfSections, t.row < table.numberOfRows(inSection: t.section) {
+            table.scrollToRow(at: IndexPath(row: t.row, section: t.section),
+                              at: plan.position == .bottom ? .bottom : .top, animated: false)
+            if plan.offsetShift != 0 {
+                table.contentOffset.y = max(0, table.contentOffset.y + CGFloat(plan.offsetShift))
             }
         }
         core.markRead(channelId: channelId)
-    }
-
-    /// Scrolls to the newest message, and only to a row the table actually has. This threw
-    /// NSInternalInconsistencyException out of -[UITableView _contentOffsetForScrollingToRowAtIndexPath:] on a
-    /// simulator when the reload arrived with a file message in it (run 52901729912): the index path was built from a
-    /// section count taken before the table had taken the new data. Ask the model, clamp to the table's own count,
-    /// and do nothing when there is nothing to land on - a missing scroll is cosmetic, a thrown exception kills the app.
-    private func scrollToNewest() {
-        let lastSection = unreadAt == nil ? 0 : 1
-        let rowsInLastSection = unreadAt == nil ? messages.count : messages.count - (unreadAt ?? 0)
-        guard rowsInLastSection > 0, lastSection < table.numberOfSections else { return }
-        let lastRow = min(rowsInLastSection, table.numberOfRows(inSection: lastSection)) - 1
-        guard lastRow >= 0 else { return }
-        table.scrollToRow(at: IndexPath(row: lastRow, section: lastSection), at: .bottom, animated: false)
     }
 
     private func newMessagesLabel() -> UILabel {
