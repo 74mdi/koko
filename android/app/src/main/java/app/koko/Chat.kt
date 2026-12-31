@@ -15,6 +15,14 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -121,7 +129,7 @@ fun ChatScreen(m: Model, onMenu: (() -> Unit)?) {
                 items(rows, key = { it.msg.clientId.ifEmpty { it.msg.id.toString() } }) { r ->
                     val mention = r.msg.author != me && !r.msg.deleted && mentionsMe(r.msg.content, me)
                     SwipeToReply(r.msg.deleted.not(), { m.editing = null; m.reply = r.msg }) {
-                        MessageItem(r, rows, me, !(m.dmMode && r.msg.author == me), mention, known, r.msg.author in admins, gutter, whoW, fs, clock, m.core.attachment(r.msg.id), onJoin = { code -> m.join(code) }, onQuote = jump,
+                        MessageItem(r, rows, me, !(m.dmMode && r.msg.author == me), mention, known, r.msg.author in admins, gutter, whoW, fs, clock, m.core.attachment(r.msg.id), m.core.attachmentPath(r.msg.id), onJoin = { code -> m.join(code) }, onQuote = jump,
                             actions = MsgActions(r.msg, me, iAmAdmin, onReply = { m.editing = null; m.reply = r.msg }, onEdit = { m.reply = null; m.editing = r.msg }, onDelete = { m.delete(r.msg) }))
                     }
                 }
@@ -182,7 +190,7 @@ private fun Typing(who: String?) {
 @Composable
 private fun MessageItem(
     r: MsgRow, all: List<MsgRow>, me: String, showAuthor: Boolean, mention: Boolean, known: Set<String>, authorAdmin: Boolean,
-    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, file: FfiAttachment?, onJoin: (String) -> Unit, onQuote: (Long) -> Unit, actions: MsgActions,
+    gutter: Boolean, whoW: Float, fs: Float, clock: DateTimeFormatter, file: FfiAttachment?, path: String?, onJoin: (String) -> Unit, onQuote: (Long) -> Unit, actions: MsgActions,
 ) {
     var menu by remember { mutableStateOf(false) }
     val c = Koko.colors
@@ -208,7 +216,7 @@ private fun MessageItem(
             val body: @Composable () -> Unit = {
                 Column {
                     Body(msg, mine, known, authorAdmin, onJoin) { menu = true }
-                    file?.let { FileCard(it) }
+                    file?.let { AttachmentView(it, path) }
                 }
             }
             if (gutter) {
@@ -240,7 +248,69 @@ private fun MessageItem(
     }
 }
 
-/// One file on a message: its name and its size. No picture yet - see the note where this is called.
+/// A file on a message. A picture is drawn as a picture, with its name and size under it so nothing the card said is
+/// lost; anything else stays a card. The bytes come from the client core, which fetches them once and tells the
+/// channel when they land - while they are on their way this is still the card, which is honest rather than a blank.
+@Composable
+internal fun AttachmentView(a: FfiAttachment, path: String?) {
+    // A picture is a picture, but it must not take away what the card did: the whole file is still one tap away, and
+    // the name and size stay on screen. A card that cannot be opened was never useful; now both can.
+    val ctx = LocalContext.current
+    val open = { if (path != null) openFile(ctx, path, a.mime) }
+    // The two branches carry their own tags so a test can prove which one was taken without depending on a decode:
+    // Robolectric decodes to a stand-in, and "the picture node exists" would otherwise be a claim about the decoder.
+    if (a.mime.startsWith("image/") && path != null) {
+        Box(Modifier.testTag("attachment-picture").clickable(onClick = open)) { Picture(a, path) }
+    } else {
+        Box(Modifier.testTag("attachment-card").clickable(enabled = path != null, onClick = open)) { FileCard(a) }
+    }
+}
+
+/// The intent that hands a file to a viewer: the provider's content:// URI, the file's own type, and read permission
+/// for this one file. Pulled out so it can be tested without a device - the tap that calls it still needs one.
+internal fun viewIntent(uri: android.net.Uri, mime: String): android.content.Intent =
+    android.content.Intent(android.content.Intent.ACTION_VIEW)
+        .setDataAndType(uri, mime.ifEmpty { "*/*" })
+        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+
+/// Hand a message's file to whatever can open it. The bytes are in the app's private storage, so the viewer gets a
+/// content:// URI from the provider the updater already uses, with read permission for this one file.
+internal fun openFile(ctx: android.content.Context, path: String, mime: String) {
+    try {
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${'$'}{ctx.packageName}.updates", java.io.File(path))
+        ctx.startActivity(viewIntent(uri, mime))
+    } catch (e: Exception) {
+        // No viewer, or the provider refused: say so rather than doing nothing.
+        android.widget.Toast.makeText(ctx, "couldn't open this file", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+internal fun Picture(a: FfiAttachment, path: String) {
+    val c = Koko.colors
+    val bmp by produceState<android.graphics.Bitmap?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(path) }
+    }
+    Column(Modifier.padding(top = 4.dp)) {
+        val b = bmp
+        if (b != null) {
+            Image(
+                b.asImageBitmap(),
+                contentDescription = a.name,
+                modifier = Modifier.heightIn(max = 240.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).testTag("picture"),
+            )
+        } else {
+            // The fetch worked and the decode did not: say so where the picture would have been, rather than showing a
+            // card that looks like a file which was never an image.
+            Text("couldn't load this image", KokoType.xs, c.ink3, modifier = Modifier.testTag("picture-failed"))
+            FileCard(a)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text("${a.name} · ${humanSize(a.size)}", KokoType.xs, c.ink3, maxLines = 1)
+    }
+}
+
+/// One file on a message: its name and its size.
 @Composable
 internal fun FileCard(a: FfiAttachment) {
     val c = Koko.colors

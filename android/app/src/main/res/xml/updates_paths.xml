@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- The bytes the client core has already fetched. The provider is the same one the updater uses, so the
+         authority does not change; what changes is that a message's file can be handed to a viewer. -->
+    <files-path name="attachments" path="koko/files/" />
 </paths>
