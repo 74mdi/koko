@@ -1,0 +1,70 @@
+name: attach-macos-only
+
+# Builds the macOS client for a tag that is already published and attaches that one file. Nothing else is built,
+# nothing else is uploaded, and no other asset is touched.
+#
+# This exists because the only way to attach a macOS client used to be a `workflow_dispatch` of build.yml, and a
+# dispatch runs the whole release pipeline: on 2026-12-31 that rebuilt the server, the Linux and Windows clients,
+# the packages and the APK, and re-uploaded them over v4.3.63. The sums were rewritten to match, so the page stayed
+# internally consistent, but the bytes under a published tag stopped being the bytes that tag built, and anyone who
+# had already downloaded held a different file under the same name. A release is immutable once published; the only
+# thing a late job may add is the file that was missing.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to attach the macOS client to, e.g. v4.3.63"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-attach-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  attach:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p koko-client
+        env:
+          KOKO_RELEASE: ${{ inputs.tag }}
+      - name: attach it to the release and fix the sums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          cp target/release/koko-client koko-client-macos
+          # Refuse to replace an asset that is already there: this job exists to add a missing file, and a
+          # second run must not silently swap the bytes under a published name.
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'koko-client-macos'; then
+            echo "::error::$TAG already carries koko-client-macos; this job only adds a missing file and will not replace one"
+            exit 1
+          fi
+          gh release upload "$TAG" koko-client-macos
+          mkdir sums
+          if gh release download "$TAG" --pattern SHA256SUMS --dir sums; then
+            hash=$(sha256sum koko-client-macos | cut -d' ' -f1)
+            awk -v line="$hash  koko-client-macos" '
+              $0 ~ /  koko-client-macos$/ { print line; seen = 1; next }
+              { print }
+              END { if (!seen) print line }
+            ' "sums/SHA256SUMS" > sums/SHA256SUMS.new
+            echo "SHA256SUMS diff for $TAG (nothing but the macOS line may appear here):"
+            diff -u "sums/SHA256SUMS" sums/SHA256SUMS.new || true
+            mv sums/SHA256SUMS.new sums/SHA256SUMS
+            gh release upload "$TAG" sums/SHA256SUMS --clobber
+          else
+            sha256sum koko-client-macos > SHA256SUMS
+            gh release upload "$TAG" SHA256SUMS --clobber
+          fi
+          scripts/release-pending.sh clear "$TAG" koko-client-macos || true
+          echo "SHA256SUMS on $TAG now reads:"
+          cat sums/SHA256SUMS 2>/dev/null || cat SHA256SUMS

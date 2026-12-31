@@ -88,5 +88,7 @@ jobs:
           TAG: ${{ steps.find.outputs.tag }}
         run: |
           set -euo pipefail
-          gh workflow run build.yml --repo "$REPO" --ref "$TAG" -f attach_macos_to="$TAG"
-          echo "asked build.yml to attach the macOS client to $TAG; the file and its sums line land when a runner is handed out"
+          # attach-macos-only, not build.yml: a dispatch of build.yml runs the whole release pipeline and
+          # re-uploads every asset over a published tag. This one builds the single binary and attaches it.
+          gh workflow run attach-macos-only.yml --repo "$REPO" --ref main -f tag="$TAG"
+          echo "asked attach-macos-only for the macOS client on $TAG; the file and its sums line land when a runner is handed out"
