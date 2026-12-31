@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.LazyColumn
@@ -252,12 +253,31 @@ private fun MessageItem(
 /// channel when they land - while they are on their way this is still the card, which is honest rather than a blank.
 @Composable
 internal fun AttachmentView(a: FfiAttachment, path: String?) {
+    // A picture is a picture, but it must not take away what the card did: the whole file is still one tap away, and
+    // the name and size stay on screen. A card that cannot be opened was never useful; now both can.
+    val ctx = LocalContext.current
+    val open = { if (path != null) openFile(ctx, path, a.mime) }
     // The two branches carry their own tags so a test can prove which one was taken without depending on a decode:
     // Robolectric decodes to a stand-in, and "the picture node exists" would otherwise be a claim about the decoder.
     if (a.mime.startsWith("image/") && path != null) {
-        Box(Modifier.testTag("attachment-picture")) { Picture(a, path) }
+        Box(Modifier.testTag("attachment-picture").clickable(onClick = open)) { Picture(a, path) }
     } else {
-        Box(Modifier.testTag("attachment-card")) { FileCard(a) }
+        Box(Modifier.testTag("attachment-card").clickable(enabled = path != null, onClick = open)) { FileCard(a) }
+    }
+}
+
+/// Hand a message's file to whatever can open it. The bytes are in the app's private storage, so the viewer gets a
+/// content:// URI from the provider the updater already uses, with read permission for this one file.
+internal fun openFile(ctx: android.content.Context, path: String, mime: String) {
+    try {
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${'$'}{ctx.packageName}.updates", java.io.File(path))
+        val i = android.content.Intent(android.content.Intent.ACTION_VIEW)
+            .setDataAndType(uri, mime.ifEmpty { "*/*" })
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+    } catch (e: Exception) {
+        // No viewer, or the provider refused: say so rather than doing nothing.
+        android.widget.Toast.makeText(ctx, "couldn't open this file", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

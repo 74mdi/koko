@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import app.koko.design.KokoTheme
 import app.koko.design.ShapeName
 import app.koko.design.ThemeName
@@ -46,6 +47,20 @@ class AttachmentViewUiTest {
         rule.onNodeWithTag("attachment-card").assertIsDisplayed()
         rule.onNodeWithText("koko-mark.png").assertIsDisplayed()
         rule.onNodeWithText("74 B").assertIsDisplayed()
+    }
+
+    @Test fun tappingAPictureHandsTheWholeFileToAViewer() {
+        // The picture must not take away the card's other job: the file itself is one tap away. The bytes live in the
+        // app's private storage, so the provider has to be able to see them - which is why the file is made where the
+        // provider's configured path points, not in a temp directory.
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val dir = java.io.File(ctx.filesDir, "koko/files").apply { mkdirs() }
+        val f = java.io.File(dir, "koko-mark.png").apply { writeBytes(ByteArray(64) { it.toByte() }) }
+        rule.setContent { KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) { AttachmentView(file("koko-mark.png", "image/png"), f.absolutePath) } }
+        rule.onNodeWithTag("attachment-picture").performClick()
+        val started = org.robolectric.Shadows.shadowOf(ctx).nextStartedActivity
+        org.junit.Assert.assertEquals(android.content.Intent.ACTION_VIEW, started?.action)
+        org.junit.Assert.assertEquals("image/png", started?.type)
     }
 
     @Test fun aFileThatIsNotAnImageStaysACard() {
