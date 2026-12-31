@@ -98,7 +98,7 @@
       </div>
     </div>
 
-    <p class="note">Saved on your account so your other devices follow. Only these three choices are stored, never messages.</p>
+    <p class="note">Theme, accent and shape are saved on your account so your other devices follow. Only these three are stored, never messages. There is no motion switch here: the page follows your system's reduce-motion preference, and the desktop app keeps its own motion setting on that device.</p>
 
     <h3 class="group">Notifications</h3>
     <div class="field">
