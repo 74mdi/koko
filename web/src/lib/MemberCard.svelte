@@ -12,6 +12,15 @@
     dlg?.showModal();
     new Api(store.base, store.token).memberInfo(server, name).then((i) => (info = i), (e) => (error = e instanceof Error ? e.message : 'Could not load.'));
   });
+  // The card used to print the status it read when it opened, and then sit there: a person who came online while it
+  // was open stayed "offline" on screen, because the label outlived the moment it described. The client already
+  // receives presence, so the card reads that and falls back to the snapshot only for someone whose presence it has
+  // never been told about.
+  const status = $derived.by(() => {
+    if (name === store.me || name in store.present) return store.isOnline(name) ? 'online' : 'offline';
+    if (info) return info.online ? 'online' : 'offline';
+    return 'unknown';
+  });
   const day = (t: number) => new Date(t).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
   async function copy() {
     try {
@@ -31,7 +40,7 @@
   </header>
   {#if info}
     <dl>
-      <dt>Status</dt><dd>{info.online ? 'online' : 'offline'}</dd>
+      <dt>Status</dt><dd>{status}</dd>
       <dt>Role</dt><dd>{info.role}</dd>
       <dt>Joined</dt><dd>{day(info.joined)}</dd>
       <dt>Account</dt><dd>created {day(info.account_created)}</dd>
