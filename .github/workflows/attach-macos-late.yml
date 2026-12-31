@@ -34,7 +34,28 @@ jobs:
   attach:
     runs-on: ubuntu-latest
     steps:
+      - name: was the build that triggered this one the one that succeeded
+        id: build
+        env:
+          EVENT: ${{ github.event_name }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -eu
+          # workflow_run fires on completion whatever the conclusion. A build that failed may have left no release, or
+          # a partial one, and attaching a file to that is at best pointless and at worst makes a broken tag look
+          # published. Anything but success stops here, and says so where the run's summary is read.
+          if [ "$EVENT" = "workflow_run" ] && [ "$RESULT" != "success" ]; then
+            echo "the build concluded $RESULT, not success: not attaching anything to a tag whose build did not finish"
+            { echo "### attach-macos-late: not attaching"
+              echo "- the build that finished concluded \`$RESULT\`, not success"
+              echo "- nothing was dispatched"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "go=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "go=yes" >> "$GITHUB_OUTPUT"
       - name: find a release whose macOS client never arrived
+        if: steps.build.outputs.go == 'yes'
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
