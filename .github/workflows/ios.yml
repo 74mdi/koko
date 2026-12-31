@@ -124,6 +124,20 @@ jobs:
           set -eu
           xcodegen generate
           xcodebuild -project koko.xcodeproj -scheme koko -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: the reload's decisions, tested without a table
+        working-directory: ios
+        run: |
+          set -eu
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
+          d=json.load(sys.stdin)["devices"]
+          for runtime in sorted(d, reverse=True):
+              for dev in d[runtime]:
+                  if "iPhone" in dev["name"]:
+                      print(dev["udid"]); raise SystemExit
+          raise SystemExit("no iPhone simulator")')
+          echo "testing on simulator $udid"
+          xcodebuild test -project koko.xcodeproj -scheme koko -sdk iphonesimulator \
+            -destination "id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
       - name: a server for it to sign in to
         run: |
           set -eu
