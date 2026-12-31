@@ -136,8 +136,11 @@ jobs:
                       print(dev["udid"]); raise SystemExit
           raise SystemExit("no iPhone simulator")')
           echo "testing on simulator $udid"
+          # pipefail, because `| tail` reports tail's status: a cancelled test build exited 0 through this line and
+          # the job went green while the log said TEST FAILED. The exit status now comes from xcodebuild.
+          set -o pipefail
           xcodebuild test -project koko.xcodeproj -scheme koko -sdk iphonesimulator \
-            -destination "id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+            -destination "id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -60
       - name: a server for it to sign in to
         run: |
           set -eu

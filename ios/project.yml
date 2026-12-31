@@ -36,6 +36,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.koko.ios.tests
         SWIFT_VERSION: "5.0"
+        # The tests import the app module, which imports the generated FFI module. Without this the test target
+        # cannot resolve `koko_ffiFFI` and the whole test build is cancelled - which a piped `tail` then hid.
+        SWIFT_INCLUDE_PATHS: ["$(SRCROOT)/Generated"]
+        LIBRARY_SEARCH_PATHS: ["$(SRCROOT)/lib"]
+        OTHER_LDFLAGS: ["-lkoko_ffi"]
 # The scheme names the test target, so `xcodebuild test -scheme koko` runs them. XcodeGen's automatic scheme has no
 # test action, which is how a test target can exist and never be run.
 schemes:
