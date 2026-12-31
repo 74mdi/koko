@@ -533,6 +533,8 @@ final class MessageCell: UITableViewCell {
 
     /// What the row is showing, for the tests that check a reused cell does not keep the last message's picture.
     var pictureIsHidden: Bool { pictureView.isHidden }
+    /// The drawn height in points, for the test that checks the cap on a large image rather than trusting a photograph.
+    var pictureDrawnHeight: CGFloat { pictureView.frame.height }
     var pictureImage: UIImage? { pictureView.image }
     var cardIsHidden: Bool { fileBox.isHidden }
 
