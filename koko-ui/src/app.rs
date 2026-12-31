@@ -283,6 +283,9 @@ struct App {
     image_tick: std::cell::Cell<u64>,
     frame_log_at: std::cell::Cell<Option<Instant>>,
     notice: Option<String>,
+    /// A file the person asked to open whose bytes were not here yet. The press fetches it; when it lands this opens
+    /// it, so one press opens a file instead of one press and a notice telling them to try again.
+    pending_open: Option<i64>,
     notice_since: Option<Instant>,
 }
 
@@ -610,6 +613,7 @@ impl App {
             image_tick: std::cell::Cell::new(0),
             frame_log_at: std::cell::Cell::new(None),
             notice: None,
+            pending_open: None,
             notice_since: None,
         };
         let mut app = app;
@@ -1140,7 +1144,13 @@ impl App {
                     // A second press once the bytes are here opens it; the first press starts the download.
                     match self.core.file_path(&a) {
                         Some(path) => koko_platform::open::file(&path),
-                        None => self.notice = Some("fetching that file, try again in a moment".to_string()),
+                        None => {
+                            // The bytes are not here yet: this press starts the fetch, and the one below opens it when
+                            // they land. Saying "try again in a moment" made the person do the app's work, and the
+                            // notice then sat there after the file had already arrived.
+                            self.pending_open = Some(id);
+                            self.notice = Some(format!("fetching {}…", a.name));
+                        }
                     }
                 }
             }
@@ -1572,6 +1582,26 @@ impl App {
                 return Task::batch([self.first_channel(), self.sync_pull()]);
             }
             Event::MessagesChanged { channel_id } => {
+                // A fetch that was waiting on a press: the bytes are here now, so open what the person asked for and
+                // take the notice away. `file_path` is what starts a fetch, so it is only called here on a press that
+                // is still pending - not on every message event.
+                if let Some(id) = self.pending_open {
+                    if let Some(a) = self.core.attachment(id) {
+                        match self.core.file_path(&a) {
+                            Some(path) => {
+                                self.pending_open = None;
+                                self.notice = None;
+                                if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                                    eprintln!("open: file id={id} after the fetch, {}", path.display());
+                                }
+                                koko_platform::open::file(&path);
+                            }
+                            None => {}
+                        }
+                    } else {
+                        self.pending_open = None;
+                    }
+                }
                 if channel_id == 0 || Some(channel_id) == self.current {
                     // Only follow the newest messages while the person is at the bottom. A refresh re-reads the newest
                     // page, so doing it while someone is reading history throws their view away - which is what a
