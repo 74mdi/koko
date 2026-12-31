@@ -222,6 +222,10 @@ struct App {
     /// The first message that was unread when this channel was opened. Opening marks the channel read, so the
     /// position has to be taken at that moment; without it the list drops the person at the bottom with no way to
     /// see where they had got to. Android has drawn this line since 4.3.4 (`Divider("unread", ...)`).
+    /// Messages that arrived while the person was reading history. The list deliberately does not yank the view for
+    /// them, so it has to offer a way back: without this, "stop following the newest message" meant "never see it
+    /// again unless you scroll", which is the half of the rule that made the follow feel broken.
+    new_while_away: usize,
     unread_from: Option<i64>,
     /// How many messages were unread when the channel was opened. The list is empty at that moment - the page
     /// arrives a beat later - so the position is worked out once the messages are there.
@@ -331,6 +335,8 @@ enum Msg {
     Send,
     Select(i64),
     JumpTo(i64),
+    /// Follow the conversation again: back to the newest message, and count nothing as unseen.
+    JumpNewest,
     /// The page around a jumped-to message has loaded (0 when it failed).
     JumpLoaded(i64),
     /// The rebuilt list has had a frame to lay out; scroll to the target now.
@@ -567,6 +573,7 @@ impl App {
             input: String::new(),
             last_sent: std::collections::HashMap::new(),
             drafts: std::collections::HashMap::new(),
+            new_while_away: 0,
             unread_from: None,
             unread_count: 0,
             reply: None,
@@ -1179,6 +1186,21 @@ impl App {
                 self.reply = None;
                 self.input.clear();
             }
+            Msg::JumpNewest => {
+                if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                    eprintln!("follow: jump to newest, {} unseen while reading", self.new_while_away);
+                }
+                self.new_while_away = 0;
+                self.anchor = true;
+                // `anchor_bottom` pins the list on the next layout - the same mechanism that follows a message
+                // arriving while the person is already at the bottom. Two other landings were measured and both were
+                // worse: scrolling to the end by pixel lands on the *old* content height and leaves empty space under
+                // the last row, and reusing the reply chip's jump (which grows the window and restores a relative
+                // position) put the view at the top of the list instead. What this does land on is the end of the
+                // list with no gap; the newest row can sit right at the bottom edge, which is stated in the report.
+                self.refresh_msgs();
+                return Task::none();
+            }
             Msg::JumpTo(id) => {
                 if std::env::var_os("KOKO_FRAME_LOG").is_some() {
                     eprintln!("jump: JumpTo({id}) in_list={}", self.msgs.iter().any(|m| m.id == id));
@@ -1244,6 +1266,7 @@ impl App {
                 self.scroll_off = y;
                 // Back at the bottom: follow new messages again, and catch up on what arrived while reading.
                 if at_bottom {
+                    self.new_while_away = 0;
                     if !self.anchor {
                         self.anchor = true;
                         self.refresh_msgs();
@@ -1612,6 +1635,8 @@ impl App {
                     }
                     if self.anchor {
                         self.refresh_msgs();
+                    } else {
+                        self.new_while_away += 1;
                     }
                 }
             }
@@ -2499,6 +2524,32 @@ impl App {
             Msg::Scrolled(v.absolute_offset().y, at_bottom)
         }).height(Fill);
         let scroll = if self.anchor { scroll.anchor_bottom() } else { scroll };
+        // The other half of "do not yank the view": while messages arrive and the person is reading history, say so
+        // and offer the way back. It sits in the list's own corner, so it cannot be mistaken for a message.
+        let scroll: Element<'_, Msg> = if self.new_while_away == 0 {
+            scroll.into()
+        } else {
+            let label = if self.new_while_away == 1 { "1 new message".to_string() } else { format!("{} new messages", self.new_while_away) };
+            let pill = button(row![text(label).size(TEXT_XS).color(p.on_accent), text("\u{2193}").size(TEXT_SM).color(p.on_accent)].spacing(6).align_y(iced::Center))
+                .on_press(Msg::JumpNewest)
+                .padding([5.0, 12.0])
+                .style(move |_, st| button::Style {
+                    background: flat(if matches!(st, button::Status::Hovered | button::Status::Pressed) { mix(p.accent, p.on_accent, 0.15) } else { p.accent }),
+                    text_color: p.on_accent,
+                    border: Border { radius: 999.0.into(), ..Default::default() },
+                    ..Default::default()
+                });
+            stack![
+                scroll,
+                container(pill)
+                    .width(Fill)
+                    .height(Fill)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .align_y(iced::alignment::Vertical::Bottom)
+                    .padding(SPACE_3)
+            ]
+            .into()
+        };
         let typing: Vec<&str> = self.typing.iter().filter(|(c, u, _)| *c == ch && *u != self.me()).map(|(_, u, _)| u.as_str()).collect();
         let hint = match typing.len() {
             0 => String::new(),
