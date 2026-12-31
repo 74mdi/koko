@@ -246,12 +246,14 @@ class Store {
     this.readOpen(id);
   }
 
-  /// The id of the oldest message that was unread, from a count taken at open. Null when the page held fewer
-  /// messages than the count says were unread - the line cannot be placed honestly then, so none is drawn.
+  /// The id of the oldest message that was unread, from a count taken at open. When the count is at or past the page
+  /// that was loaded, every message here is unread and the line belongs above the first of them - which is what the
+  /// desktop (app.rs:853) and iOS (ChatViewController.swift:264) already do, and what Android's `i > 0` guard was
+  /// quietly switching off. Null only when there is nothing to mark.
   private firstUnread(id: number, n: number): number | null {
     const list = this.messages[id];
-    if (!list || n <= 0 || list.length < n) return null;
-    return list[list.length - n]?.id ?? null;
+    if (!list || list.length === 0 || n <= 0) return null;
+    return list[Math.max(0, list.length - n)]?.id ?? null;
   }
 
   private markRead(id: number): void {
