@@ -66,7 +66,7 @@ checks the sentence on one client and leaves the other three unexamined.
 
 ## Pictures, in one sentence
 
-A picture message fills the message column's width, its height is capped, and the part that does not fit is cropped evenly top and bottom - the drawn image keeps its aspect ratio, so nothing is stretched. The cap is 240 on iOS (points) and Android (dp), 260 on the web and on the desktop (pixels). Tapping the picture opens the whole file, which is what makes the crop acceptable: the picture on screen is a crop of something the person can open.
+A picture message fills the message column's width, its height is capped, and the part that does not fit is cropped evenly top and bottom - the drawn image keeps its aspect ratio, so nothing is stretched. The cap is 240 on every client - points on iOS, dp on Android, pixels on the web and the desktop - one number with one constant per client, each commented as the shared picture cap so nobody re-derives it. Tapping the picture opens the whole file, which is what makes the crop acceptable: the picture on screen is a crop of something the person can open.
 
 Every client had the other rule until 2026-12-31 - fit inside the box - which drew a portrait photo as a narrow ribbon in the middle of an otherwise empty column: an 80-point picture in a 360-point column on iOS, about 87 pixels on the web. The defect was found in an iOS frame (the 400x1200 fixture measured 240.0 points tall and 80.0 wide, aspect 0.333, which is the cap working and the fit rule failing), and the fix went to all four clients in one batch because a picture rule that differs per client is how the next person ends up with three behaviours and no rule.
 

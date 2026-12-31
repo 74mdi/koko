@@ -301,7 +301,9 @@ struct App {
 /// The picture rule all four clients share: fill the column width, cap the height, crop at the centre. These are the
 /// desktop's numbers; iOS caps at 240 points and the web at 260 pixels, and each client uses its own units.
 const COLUMN_W: f32 = 360.0;
-const PICTURE_CAP: f32 = 260.0;
+/// The shared picture cap. 240 on every client - iOS in points, Android in dp, web and desktop in pixels - so there
+/// is one number to check rather than one per surface. Do not re-derive it from a neighbouring rule.
+const PICTURE_CAP: f32 = 240.0;
 
 
 #[derive(Debug, Clone)]
