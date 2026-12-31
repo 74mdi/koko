@@ -14,7 +14,7 @@ The fix is `set -euo pipefail` at the top of the step's `run:` block, or `shell:
 
 The check mark is the one part of a CI run that cannot tell you what happened. Before a green run is accepted as proof, read its log for the line that says the tests ran - `Executed 12 tests`, the individual `Test Case '-[kokoTests ...] passed` lines, the count of files compiled - and for the absence of `TEST FAILED` or `error:`.
 
-`ios.yml` also now prints the simulator test summary, so the acceptance check is one grep: the number of executed cases has to match the number of cases in the target.
+The acceptance check is a grep of the run's log for `Executed [0-9]+ tests`, for each `Test Case '-[kokoTests ...] passed` line, and for `TEST FAILED`. The count of executed cases has to match the number of cases in the target; a summary that is missing is not a pass.
 
 ## A fixture whose two outcomes are the same number is a photograph
 
