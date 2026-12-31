@@ -1,67 +1,67 @@
 {
   "repo": "74mdi/koko",
-  "tag": "v4.3.55",
+  "tag": "v4.3.56",
   "assets": [
     {
       "kind": "apk",
       "name": "app-release.apk",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/app-release.apk",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/app-release.apk",
       "size": 5672180,
-      "sha256": "6acd6c9439c78c7a5b780aef9799ae4e7fef3957ccb31dc88350cf16c00cdea4"
+      "sha256": "8b75e5a89ef9c7758f77725785bf2ccdfed07c4781a90cac4e7cd524928ce6aa"
     },
     {
       "kind": "rpm",
       "name": "koko-0.4.0-1.x86_64.rpm",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/koko-0.4.0-1.x86_64.rpm",
-      "size": 4598637,
-      "sha256": "519cf14bb102af5270186eca816d7c2b902a5ef29936b91ce86d6d9e7b4ab2e3"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/koko-0.4.0-1.x86_64.rpm",
+      "size": 4598652,
+      "sha256": "8d0bc57f35d0e98e46b470d03b2224916081da838e5d1636c404e5b57995f143"
     },
     {
       "kind": "exe",
       "name": "koko-setup-windows-x64.exe",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/koko-setup-windows-x64.exe",
-      "size": 5423481,
-      "sha256": "32946094c98507cacbb28a0245e5f7683da8c012e7d4d25bf86968441c5e6f5d"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/koko-setup-windows-x64.exe",
+      "size": 5423498,
+      "sha256": "c378cbfe1c379f74aa668f20b9c2e9f012168d03ba47095fc29ac304f3f1b117"
     },
     {
       "kind": "ipa",
       "name": "koko-unsigned.ipa",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/koko-unsigned.ipa",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/koko-unsigned.ipa",
       "size": 18338490,
-      "sha256": "6e09a505615d14b99ae4754c3279d3b045c3708a0ddf5c522406cae05275be6f"
+      "sha256": "92fee79a4284116816a58f0f6061938ef26eddab87eedd3bd6ff31de35cd37f2"
     },
     {
       "kind": "appimage",
       "name": "koko-x86_64.AppImage",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/koko-x86_64.AppImage",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/koko-x86_64.AppImage",
       "size": 6199800,
-      "sha256": "f02b7677b7fbc94e61c3b0e3261dc8114523551a607ec4bccda48aca6d5ef683"
+      "sha256": "9ad1b8b4a45a2048ccf0e68182a4c8539145c3f6aa307c307cd66cc8a85712ac"
     },
     {
       "kind": "flatpak",
       "name": "koko-x86_64.flatpak",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/koko-x86_64.flatpak",
-      "size": 4266360,
-      "sha256": "1db1de3ef25901cbbd1b5e7ee7dfd0b88c6acacbaf17e54a428feb5e7e9cc000"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/koko-x86_64.flatpak",
+      "size": 4269832,
+      "sha256": "b3ebcde71e59beb57cdd61563caeb4f5f95cccc94f3cade54acca486de77172e"
     },
     {
       "kind": "deb",
       "name": "koko_0.4.0_amd64.deb",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/koko_0.4.0_amd64.deb",
-      "size": 4256240,
-      "sha256": "c421d28b3ed132b7e1c910ac68471422559003ff581e3b26589600176c764891"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/koko_0.4.0_amd64.deb",
+      "size": 4255784,
+      "sha256": "e48491b7928a70dafdc1b0723fe170fd9c11082ccd359095ac7ef6e50ddb2bce"
     },
     {
       "kind": "arch",
       "name": "PKGBUILD-koko",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/PKGBUILD-koko",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/PKGBUILD-koko",
       "size": 815,
       "sha256": "6e1d672989e8042e9bc8776425b512e7996a7759f0f8a10ca395e11dbfdeba0e"
     },
     {
       "kind": "arch",
       "name": "PKGBUILD-koko-bin",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.55/PKGBUILD-koko-bin",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.56/PKGBUILD-koko-bin",
       "size": 863,
       "sha256": "5489b0668df32ad2672e9e2670242d0ae0f70aea3c96993e0057208ce1c1da38"
     }
