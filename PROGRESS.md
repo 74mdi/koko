@@ -10,9 +10,13 @@ platform nobody has run on.
   (v4.3.31), the day line (v4.3.32) and the new-messages pill (v4.3.33). Frames for the last two were taken
   from the published Linux binary of each release, not from a local build.
 - **Android**: built and tested in CI; the APK ships on every release.
-- **iOS**: compiles. v4.3.32 carries a signed-unsigned IPA and a macOS desktop client; v4.3.33 lost both to
-  macOS jobs that were cancelled with no runner. **The iOS app has never run on a phone, and the root-swap
-  change (9cf7882) has never run anywhere.** A compile is not a run.
+- **iOS**: runs in a simulator, never on a phone. The nightly `ios.yml` run boots the app, signs in, opens a
+  channel and photographs it, and run 52913145256 (31 Dec) photographed the chat with a message carrying a file,
+  drawn as a card (`ios-file-card.png`). That run also found a crash: a reload with a file message in the channel
+  aborted the app out of `-[UITableView _contentOffsetForScrollingToRowAtIndexPath:]`, fixed in v4.3.52 with seven
+  tests that run under `cd ios && swift test`. **The iOS app has never run on a phone** - the published `.ipa` has
+  no signature and no provisioning profile, and `docs/ios-install.md` says what an install would take. Nothing here
+  has exercised the root-swap change (9cf7882) that I can point at, and a compile is not a run.
 
 ## Feature gaps, named
 
