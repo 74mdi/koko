@@ -2897,8 +2897,14 @@ impl App {
             .push(field("Accent color", column![ar, row![hexin, text(if bad { "use six hex digits" } else { "custom color" }).size(TEXT_XS).color(if bad { p.danger } else { p.ink3 })].spacing(SPACE_2).align_y(iced::Center)].spacing(SPACE_2).into()))
             .push(field("Button and panel shape", sr.into()))
             .push(field("Motion (this device only)", mr.into()))
-            .push(text("Theme, accent and shape are saved on your account so your other devices follow, never messages. Motion stays on this device.").size(TEXT_XS).color(p.ink3))
-
+            .push(text("Theme, accent and shape are saved on your account so your other devices follow, never messages. Motion stays on this device.").size(TEXT_XS).color(p.ink3));
+        // The account write's result used to be dropped, so the sentence above had nothing standing behind it.
+        let card = if self.ap_sync_failed {
+            card.push(text("Could not save this on your account. It applies on this device; other devices will not follow.").size(TEXT_XS).color(p.danger))
+        } else {
+            card
+        };
+        let card = card
             .push(group("Notifications", true))
             .push(field("Notify me about new messages", onoff(self.notify, Msg::SetNotify)))
             .push(field("Hide the text and sender", onoff(self.hide_text, Msg::SetHideText)))
