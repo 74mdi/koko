@@ -19,3 +19,7 @@ The acceptance check is a grep of the run's log for `Executed [0-9]+ tests`, for
 ## A fixture whose two outcomes are the same number is a photograph
 
 See `docs/fixtures.md`. The picture cap is the worked example: a 1200x800 image at a 359-point row wants 239.5 points of height, so a 240-point draw cannot tell a working cap from no cap at all. A 400x1200 image wants 1080, and 240 against 1080 is a measurement.
+
+## Test helpers are written to the app's floor, not to the newest API
+
+The iOS app targets iOS 12. A test helper that reaches for a newer API does not fail at review time - it fails the test target's build in CI, and on 2026-12-31 that looked exactly like a passing run because of the pipeline above. `UIImage(systemName:)` is iOS 13 and cost one round trip; `UIGraphicsImageRenderer` is iOS 10 and is the substitute for drawing a fixture image. The same floor applies to the app code, where `FileHandle.close()` (iOS 13) had already been replaced by a read-and-rewrite.
