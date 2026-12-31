@@ -2905,12 +2905,6 @@ impl App {
             .push(text("Notifications show the sender and the message by default, and only for channels you are not looking at. With hiding on they say \"New message\" and nothing else.").size(TEXT_XS).color(p.ink3))
             .push(group("System", true))
             .push(field("Start with the computer", onoff(self.autostart, Msg::SetAutostart)));
-        // The account write's result used to be dropped, so this line had nothing to stand on.
-        let card = if self.ap_sync_failed {
-            card.push(text("Could not save this on your account. It applies on this device; other devices will not follow.").size(TEXT_XS).color(p.danger))
-        } else {
-            card
-        };
         let card = if update::current().is_none() {
             card
         } else {
