@@ -414,6 +414,11 @@ final class MessageCell: UITableViewCell {
     private let fileBox = UIView()
     private let fileLabel = UILabel()
     private let pictureView = UIImageView()
+    /// The picture's height is worked out from its own shape and the row's width, so the image fills its view exactly
+    /// instead of being letterboxed inside a full-width one - which is what made it look centred while everything else
+    /// in the row is flush left.
+    private var pictureHeight: NSLayoutConstraint!
+    private var pictureAspect: CGFloat = 1
     private var onQuote: (() -> Void)?
     /// Called when the picture or the card is tapped: the whole file is one tap away, the way it is on Android now.
     var onOpenFile: (() -> Void)?
@@ -466,8 +471,9 @@ final class MessageCell: UITableViewCell {
             stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
             body.widthAnchor.constraint(equalTo: stack.widthAnchor),
             pictureView.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            pictureView.heightAnchor.constraint(lessThanOrEqualToConstant: 240),
         ])
+        pictureHeight = pictureView.heightAnchor.constraint(equalToConstant: 0)
+        pictureHeight.isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -494,6 +500,8 @@ final class MessageCell: UITableViewCell {
     /// that fails - a card is honest, a blank space is not.
     func showPicture(_ image: UIImage, name: String, bytes: Int64, color: UIColor) {
         pictureView.image = image
+        pictureAspect = image.size.height > 0 ? image.size.width / image.size.height : 1
+        setNeedsLayout()
         pictureView.isHidden = false
         fileLabel.text = "\(name)  \(Self.humanSize(bytes))"
         fileLabel.textColor = color
@@ -506,6 +514,14 @@ final class MessageCell: UITableViewCell {
         pictureView.image = nil
         fileBox.isHidden = true
         onOpenFile = nil
+    }
+
+    override func layoutSubviews() {
+        if !pictureView.isHidden {
+            let width = max(1, contentView.bounds.width - 32)
+            pictureHeight.constant = min(240, width / max(0.01, pictureAspect))
+        }
+        super.layoutSubviews()
     }
 
     @objc private func fileTapped() { onOpenFile?() }
