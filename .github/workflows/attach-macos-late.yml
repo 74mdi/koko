@@ -54,9 +54,17 @@ jobs:
           # Only its own kind of work counts as busy. Skipping while *any* build.yml run is queued would silence
           # this on exactly the busy days it exists for - the queue is contended precisely when other builds are
           # running. What must not happen is two attaches for the same tag, so that is what is looked for.
-          busy=$(gh run list --repo "$REPO" --workflow build.yml --limit 40 --json status,displayTitle \
-                   --jq '[.[] | select((.status == "in_progress" or .status == "queued") and (.displayTitle | test("attach_macos_to")))] | length')
-          echo "attach runs queued or running: $busy"
+          # An attach run is recognised by its job, not by its title: a workflow_dispatch run's display title is just
+          # the workflow name, so filtering titles would match nothing and stack duplicates. The `attach-macos` job
+          # only exists when attach_macos_to is set, so a queued or running one is exactly the work not to repeat.
+          busy=0
+          for id in $(gh run list --repo "$REPO" --workflow build.yml --limit 40 --json databaseId,status \
+                        --jq '.[] | select(.status == "in_progress" or .status == "queued") | .databaseId'); do
+            n=$(gh run view "$id" --repo "$REPO" --json jobs \
+                  --jq '[.jobs[] | select(.name == "attach-macos" and (.status == "queued" or .status == "in_progress"))] | length' 2>/dev/null || echo 0)
+            busy=$((busy + n))
+          done
+          echo "attach jobs queued or running: $busy"
           if [ "$busy" != "0" ]; then
             echo "an attach is already queued or running; not adding a second one for $tag"
             { echo "### attach-macos-late: waiting"
