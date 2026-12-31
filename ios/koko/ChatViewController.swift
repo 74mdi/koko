@@ -521,7 +521,11 @@ final class MessageCell: UITableViewCell {
             fileLabel.leadingAnchor.constraint(equalTo: fileBox.leadingAnchor, constant: 6),
             fileLabel.trailingAnchor.constraint(equalTo: fileBox.trailingAnchor, constant: -6),
         ])
-        pictureView.contentMode = .scaleAspectFit
+        // Fill and crop at the centre, the rule all four clients share: the picture is as wide as the column, its
+        // height is capped at 240 points, and the part that does not fit is cropped evenly top and bottom. Fit drew a
+        // tall photo as an 80-point ribbon in the middle of a 360-point column, which is the one thing worse than a
+        // crop: a picture nobody can see, in a gap everybody can.
+        pictureView.contentMode = .scaleAspectFill
         // The image view's own intrinsic size is the image's pixel size, and at required priority it beat the height
         // constraint: the frame showed a 240x160 picture drawn 445 points tall, so the cap was never applied. These two
         // let the constraint win.
@@ -604,6 +608,10 @@ final class MessageCell: UITableViewCell {
     var pictureIsHidden: Bool { pictureView.isHidden }
     /// The drawn height in points, for the test that checks the cap on a large image rather than trusting a photograph.
     var pictureDrawnHeight: CGFloat { pictureView.frame.height }
+    /// The width the picture is drawn at, and the width of the column it sits in - the pair the fill rule is checked
+    /// against, so "fills the column" is a measurement rather than a hope.
+    var pictureDrawnWidth: CGFloat { pictureView.frame.width }
+    var pictureColumnWidth: CGFloat { max(1, contentView.bounds.width - 32) }
     var pictureImage: UIImage? { pictureView.image }
     var cardIsHidden: Bool { fileBox.isHidden }
 

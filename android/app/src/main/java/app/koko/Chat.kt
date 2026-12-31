@@ -297,7 +297,11 @@ internal fun Picture(a: FfiAttachment, path: String) {
             Image(
                 b.asImageBitmap(),
                 contentDescription = a.name,
-                modifier = Modifier.heightIn(max = 240.dp).clip(RoundedCornerShape(Koko.shape.md.dp)).testTag("picture"),
+                // Fill the column and crop at the centre, capped at 240: the same rule as iOS, web and desktop.
+                // Fit inside the cap drew a portrait photo as a narrow ribbon in an empty column.
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
+                    .clip(RoundedCornerShape(Koko.shape.md.dp)).testTag("picture"),
             )
         } else {
             // The fetch worked and the decode did not: say so where the picture would have been, rather than showing a

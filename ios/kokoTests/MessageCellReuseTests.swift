@@ -36,6 +36,10 @@ final class MessageCellReuseTests: XCTestCase {
         cell.layoutIfNeeded()
         XCTAssertLessThanOrEqual(cell.pictureDrawnHeight, 240.0001, "a large picture is drawn taller than the 240-point cap")
         XCTAssertGreaterThan(cell.pictureDrawnHeight, 0, "the picture was not laid out at all, so the cap was never tested")
+        // Fill the column, not fit inside it: a portrait picture must be as wide as the message column and cropped by
+        // the cap, which is the rule all four clients share. Fit drew it as a ribbon in the middle of a gap.
+        XCTAssertEqual(cell.pictureDrawnWidth, cell.pictureColumnWidth, accuracy: 0.5, "the picture does not fill the column")
+        XCTAssertEqual(cell.pictureDrawnHeight, 240, accuracy: 0.5, "a 400x1200 picture at a 343-point column should be exactly at the cap")
     }
 
     func testACardDoesNotSurviveEither() {
