@@ -36,4 +36,10 @@ jobs:
         run: npm test
       - name: a static build has to succeed
         working-directory: web
+        # The build regenerates releases.json from the latest GitHub release, so the download page's version and
+        # hashes are the shipped ones. Unauthenticated, that call is rate-limited by IP and the build fails with
+        # "releases: GitHub answered 403" - which is what happened here on 2026-12-31, on a change that touched one
+        # sentence. The token is already read by scripts/releases.mjs; it just was not being passed.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: npm run build
