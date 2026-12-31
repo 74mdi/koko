@@ -384,7 +384,28 @@ jobs:
           cp packaging/arch/koko-bin/PKGBUILD out/PKGBUILD-koko-bin
           cp packaging/arch/koko/PKGBUILD out/PKGBUILD-koko
           scripts/release-assets.sh dir out --pending pending.md
-          ( cd out && sha256sum * > SHA256SUMS && ls -l )
+          # SHA256SUMS itself is removed first: `sha256sum *` would otherwise list the sums file it is writing
+          # whenever one is already in out/ from a retry, and a sums file that names itself is a file that can
+          # never verify.
+          ( cd out && rm -f SHA256SUMS && sha256sum * > SHA256SUMS && ls -l )
+          # A sums file is a claim about the whole release. One that covers part of it verifies clean, which is
+          # worse than none: on v4.3.63 the sums came to cover thirteen of fifteen assets because the run rewrote
+          # them from what it had just built, and the IPA - attached by a different job - lost its line. Every
+          # asset in this directory must have a line, and every line must name a file here.
+          ( cd out && python3 - <<'PYSUMS'
+          import pathlib, sys
+          files = sorted(p.name for p in pathlib.Path(".").iterdir() if p.is_file() and p.name != "SHA256SUMS")
+          lines = [l.split("  ", 1)[1] for l in open("SHA256SUMS").read().splitlines() if "  " in l]
+          missing = [f for f in files if f not in lines]
+          extra = [l for l in lines if l not in files]
+          if missing or extra:
+              print("the sums file does not describe this release:")
+              for f in missing: print("  - no line for", f)
+              for f in extra: print("  - a line for a file that is not here:", f)
+              sys.exit(1)
+          print("sums cover all %d files" % len(files))
+          PYSUMS
+          )
           # What changed comes first, from the changelog: the page a person reads said what the build was and
           # not what changed, and a compare link assumes the reader wants to read a diff.
           scripts/release-notes.sh "${GITHUB_REF_NAME}" > notes.md
@@ -452,7 +473,12 @@ jobs:
             try gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-body.md --latest || true
           fi
           echo "uploading this job's files"
-          try gh release upload "$GITHUB_REF_NAME" out/* --clobber || true
+          # No --clobber. A release is immutable once published: the retry this function exists for is a retry of
+          # an upload that never landed, and gh skips a file that is already there. What --clobber allowed was a
+          # rebuilt file replacing published bytes under the same name - which is how v4.3.63's APK, AppImage, deb
+          # and Windows binaries changed under hashes that had already been sent to someone. A file that is already
+          # published stays; if a rebuild ever needs to replace one, that is a person's decision, not a retry's.
+          try gh release upload "$GITHUB_REF_NAME" out/* || true
           echo "setting the notes this job built"
           try gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file release-body.md || true
           # The job's answer is whether the release is right, not whether every call was happy. GitHub answers
