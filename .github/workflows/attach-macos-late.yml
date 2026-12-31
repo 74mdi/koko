@@ -7,6 +7,13 @@ name: attach-macos-late
 # with its sums line. It runs on a schedule and does nothing when there is nothing to attach, so the payload arrives
 # whenever a runner is finally handed out rather than depending on someone remembering.
 on:
+  # The event is the trigger that matters: this fires the moment a release build finishes, so the macOS client is
+  # attached in minutes rather than whenever a scheduler hands out a slot. The cron below is the backstop for a
+  # missed event or a first attempt that failed - and it has not been observed firing at all, which is exactly why
+  # the next tag must not depend on it.
+  workflow_run:
+    workflows: ["build"]
+    types: [completed]
   schedule:
     - cron: "23,53 * * * *"
   workflow_dispatch:
@@ -32,7 +39,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          WANTED: ${{ inputs.tag }}
+          # A dispatch names the tag; a workflow_run knows it from the build it watched; a tick falls back to the
+          # newest release.
+          WANTED: ${{ inputs.tag || github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
           tag="$WANTED"
