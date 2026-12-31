@@ -6,7 +6,9 @@
   import { store } from './store.svelte';
   import { pushState, enablePush, disablePush } from './push';
 
-  let pstate = $state<'unsupported' | 'denied' | 'on' | 'off' | 'busy'>('off');
+  // 'checking' until the browser has answered. The switch used to start at 'off', so it said "Turn on" for as long
+  // as the answer took - over a browser where push was already on, or blocked, which it had not asked about yet.
+  let pstate = $state<'checking' | 'unsupported' | 'denied' | 'on' | 'off' | 'busy'>('checking');
   let perr = $state('');
   onMount(async () => (pstate = await pushState()));
   async function togglePush() {
@@ -103,7 +105,9 @@
     <h3 class="group">Notifications</h3>
     <div class="field">
       <span class="fname" id="s-push">Push on this browser</span>
-      {#if pstate === 'unsupported'}
+      {#if pstate === 'checking'}
+        <p class="note">Checking this browser…</p>
+      {:else if pstate === 'unsupported'}
         <p class="note">This browser does not support push notifications.</p>
       {:else if pstate === 'denied'}
         <p class="note">Blocked in the browser settings for this site.</p>
