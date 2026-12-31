@@ -110,7 +110,7 @@ jobs:
             echo "- asking build.yml for it with attach_macos_to=$tag"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: ask build.yml for the macOS client, on that tag
+      - name: ask attach-macos-only for the macOS client, on that tag
         if: steps.find.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
