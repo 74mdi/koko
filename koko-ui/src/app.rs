@@ -232,6 +232,9 @@ struct App {
     /// How many messages were unread when the channel was opened. The list is empty at that moment - the page
     /// arrives a beat later - so the position is worked out once the messages are there.
     unread_count: usize,
+    /// Set when the last write of the appearance to the account failed. The settings panel promises the account
+    /// holds these values, so a refusal has to be visible rather than swallowed.
+    ap_sync_failed: bool,
     reply: Option<i64>,
     editing: Option<i64>,
     // chrome
@@ -329,6 +332,10 @@ enum Msg {
     SetAccent(Option<[u8; 3]>),
     AccentIn(String),
     Synced(Option<(String, String, String)>),
+    /// Whether the last write of the appearance to the account succeeded. The panel says these values are saved on
+    /// the account so other devices follow, and the write's result used to be dropped into a tick, so a refusal left
+    /// that sentence standing with nothing saved.
+    AppearancePushed(bool),
     Resized(Size),
     /// A click that lands on a dialog's own card; it must not reach the scrim behind it.
     Keep,
@@ -578,6 +585,7 @@ impl App {
             new_while_away: 0,
             newest_seen: None,
             unread_from: None,
+            ap_sync_failed: false,
             unread_count: 0,
             reply: None,
             editing: None,
@@ -672,7 +680,7 @@ impl App {
         let core = self.core.clone();
         let ap = self.ap;
         let accent = ap.accent.map(hex).unwrap_or_default();
-        Task::perform(async move { core.appearance_set(ap.theme.name(), ap.shape.name(), &accent).await }, |_| Msg::Tick)
+        Task::perform(async move { core.appearance_set(ap.theme.name(), ap.shape.name(), &accent).await }, |r| Msg::AppearancePushed(r.is_ok()))
     }
 
     /// Reads the account's appearance. Last write wins: the server's value replaces the local one.
@@ -1513,6 +1521,7 @@ impl App {
                 let core = self.core.clone();
                 return Task::perform(async move { core.kick(sid, &name).await }, Msg::Done);
             }
+            Msg::AppearancePushed(ok) => self.ap_sync_failed = !ok,
             Msg::Tick => {
                 if self.notice_since.is_some_and(|t| t.elapsed() > NOTICE_TTL) && self.signed_in {
                     self.notice = None;
@@ -2889,12 +2898,19 @@ impl App {
             .push(field("Button and panel shape", sr.into()))
             .push(field("Motion (this device only)", mr.into()))
             .push(text("Theme, accent and shape are saved on your account so your other devices follow, never messages. Motion stays on this device.").size(TEXT_XS).color(p.ink3))
+
             .push(group("Notifications", true))
             .push(field("Notify me about new messages", onoff(self.notify, Msg::SetNotify)))
             .push(field("Hide the text and sender", onoff(self.hide_text, Msg::SetHideText)))
             .push(text("Notifications show the sender and the message by default, and only for channels you are not looking at. With hiding on they say \"New message\" and nothing else.").size(TEXT_XS).color(p.ink3))
             .push(group("System", true))
             .push(field("Start with the computer", onoff(self.autostart, Msg::SetAutostart)));
+        // The account write's result used to be dropped, so this line had nothing to stand on.
+        let card = if self.ap_sync_failed {
+            card.push(text("Could not save this on your account. It applies on this device; other devices will not follow.").size(TEXT_XS).color(p.danger))
+        } else {
+            card
+        };
         let card = if update::current().is_none() {
             card
         } else {
