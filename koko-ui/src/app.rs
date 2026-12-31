@@ -226,6 +226,8 @@ struct App {
     /// them, so it has to offer a way back: without this, "stop following the newest message" meant "never see it
     /// again unless you scroll", which is the half of the rule that made the follow feel broken.
     new_while_away: usize,
+    /// The newest message id this client had while it was following. What "new" is measured against.
+    newest_seen: Option<i64>,
     unread_from: Option<i64>,
     /// How many messages were unread when the channel was opened. The list is empty at that moment - the page
     /// arrives a beat later - so the position is worked out once the messages are there.
@@ -574,6 +576,7 @@ impl App {
             last_sent: std::collections::HashMap::new(),
             drafts: std::collections::HashMap::new(),
             new_while_away: 0,
+            newest_seen: None,
             unread_from: None,
             unread_count: 0,
             reply: None,
@@ -853,6 +856,9 @@ impl App {
         if let Some(ch) = self.current {
             self.msgs = self.core.cached(ch, None, self.window);
             self.place_unread();
+            if self.anchor {
+                self.newest_seen = self.msgs.last().map(|m| m.id).or(self.newest_seen);
+            }
         }
     }
 
@@ -1191,14 +1197,24 @@ impl App {
                     eprintln!("follow: jump to newest, {} unseen while reading", self.new_while_away);
                 }
                 self.new_while_away = 0;
-                self.anchor = true;
-                // `anchor_bottom` pins the list on the next layout - the same mechanism that follows a message
-                // arriving while the person is already at the bottom. Two other landings were measured and both were
-                // worse: scrolling to the end by pixel lands on the *old* content height and leaves empty space under
-                // the last row, and reusing the reply chip's jump (which grows the window and restores a relative
-                // position) put the view at the top of the list instead. What this does land on is the end of the
-                // list with no gap; the newest row can sit right at the bottom edge, which is stated in the report.
-                self.refresh_msgs();
+                // The same state a fresh open sets, because a fresh open is the one landing that is known to be
+                // right: the newest page, the window back to its first size, the follow on, and no remembered
+                // scroll offset - the band is then computed for the bottom instead of for where the reader was.
+                // Scrolling to the end by pixel lands on the height the list had before the jump, and reusing the
+                // reply chip's jump restores a relative position and lands at the top; both were measured.
+                if let Some(ch) = self.current {
+                    self.anchor = true;
+                    self.window = WINDOW_STEP;
+                    self.scrolled_once = false;
+                    self.scroll_off = 0.0;
+                    self.msgs = self.core.cached(ch, None, self.window);
+                    // The messages that arrived while the reader was away are not in the cache this client holds -
+                    // the event says they exist, it does not carry them - so the same page fetch a channel open makes
+                    // is what puts the newest message on screen. Without it the list lands at the end of what it had
+                    // and the message the pill was counting is the one row it cannot show.
+                    let core = self.core.clone();
+                    return Task::perform(async move { core.page(ch, None, WINDOW_STEP).await }, Msg::Opened);
+                }
                 return Task::none();
             }
             Msg::JumpTo(id) => {
@@ -1636,7 +1652,16 @@ impl App {
                     if self.anchor {
                         self.refresh_msgs();
                     } else {
-                        self.new_while_away += 1;
+                        // Count messages, not events. A message event also fires for a read receipt or a state
+                        // refresh, and a pill that says "1 new message" when nothing arrived is the same fault as a
+                        // button that does nothing. The count is how many messages the cache holds above the newest
+                        // one this client had seen while it was following.
+                        let newest = self.core.cached(self.current.unwrap_or(0), None, 1).first().map(|m| m.id);
+                        if let (Some(n), Some(seen)) = (newest, self.newest_seen) {
+                            if n > seen {
+                                self.new_while_away = self.msgs.iter().filter(|m| m.id > seen).count().max(1);
+                            }
+                        }
                     }
                 }
             }
@@ -2524,11 +2549,19 @@ impl App {
             Msg::Scrolled(v.absolute_offset().y, at_bottom)
         }).height(Fill);
         let scroll = if self.anchor { scroll.anchor_bottom() } else { scroll };
-        // The other half of "do not yank the view": while messages arrive and the person is reading history, say so
-        // and offer the way back. It sits in the list's own corner, so it cannot be mistaken for a message.
-        let scroll: Element<'_, Msg> = if self.new_while_away == 0 {
-            scroll.into()
-        } else {
+        let scroll: Element<'_, Msg> = scroll.into();
+        let typing: Vec<&str> = self.typing.iter().filter(|(c, u, _)| *c == ch && *u != self.me()).map(|(_, u, _)| u.as_str()).collect();
+        let hint = match typing.len() {
+            0 => String::new(),
+            1 => format!("{} is typing", typing[0]),
+            _ => format!("{} are typing", typing.join(", ")),
+        };
+        let mut col = column![head, scroll];
+        // The way back sits in its own strip between the list and the typing line, so it takes vertical space
+        // instead of floating over a row: a control that covers the end of a message is the same fault as one that
+        // gets pushed off a narrow screen, and bottom padding inside the list cannot fix it - the padding lives at
+        // the end of the list, while the reader who needs the pill is scrolled up in the middle of it.
+        if self.new_while_away > 0 {
             let label = if self.new_while_away == 1 { "1 new message".to_string() } else { format!("{} new messages", self.new_while_away) };
             let pill = button(row![text(label).size(TEXT_XS).color(p.on_accent), text("\u{2193}").size(TEXT_SM).color(p.on_accent)].spacing(6).align_y(iced::Center))
                 .on_press(Msg::JumpNewest)
@@ -2539,24 +2572,9 @@ impl App {
                     border: Border { radius: 999.0.into(), ..Default::default() },
                     ..Default::default()
                 });
-            stack![
-                scroll,
-                container(pill)
-                    .width(Fill)
-                    .height(Fill)
-                    .align_x(iced::alignment::Horizontal::Right)
-                    .align_y(iced::alignment::Vertical::Bottom)
-                    .padding(SPACE_3)
-            ]
-            .into()
-        };
-        let typing: Vec<&str> = self.typing.iter().filter(|(c, u, _)| *c == ch && *u != self.me()).map(|(_, u, _)| u.as_str()).collect();
-        let hint = match typing.len() {
-            0 => String::new(),
-            1 => format!("{} is typing", typing[0]),
-            _ => format!("{} are typing", typing.join(", ")),
-        };
-        let mut col = column![head, scroll, container(text(hint).size(TEXT_XS).color(p.ink2)).padding([0.0, SPACE_4]).height(18)];
+            col = col.push(container(pill).width(Fill).align_x(iced::alignment::Horizontal::Center).padding([SPACE_1, SPACE_3]));
+        }
+        col = col.push(container(text(hint).size(TEXT_XS).color(p.ink2)).padding([0.0, SPACE_4]).height(18));
         let strip = |glyph: &'static [u8], label: String| -> Element<'_, Msg> {
             container(row![icon(glyph, 16.0, p.ink2), text(label).size(TEXT_SM).color(p.ink2).width(Fill), self.ibtn(CLOSE, "cancel", Some(Msg::CancelCompose))].spacing(SPACE_2).align_y(iced::Center))
                 .padding(iced::Padding { top: 0.0, right: SPACE_2, bottom: 0.0, left: SPACE_3 })
