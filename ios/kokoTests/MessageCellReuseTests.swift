@@ -18,6 +18,20 @@ final class MessageCellReuseTests: XCTestCase {
         XCTAssertTrue(cell.cardIsHidden)
     }
 
+    /// A picture taller than the cap is drawn at the cap, measured in points rather than compared in a screenshot:
+    /// a 1200x800 image at a 375-point row wants 250 points of height, so anything over 240 is the cap not applying.
+    func testALargePictureIsCappedAtTwoHundredAndFortyPoints() {
+        let cell = MessageCell()
+        cell.frame = CGRect(x: 0, y: 0, width: 375, height: 600)
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800)).image { ctx in
+            UIColor.systemBlue.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
+        }
+        cell.showPicture(big, name: "koko-big.png", bytes: 1_000, color: .white)
+        cell.layoutIfNeeded()
+        XCTAssertLessThanOrEqual(cell.pictureDrawnHeight, 240.0001, "a large picture is drawn taller than the 240-point cap")
+        XCTAssertGreaterThan(cell.pictureDrawnHeight, 0, "the picture was not laid out at all, so the cap was never tested")
+    }
+
     func testACardDoesNotSurviveEither() {
         let cell = MessageCell()
         cell.showFile("notes.pdf", bytes: 16, background: .black, color: .white)
