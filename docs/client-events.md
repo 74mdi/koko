@@ -36,8 +36,8 @@ protocol (`web/src/lib/connection.ts`) and has no FFI layer; a refused send reac
 ## What this page does not say
 
 - **Handled** means the client has a branch for the variant, not that the branch has been run on a device. The iOS
-  column is compiled by the iOS workflow, and since v4.3.28 it can also be photographed running in a simulator by
-  dispatching that workflow; it has still never run on a phone.
+  column is compiled by the iOS workflow, and the app runs in a simulator there - nightly, and on dispatch - which is
+  where the chat, the file card and the session-ended sentence have been photographed; it has still never run on a phone.
 - The web client's own event handling is not audited here. It has its own tests (`web/`) and its own transport.
 - iOS now drops the composer for a channel that is gone (v4.3.23), the same rule Android has had since v4.3.18, and the
   desktop keeps the channel open with the reason instead of closing it (v4.3.25).
