@@ -44,6 +44,11 @@ class Store {
   typing = $state<Record<number, Record<string, number>>>({});
   /** Who the server last said has a live socket. Cleared whenever this tab loses its own connection. */
   present = $state<Record<string, boolean>>({});
+  /// The first message that was unread when the channel was opened, or null. Captured once at open and never
+  /// recomputed: a line derived on every render from the last id minus the unread count would walk down the channel
+  /// as messages arrive while the reader is sitting above it, which is the opposite of what it is for.
+  unreadFrom = $state<number | null>(null);
+  private capturedFor: number | null = null;
 
   /** Your own dot follows your own socket, everyone else's follows the server. */
   isOnline(name: string): boolean {
@@ -207,6 +212,12 @@ class Store {
   }
 
   private readOpen(id: number): void {
+    // Before markRead, because opening the channel zeroes the count this is worked out from.
+    if (this.capturedFor !== id) {
+      this.capturedFor = id;
+      const n = this.channels().find((c) => c.id === id)?.unread ?? 0;
+      this.unreadFrom = this.firstUnread(id, n);
+    }
     const last = this.messages[id]?.at(-1);
     if (last && document.visibilityState === 'visible') this.conn?.send({ t: 'Read', channel_id: id, message_id: last.id });
     this.markRead(id);
@@ -217,6 +228,10 @@ class Store {
   }
 
   async select(id: number, cacheOnly = false): Promise<void> {
+    if (this.channelId !== id) {
+      this.capturedFor = null;
+      this.unreadFrom = null;
+    }
     this.channelId = id;
     void kvSet('channel', id);
     // The files come from their own route, so opening a channel asks for them whether or not its messages were
@@ -229,6 +244,14 @@ class Store {
       await this.load(id);
     }
     this.readOpen(id);
+  }
+
+  /// The id of the oldest message that was unread, from a count taken at open. Null when the page held fewer
+  /// messages than the count says were unread - the line cannot be placed honestly then, so none is drawn.
+  private firstUnread(id: number, n: number): number | null {
+    const list = this.messages[id];
+    if (!list || n <= 0 || list.length < n) return null;
+    return list[list.length - n]?.id ?? null;
   }
 
   private markRead(id: number): void {

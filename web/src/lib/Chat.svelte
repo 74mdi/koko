@@ -265,6 +265,7 @@
     </header>
     <ol class="msgs" bind:this={list} {onscroll} aria-live="polite" aria-relevant="additions" aria-label="Message list">
       {#each msgs as m, i (m.id)}
+        {#if store.unreadFrom === m.id}<li class="unread-line" role="separator" aria-label="New messages"><span>new messages</span></li>{/if}
         <Row {m} id={m.id} file={store.files[m.id] ?? null} url={store.files[m.id] ? store.fileUrl(m.id) : undefined} flash={flash === m.id} quote={m.reply_to === null ? null : (byId.get(m.reply_to) ?? null)} onquote={() => m.reply_to !== null && jump(m.reply_to)} onreply={() => { replyTo = m.id; editing = null; area?.focus(); }} grouped={false} mine={m.author === store.me} mention={m.author !== store.me && mentions(m.content)} onjoin={joinInvite} members={server?.members ?? []} onmention={(n) => (cardFor = n)} onedit={() => { editing = m.id; replyTo = null; draft = m.content; }} ondelete={() => store.remove(m.id)} onopenfile={openFile} />
       {/each}
       {#each mine as p (p.client_id)}
