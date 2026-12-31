@@ -192,6 +192,34 @@ jobs:
           cargo run --quiet --bin seed -p koko-client-core -- http://127.0.0.1:8080 bob password123 random \
             "elsewhere"
           echo "server up with a channel and three messages from bob"
+          # A message that carries a picture, so the frame can photograph the picture and not just a card. The server
+          # keeps attachments in the attachments table with the bytes on disk under their sha256, so the seed writes
+          # both: the row the channel's file list reads, and the bytes the download route serves.
+          python3 - <<'SEEDPIC'
+          import sqlite3, zlib, struct, hashlib, os, time
+          def png(w, h):
+              raw = bytearray()
+              for y in range(h):
+                  raw.append(0)
+                  for x in range(w):
+                      raw += bytes((x * 255 // w, y * 255 // h, 200))
+              def chunk(t, d):
+                  return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+              return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                      + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
+          data = png(240, 160)
+          sha = hashlib.sha256(data).hexdigest()
+          os.makedirs("files", exist_ok=True)
+          open(os.path.join("files", sha), "wb").write(data)
+          db = sqlite3.connect("sim.db")
+          cid = db.execute("select id from channels where name='general'").fetchone()[0]
+          mid = db.execute("select max(id) from messages where channel_id=?", (cid,)).fetchone()[0]
+          db.execute("insert into attachments(message_id,name,mime,size,sha256,created) values(?,?,?,?,?,?)",
+                     (mid, "koko-mark.png", "image/png", len(data), sha, int(time.time() * 1000)))
+          db.commit()
+          print("seeded a picture on message", mid, "sha", sha)
+          SEEDPIC
+          echo "server up with a channel, three messages from bob and a picture"
       - name: run it and take a picture of what comes up
         run: |
           set -eu
