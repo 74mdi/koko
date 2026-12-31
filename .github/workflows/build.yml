@@ -156,7 +156,17 @@ jobs:
           set -euo pipefail
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$SIGNER" verify --verbose --print-certs "$APK" | grep -E "Verifies|certificate (DN|SHA-256)|v[0-9] scheme" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$SIGNER" verify --verbose --print-certs "$APK" > apk-certs.txt
+          grep -E "Verifies|certificate (DN|SHA-256)|v[0-9] scheme" apk-certs.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          # `Verifies` says the signature is consistent, not whose it is: an APK signed by someone else's valid key
+          # passes it. A different key would make every existing install refuse this update, so the signer is pinned.
+          expected=$(tr -d '[:space:]' < android/signing-fingerprint.txt)
+          got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' apk-certs.txt | head -1)
+          echo "signer sha-256: ${got:-none} (pinned: $expected)"
+          if [ "$got" != "$expected" ]; then
+            echo "::error::this APK is signed by ${got:-nobody}, not the pinned key $expected - an update from an earlier release would be refused by every installed app"
+            exit 1
+          fi
       - if: steps.has.outputs.app == 'yes'
         run: |
           ls -l android/app/build/outputs/apk/release/*.apk
