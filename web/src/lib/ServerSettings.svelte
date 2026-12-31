@@ -20,6 +20,10 @@
   // on screen, so it takes a second click before it happens.
   let sureAll = $state(false);
   let hooks = $state<{ channel: string; id: number; name: string }[]>([]);
+  // Three states, not two. The list starts empty, so "None." was being drawn before the server had been asked and
+  // again when it could not answer - a screen asserting there are no webhooks when the truth was "not asked yet" or
+  // "could not ask". What the screen knows has to be what it says.
+  let hooksState = $state<'loading' | 'ready' | 'failed'>('loading');
   let leaving = $state(false);
   let typed = $state('');
   let newCat = $state('');
@@ -58,13 +62,19 @@
     });
   /** Every channel's hooks, flattened, so one list shows what can be deleted. */
   async function loadHooks() {
-    const lists = await Promise.all(
-      server.channels.map(async (ch) => (await api().webhooks(ch.id)).map((h) => ({ channel: ch.name, id: h.id, name: h.name }))),
-    );
-    hooks = lists.flat();
+    hooksState = 'loading';
+    try {
+      const lists = await Promise.all(
+        server.channels.map(async (ch) => (await api().webhooks(ch.id)).map((h) => ({ channel: ch.name, id: h.id, name: h.name }))),
+      );
+      hooks = lists.flat();
+      hooksState = 'ready';
+    } catch {
+      hooksState = 'failed';
+    }
   }
   $effect(() => {
-    if (admin) loadHooks().catch(() => (hooks = []));
+    if (admin) void loadHooks();
   });
   const dropHook = (id: number) =>
     run(async () => {
@@ -150,7 +160,11 @@
       {/if}
     </div>
     <h3>Webhooks</h3>
-    {#if hooks.length === 0}
+    {#if hooksState === 'loading'}
+      <p class="muted">Asking the server…</p>
+    {:else if hooksState === 'failed'}
+      <p class="muted" role="alert">Could not read the webhooks: the server did not answer. <button class="btn ghost" onclick={() => void loadHooks()}>Try again</button></p>
+    {:else if hooks.length === 0}
       <!-- With none, the explainer tells someone how to use a hook they do not have. Say how to make one. -->
       <p class="muted">None. <code>/webhook &lt;name&gt;</code> in a channel makes one, and its URL is shown once.</p>
     {:else}
