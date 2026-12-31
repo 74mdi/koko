@@ -324,6 +324,17 @@ jobs:
           # D2: twenty seconds later the app has scrolled itself to the newest message, which is where the 400x1200
           # picture lives - the case a frame from the top of the channel can never show, because it is below the fold.
           sleep 20
+          # The frame only exists if the scroll it exists to show actually happened. A frame of the top of the channel
+          # and a frame of a scroll that silently did nothing are the same picture, so the app's own trace decides
+          # whether this frame is published at all - the artefact cannot outlive the state it depicts.
+          container=$(xcrun simctl get_app_container "$udid" app.koko.ios data || true)
+          trace="${container:-}/Documents/sim-trace.log"
+          if ! grep -q 'scrolled to the newest message:' "$trace" 2>/dev/null; then
+            echo "::error::the list never scrolled to the newest message (no line in ${trace:-<no container>}), so a frame here would show the top of the channel and prove nothing; failing instead of publishing it"
+            tail -20 "$trace" 2>/dev/null || true
+            exit 1
+          fi
+          grep 'scrolled to the newest message:' "$trace" | tail -1
           xcrun simctl io "$udid" screenshot ios-picture-big.png
           # E: end the session for real. Deleting the rows is what a logout does to them.
           sqlite3 -cmd '.timeout 2000' sim.db "delete from sessions where user_id=(select id from users where username='alice')"
