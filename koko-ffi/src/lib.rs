@@ -573,6 +573,14 @@ net! {
         self.core.attachment(message_id).map(FfiAttachment::from)
     }
 
+    /// Where the bytes of a message's attachment are on disk, or None while the fetch is running - the client is
+    /// told again by a MessagesChanged event for that channel when they arrive. The desktop has always opened files
+    /// from this path; the phones only ever drew a card, because nothing exposed it to them.
+    fn attachment_path(&self, message_id: i64) -> Option<String> {
+        let a = self.core.attachment(message_id)?;
+        self.core.file_path(&a).map(|p| p.to_string_lossy().into_owned())
+    }
+
     fn sync_files(&self, channel_id: i64) -> Result<(), FfiError> {
         Ok(self.core.sync_files(channel_id).await?)
     }

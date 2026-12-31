@@ -838,6 +838,8 @@ internal open class UniffiVTableCallbackInterfaceEventListener(
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -864,6 +866,8 @@ fun uniffi_koko_ffi_checksum_method_kokocore_appearance_get(
 fun uniffi_koko_ffi_checksum_method_kokocore_appearance_set(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_attachment(
+): Short
+fun uniffi_koko_ffi_checksum_method_kokocore_attachment_path(
 ): Short
 fun uniffi_koko_ffi_checksum_method_kokocore_cached(
 ): Short
@@ -1024,6 +1028,8 @@ fun uniffi_koko_ffi_fn_method_kokocore_appearance_get(`ptr`: Pointer,uniffi_out_
 fun uniffi_koko_ffi_fn_method_kokocore_appearance_set(`ptr`: Pointer,`theme`: RustBuffer.ByValue,`shape`: RustBuffer.ByValue,`accent`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_koko_ffi_fn_method_kokocore_attachment(`ptr`: Pointer,`messageId`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_koko_ffi_fn_method_kokocore_attachment_path(`ptr`: Pointer,`messageId`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_koko_ffi_fn_method_kokocore_cached(`ptr`: Pointer,`channelId`: Long,`before`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1259,6 +1265,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_attachment() != 5585.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_koko_ffi_checksum_method_kokocore_attachment_path() != 51639.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_koko_ffi_checksum_method_kokocore_cached() != 65512.toShort()) {
@@ -2084,6 +2093,13 @@ public interface KokoCoreInterface {
      */
     fun `attachment`(`messageId`: kotlin.Long): FfiAttachment?
     
+    /**
+     * Where the bytes of a message's attachment are on disk, or None while the fetch is running - the client is
+     * told again by a MessagesChanged event for that channel when they arrive. The desktop has always opened files
+     * from this path; the phones only ever drew a card, because nothing exposed it to them.
+     */
+    fun `attachmentPath`(`messageId`: kotlin.Long): kotlin.String?
+    
     fun `cached`(`channelId`: kotlin.Long, `before`: kotlin.Long?, `limit`: kotlin.UInt): List<FfiMessage>
     
     fun `clearServerIcon`(`serverId`: kotlin.Long)
@@ -2303,6 +2319,23 @@ open class KokoCore: Disposable, AutoCloseable, KokoCoreInterface
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_attachment(
+        it, FfiConverterLong.lower(`messageId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Where the bytes of a message's attachment are on disk, or None while the fetch is running - the client is
+     * told again by a MessagesChanged event for that channel when they arrive. The desktop has always opened files
+     * from this path; the phones only ever drew a card, because nothing exposed it to them.
+     */override fun `attachmentPath`(`messageId`: kotlin.Long): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_koko_ffi_fn_method_kokocore_attachment_path(
         it, FfiConverterLong.lower(`messageId`),_status)
 }
     }
