@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { ui, commit, THEMES, SHAPES } from './ui.svelte';
+  import { ui, commit, saveState, THEMES, SHAPES } from './ui.svelte';
 
   import { onMount } from 'svelte';
   import { store } from './store.svelte';
@@ -101,6 +101,7 @@
     </div>
 
     <p class="note">Theme, accent and shape are saved on your account so your other devices follow. Only these three are stored, never messages. There is no motion switch here: the page follows your system's reduce-motion preference, and the desktop app keeps its own motion setting on that device.</p>
+    {#if saveState.failed}<p class="err" role="alert">Could not save this on your account. It applies on this device; other devices will not follow.</p>{/if}
 
     <h3 class="group">Notifications</h3>
     <div class="field">

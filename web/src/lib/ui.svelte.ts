@@ -66,6 +66,11 @@ export function apply() {
 }
 
 let pusher: ((u: Ui) => void) | null = null;
+
+/// Whether the last write of these settings to the account failed. The settings panel says the values are saved on
+/// the account so other devices follow, and the write was fired and forgotten: when it failed, that sentence was
+/// false and nothing on screen said so.
+export const saveState = $state<{ failed: boolean }>({ failed: false });
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /// The store registers how to save settings on the account.
