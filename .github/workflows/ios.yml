@@ -232,7 +232,9 @@ jobs:
           attach(gone, "missing.png", "image/png", None)
           # A picture bigger than the cap, so the frame shows what a large image does rather than only a small one.
           big = say("this one is a big picture", 4)
-          attach(big, "koko-big.png", "image/png", png(400, 1200))  // tall on purpose: at a 359-point row this wants ~1077 points of height, so a 240-point draw proves the cap instead of coinciding with it
+          # tall on purpose: at a 359-point row this wants ~1077 points of height, so a 240-point draw
+          # proves the cap; a 1200x800 image would come out at ~239.5 either way
+          attach(big, "koko-big.png", "image/png", png(400, 1200))
           db.commit()
           print("seeded picture", pic, "text", pic + 1, "file", doc, "missing-bytes", gone)
           SEEDPIC
