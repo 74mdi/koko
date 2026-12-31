@@ -2,31 +2,18 @@
   import Icon from "./Icon.svelte";
 
   const cmd = "curl -fsSL https://kokoz.pages.dev/install.sh | sudo bash";
-  let copied = $state(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(cmd);
-    } catch {
-      const t = document.createElement("textarea");
-      t.value = cmd;
-      document.body.appendChild(t);
-      t.select();
-      document.execCommand("copy");
-      t.remove();
-    }
-    copied = true;
-    clearTimeout(timer);
-    timer = setTimeout(() => (copied = false), 1800);
-  }
+  // This component is used on the site's home page, and the site's routes are prerendered with csr = false - no
+  // Svelte runtime, so a handler written here would never run. The button carried a handler that could not exist,
+  // and it claimed "Copied" without checking even where it could have. `static/copy.js` is the handler now, and the
+  // label is its to change.
 </script>
 
+<svelte:head><script src="/copy.js" defer></script></svelte:head>
 <div class="install">
   <code>{cmd}</code>
-  <button type="button" onclick={copy} aria-label={copied ? "Copied" : "Copy the command"}>
-    <Icon name={copied ? "check" : "copy"} />
-    <span>{copied ? "Copied" : "Copy"}</span>
+  <button type="button" data-copy={cmd} aria-label="Copy the command">
+    <Icon name="copy" />
+    <span>Copy</span>
   </button>
 </div>
 

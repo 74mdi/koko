@@ -26,14 +26,13 @@
     } catch {
       failed = assets.length === 0;
     }
-    await tick();
-    const s = document.createElement('script');
-    s.src = '/detect-os.js';
-    document.body.append(s);
+    // The highlight script is loaded by the page markup, not from here: these routes are prerendered with
+    // csr = false, so onMount never runs and the script never arrived.
   });
 </script>
 
 <svelte:head>
+  <script src="/detect-os.js" defer></script>
   <title>Download, Koko</title>
   <meta name="description" content="Download Koko for Linux, Windows, Android and iPhone, or run the server yourself." />
 </svelte:head>
