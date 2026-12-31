@@ -60,33 +60,53 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          # A dispatch names the tag; a workflow_run knows it from the build it watched; a tick falls back to the
-          # newest release.
           WANTED: ${{ inputs.tag || github.event.workflow_run.head_branch }}
         run: |
-          set -euo pipefail
-          tag="$WANTED"
-          if [ -z "$tag" ]; then
-            # The newest few releases, newest first: a release is only worth a late build while it is the one people
-            # are installing. Older tags are left alone on purpose.
-            tag=$(gh release list --repo "$REPO" --limit 3 --json tagName --jq '.[0].tagName')
+          set -eu
+          # A named tag (a dispatch, or the build this run watched) is checked on its own. Otherwise walk the newest
+          # twenty releases, newest first, and take the first that lacks the client: looking only at the newest one
+          # left v4.3.51 and v4.3.60 without a macOS binary and still telling a reader to re-run the build by hand.
+          tag=""
+          if [ -n "${WANTED:-}" ]; then
+            tag="$WANTED"
+            echo "named tag: $tag"
+          else
+            for candidate in $(gh release list --repo "$REPO" --limit 20 --json tagName --jq '.[].tagName'); do
+              has=$(gh release view "$candidate" --repo "$REPO" --json assets \
+                      --jq '[.assets[].name] | index("koko-client-macos") != null')
+              if [ "$has" != "true" ]; then tag="$candidate"; break; fi
+            done
+            echo "oldest of the newest twenty still missing the client: ${tag:-none}"
           fi
-          echo "looking at $tag"
-          has=$(gh release view "$tag" --repo "$REPO" --json assets --jq '[.assets[].name] | index("koko-client-macos") // "missing"')
-          if [ "$has" != "missing" ]; then
-            echo "$tag already has koko-client-macos; nothing to do"
+          if [ -z "$tag" ]; then
             { echo "### attach-macos-late: nothing to do"
-              echo "- newest release: \`$tag\`"
-              echo "- \`koko-client-macos\`: present"
+              echo "- every one of the newest twenty releases carries \`koko-client-macos\`"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # Only its own kind of work counts as busy. Skipping while *any* build.yml run is queued would silence
-          # this on exactly the busy days it exists for - the queue is contended precisely when other builds are
-          # running. What must not happen is two attaches for the same tag, so that is what is looked for.
-          # An attach run is recognised by its job, not by its title: a workflow_dispatch run's display title is just
-          # the workflow name, so filtering titles would match nothing and stack duplicates. The `attach-macos` job
-          # only exists when attach_macos_to is set, so a queued or running one is exactly the work not to repeat.
+          has=$(gh release view "$tag" --repo "$REPO" --json assets \
+                  --jq '[.assets[].name] | index("koko-client-macos") != null')
+          if [ "$has" = "true" ]; then
+            echo "$tag already has koko-client-macos; nothing to do"
+            { echo "### attach-macos-late: nothing to do"
+              echo "- \`$tag\`: \`koko-client-macos\` present"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Attempts are counted, not remembered: two runs for a tag that still has no client means the build is
+          # failing for a reason a third run will not fix, and that is worth a person rather than a loop.
+          tries=$(gh run list --repo "$REPO" --workflow attach-macos-only.yml --limit 100 \
+                    --json headBranch --jq "[.[] | select(.headBranch == \"$tag\")] | length")
+          echo "attach attempts already made for $tag: $tries"
+          if [ "$tries" -ge 2 ]; then
+            { echo "### attach-macos-late: giving up on this tag"
+              echo "- \`$tag\` is missing \`koko-client-macos\`"
+              echo "- $tries attach runs have already been made for it; a third will not fix what they hit"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # One attach at a time. An attach run is recognised by its job, not by its title: a workflow_dispatch run's
+          # display title is just the workflow name, so filtering titles would match nothing and stack duplicates.
           busy=0
           for id in $(gh run list --repo "$REPO" --workflow build.yml --limit 40 --json databaseId,status \
                         --jq '.[] | select(.status == "in_progress" or .status == "queued") | .databaseId'); do
@@ -96,18 +116,15 @@ jobs:
           done
           echo "attach jobs queued or running: $busy"
           if [ "$busy" != "0" ]; then
-            echo "an attach is already queued or running; not adding a second one for $tag"
             { echo "### attach-macos-late: waiting"
-              echo "- newest release: \`$tag\`"
-              echo "- \`koko-client-macos\`: missing"
-              echo "- stopped because an attach run is already queued or running ($busy)"
+              echo "- \`$tag\` is missing \`koko-client-macos\`"
+              echo "- an attach is already queued or running ($busy)"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           { echo "### attach-macos-late: dispatching"
-            echo "- newest release: \`$tag\`"
-            echo "- \`koko-client-macos\`: missing"
-            echo "- asking build.yml for it with attach_macos_to=$tag"
+            echo "- \`$tag\` is missing \`koko-client-macos\` (attempt $((tries + 1)))"
+            echo "- asking attach-macos-only for it"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: ask attach-macos-only for the macOS client, on that tag
