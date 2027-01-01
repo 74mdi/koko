@@ -58,9 +58,14 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT http://127.0.0.1:8081/api/appearance \
             -H "authorization: Bearer $tok" -H 'content-type: application/json' -d '{"theme":"dark","shape":"sharp","accent":""}')
           test "$code" = 500 || { echo "::error::the proxy answered $code on the appearance route, not 500"; exit 1; }
-          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/channels -H "authorization: Bearer $tok")
+          # `/api/state` is a real read on this server; the first version of this check asked for `/api/channels`,
+          # which is not a route, and the run went red on the server's honest 404 - the check was wrong, not the proxy.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/state -H "authorization: Bearer $tok")
           test "$code" = 200 || { echo "::error::the proxy answered $code to a normal read, not 200"; exit 1; }
-          echo "proxy: 500 on PUT /api/appearance, 200 on GET /api/channels"
+          # The appearance GET goes through as well, so what is refused is the write and not the whole route.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/appearance -H "authorization: Bearer $tok")
+          test "$code" = 200 || { echo "::error::the proxy answered $code to GET /api/appearance, not 200"; exit 1; }
+          echo "proxy: 500 on PUT /api/appearance, 200 on GET /api/state and GET /api/appearance"
       - name: build the debug apk
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
