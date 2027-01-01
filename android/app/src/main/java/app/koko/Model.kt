@@ -31,6 +31,9 @@ class Model(private val app: App) : ViewModel() {
     var dmMode by mutableStateOf(false)
     val messages = mutableStateListOf<FfiMessage>()
     var notice by mutableStateOf<String?>(null)
+
+    /** Whether the last account write of theme, accent and shape reached the account. */
+    var appearanceSave by mutableStateOf(AppearanceSave.Idle)
     var typing by mutableStateOf<String?>(null)
     var theme by mutableStateOf(app.prefs.theme)
     var shape by mutableStateOf(app.prefs.shape)
@@ -281,7 +284,11 @@ class Model(private val app: App) : ViewModel() {
     /** A change made here: apply, remember on the device, and send it to the account so other devices follow. */
     fun setAppearance(t: String = theme, sh: String = shape, ac: String = accent) {
         applyAppearance(t, sh, ac)
-        viewModelScope.launch { try { core.appearanceSet(t, sh, ac) } catch (_: Exception) {} }
+        // The footer's whole subject is whether this reached the account, so the result is read rather than dropped:
+        // a refused write has to stop the screen promising that other devices will follow.
+        viewModelScope.launch {
+            appearanceSave = try { core.appearanceSet(t, sh, ac); AppearanceSave.Idle } catch (e: Exception) { AppearanceSave.after(e) }
+        }
     }
 
     /** The account's value wins. With none stored yet, publish this device's. */

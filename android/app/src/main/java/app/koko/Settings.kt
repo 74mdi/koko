@@ -131,7 +131,7 @@ fun AppearanceSheet(m: Model) {
                 for (s in listOf("rounded", "sharp", "pill")) Chip(s, m.shape == s) { m.setAppearance(sh = s) }
             }
         }
-        Label("Theme, accent and shape are saved on your account so your other devices follow, never messages.", KokoType.xs, c.ink3, Modifier.padding(bottom = 4.dp))
+        Label(m.appearanceSave.footer, KokoType.xs, c.ink3, Modifier.padding(bottom = 4.dp))
 
         Group("Notifications")
         Toggle("Notify me about new messages", m.notifyOn) { m.changeNotify(it) }
