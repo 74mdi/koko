@@ -181,6 +181,13 @@ jobs:
           fi
       - if: steps.has.outputs.app == 'yes'
         run: |
+          # The debug way in (five intent extras that sign in and open a screen) is compiled only into debug builds.
+          # This reads the shipped APK to prove it, because "it is in the debug source set" is a claim about the tree
+          # and the artifact is what a phone installs. The positive control is the debug APK in android-emulator.yml,
+          # where the same script must find all five.
+          scripts/check-android-sim-strings.sh "$(ls android/app/build/outputs/apk/release/*.apk | head -1)" absent
+      - if: steps.has.outputs.app == 'yes'
+        run: |
           ls -l android/app/build/outputs/apk/release/*.apk
           for f in android/app/build/outputs/apk/release/*.apk; do echo "### $f $(stat -c %s "$f") bytes" >> "$GITHUB_STEP_SUMMARY"; done
       - if: steps.has.outputs.app == 'yes'

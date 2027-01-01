@@ -47,12 +47,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         intent.getLongExtra("channel", -1L).takeIf { it > 0 }?.let { model.open(it) }
-        if (SimLog.enabled) {
-            val s = intent.getStringExtra("koko_sim_server")
-            val u2 = intent.getStringExtra("koko_sim_user")
-            val p = intent.getStringExtra("koko_sim_pass")
-            if (s != null && u2 != null && p != null) model.simStart(s, u2, p, intent.getStringExtra("koko_sim_open"), intent.getStringExtra("koko_sim_theme"))
-        }
+        simFromIntent(model, intent)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Panel)) {
                 val night = androidx.compose.foundation.isSystemInDarkTheme()

@@ -64,6 +64,10 @@ jobs:
       - name: build the debug apk
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
+      # The positive control for the release-side check in build.yml: the same script, the other answer. Without this
+      # pair, "no simulator extra names in the release apk" could mean the names were never in the dex at all.
+      - name: the debug apk does carry the way in
+        run: scripts/check-android-sim-strings.sh "$(ls android/app/build/outputs/apk/debug/*.apk | head -1)" present
       - name: the app on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

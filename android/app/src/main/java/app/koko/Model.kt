@@ -317,31 +317,6 @@ class Model(private val app: App) : ViewModel() {
         SimLog.note("settings: footer failed=${state == AppearanceSave.Failed}")
     }
 
-    /** Debug-only entry for the emulator job: sign in if needed, then open the screen the harness asked for. A flow
-     *  driven by taps at coordinates proves where a finger landed, not what the app does, so the state is asked for
-     *  through the same functions the buttons call. */
-    fun simStart(server: String, user: String, pass: String, open: String?, theme: String? = null) = viewModelScope.launch {
-        if (!loggedIn) {
-            signIn(server, user, pass, false)
-            for (i in 0 until 80) {
-                if (loggedIn || error != null) break
-                kotlinx.coroutines.delay(250)
-            }
-        }
-        SimLog.note("sim: loggedIn=$loggedIn error=${error ?: ""}")
-        if (loggedIn && open == "settings") {
-            settingsOpen = true
-            SimLog.note("sim: opened settings")
-            if (theme != null) {
-                // Long enough after the open for the shutter of the "before" frame to have closed: a screenshot on a
-                // runner takes seconds, and a change made on open would be in the only picture.
-                kotlinx.coroutines.delay(45_000)
-                SimLog.note("sim: choosing theme=$theme")
-                setAppearance(t = theme)
-            }
-        }
-    }
-
     /** Runs a server call, shows its error in the notice bar, and refreshes state after. */
     fun act(inWords: ((String) -> String)? = null, done: () -> Unit = {}, call: suspend () -> Unit) = viewModelScope.launch {
         // A successful action makes the last failure stale; leaving it up shows an error for something that worked.
