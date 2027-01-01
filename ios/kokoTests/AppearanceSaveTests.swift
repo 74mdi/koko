@@ -22,6 +22,16 @@ final class AppearanceSaveTests: XCTestCase {
         XCTAssertFalse(state.footer.contains("saved on your account so your other devices follow"))
     }
 
+    /// The question a launch asks: does the footer go back to the promise after a refused save? It must not. The
+    /// state is recorded, so a new process starts from what actually happened, and only a save that succeeds clears it.
+    func testANewProcessStartsFromWhatTheLastRunRecorded() {
+        XCTAssertEqual(AppearanceSave.stored(failed: true), .failed)
+        XCTAssertEqual(AppearanceSave.stored(failed: true).footer, AppearanceSave.failed.footer)
+        XCTAssertEqual(AppearanceSave.stored(failed: false), .idle)
+        XCTAssertTrue(AppearanceSave.failed.isFailure, "a failure has to be remembered")
+        XCTAssertFalse(AppearanceSave.idle.isFailure, "the promise is the default, not something to store")
+    }
+
     /// The two states must not read the same, or the screen cannot tell a person which happened.
     func testTheTwoStatesDoNotReadTheSame() {
         XCTAssertNotEqual(AppearanceSave.idle.footer, AppearanceSave.failed.footer)

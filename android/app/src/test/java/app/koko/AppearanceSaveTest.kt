@@ -28,6 +28,16 @@ class AppearanceSaveTest {
         assertFalse(state.footer.contains("saved on your account so your other devices follow"))
     }
 
+    /**
+     * The question a launch asks: does the footer go back to the promise after a refused save? It must not - the flag
+     * is stored, so a new process starts from what actually happened, and only a save that succeeds clears it.
+     */
+    @Test fun aNewProcessStartsFromWhatTheLastRunRecorded() {
+        assertEquals(AppearanceSave.Failed, AppearanceSave.stored(true))
+        assertEquals(AppearanceSave.Failed.footer, AppearanceSave.stored(true).footer)
+        assertEquals(AppearanceSave.Idle, AppearanceSave.stored(false))
+    }
+
     @Test fun theTwoStatesDoNotReadTheSame() {
         assertNotEquals(AppearanceSave.Idle.footer, AppearanceSave.Failed.footer)
     }

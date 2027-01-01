@@ -68,7 +68,14 @@ final class SettingsViewController: UITableViewController {
     }
 
     /// What the footer under the theme and accent rows says: the promise, or what happened instead.
-    private var appearanceSave: AppearanceSave = .idle
+    private var appearanceSave: AppearanceSave = AppearanceSave.stored(failed: Theme.appearanceSaveFailed)
+
+    /// Puts the footer and the stored flag in step with what a save did, so the next launch starts from the truth.
+    private func show(_ state: AppearanceSave) {
+        appearanceSave = state
+        Theme.appearanceSaveFailed = state.isFailure
+        tableView.reloadSections(IndexSet(integer: 1), with: .none)
+    }
 
     @objc private func flip(_ s: UISwitch) {
         if s.tag == 0 { Alerts.enabled = s.isOn; if s.isOn { Alerts.ask() } } else { Alerts.hideText = s.isOn }
@@ -88,8 +95,7 @@ final class SettingsViewController: UITableViewController {
                 try c.appearanceSet(theme: t, shape: cur?.shape ?? "rounded", accent: a)
             }, done: { [weak self] error in
                 guard let self else { return }
-                self.appearanceSave = AppearanceSave.after(error: error)
-                self.tableView.reloadSections(IndexSet(integer: 1), with: .none)
+                self.show(AppearanceSave.after(error: error))
             })
             return
         }

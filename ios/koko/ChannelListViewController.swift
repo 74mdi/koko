@@ -19,7 +19,21 @@ final class ChannelListViewController: UITableViewController {
         // Follow the theme saved on the account, like the other clients.
         Core.shared.run({ c in
             if let a = c.appearanceGet() {
-                DispatchQueue.main.async { Theme.set(theme: a.theme, accent: a.accent.isEmpty ? nil : a.accent) }
+                DispatchQueue.main.async {
+                    Theme.set(theme: a.theme, accent: a.accent.isEmpty ? nil : a.accent)
+                    // The account holds a value and the phone now follows it, so a refused save from an earlier run
+                    // is no longer true.
+                    Theme.appearanceSaveFailed = false
+                }
+            } else {
+                // Nothing on the account: publish this device's choice, which is also the retry a refused save
+                // needs, and the only thing that clears the footer's failure line.
+                do {
+                    try c.appearanceSet(theme: Theme.name, shape: "rounded", accent: Theme.accentHex ?? "")
+                    DispatchQueue.main.async { Theme.appearanceSaveFailed = false }
+                } catch {
+                    DispatchQueue.main.async { Theme.appearanceSaveFailed = true }
+                }
             }
         }, done: { _ in })
         tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:))))

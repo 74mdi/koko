@@ -24,5 +24,8 @@ enum class AppearanceSave {
     companion object {
         /** The state after a write finishes. A nil error is the only thing that keeps the promise. */
         fun after(error: Throwable?): AppearanceSave = if (error == null) Idle else Failed
+
+        /** The state a new process starts in: what the last run recorded, not a fresh promise. */
+        fun stored(failed: Boolean): AppearanceSave = if (failed) Failed else Idle
     }
 }

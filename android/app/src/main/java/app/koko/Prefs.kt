@@ -16,6 +16,12 @@ class UiPrefs(ctx: Context) {
     var accent: String
         get() = p.getString("accent", "") ?: ""
         set(v) = p.edit().putString("accent", v).apply()
+    /** True while this device's theme, accent and shape have never been accepted by the account. Outlives the process
+     *  on purpose: the footer must not go back to promising the account on the next launch while the device is
+     *  running a choice the account has never seen. Cleared only by a save that succeeds. */
+    var appearanceFailed: Boolean
+        get() = p.getBoolean("appearance_failed", false)
+        set(v) = p.edit().putBoolean("appearance_failed", v).apply()
     var notify: Boolean
         get() = p.getBoolean("notify", true)
         set(v) = p.edit().putBoolean("notify", v).apply()

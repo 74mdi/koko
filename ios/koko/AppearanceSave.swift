@@ -26,4 +26,12 @@ enum AppearanceSave: Equatable {
     static func after(error: Error?) -> AppearanceSave {
         error == nil ? .idle : .failed
     }
+
+    /// The state a new process starts in: what the last run recorded, not a fresh promise.
+    static func stored(failed: Bool) -> AppearanceSave {
+        failed ? .failed : .idle
+    }
+
+    /// Whether this state has to be remembered for the next launch.
+    var isFailure: Bool { self == .failed }
 }

@@ -32,8 +32,9 @@ class Model(private val app: App) : ViewModel() {
     val messages = mutableStateListOf<FfiMessage>()
     var notice by mutableStateOf<String?>(null)
 
-    /** Whether the last account write of theme, accent and shape reached the account. */
-    var appearanceSave by mutableStateOf(AppearanceSave.Idle)
+    /** Whether the last account write of theme, accent and shape reached the account. Starts from what the last run
+     *  recorded, so a launch does not quietly turn a refused save back into a promise. */
+    var appearanceSave by mutableStateOf(AppearanceSave.stored(app.prefs.appearanceFailed))
     var typing by mutableStateOf<String?>(null)
     var theme by mutableStateOf(app.prefs.theme)
     var shape by mutableStateOf(app.prefs.shape)
@@ -286,16 +287,31 @@ class Model(private val app: App) : ViewModel() {
         applyAppearance(t, sh, ac)
         // The footer's whole subject is whether this reached the account, so the result is read rather than dropped:
         // a refused write has to stop the screen promising that other devices will follow.
-        viewModelScope.launch {
-            appearanceSave = try { core.appearanceSet(t, sh, ac); AppearanceSave.Idle } catch (e: Exception) { AppearanceSave.after(e) }
+        viewModelScope.launch { recordAppearanceSave { core.appearanceSet(t, sh, ac) } }
+    }
+
+    /** The account's value wins. With none stored yet, publish this device's - which is also the retry a refused save
+     *  needs, and the only thing that clears the footer's failure line. */
+    private fun syncAppearance() = viewModelScope.launch {
+        val a = try { core.appearanceGet() } catch (_: Exception) { return@launch }
+        if (a != null) {
+            applyAppearance(a.theme.takeIf { it in themes } ?: "system", a.shape.takeIf { it in shapes } ?: "sharp", a.accent)
+            // The account holds a value and the device now follows it, so the promise is true again.
+            record(AppearanceSave.Idle)
+        } else if (theme != "system" || shape != "sharp" || accent.isNotEmpty()) {
+            recordAppearanceSave { core.appearanceSet(theme, shape, accent) }
         }
     }
 
-    /** The account's value wins. With none stored yet, publish this device's. */
-    private fun syncAppearance() = viewModelScope.launch {
-        val a = try { core.appearanceGet() } catch (_: Exception) { return@launch }
-        if (a != null) applyAppearance(a.theme.takeIf { it in themes } ?: "system", a.shape.takeIf { it in shapes } ?: "sharp", a.accent)
-        else if (theme != "system" || shape != "sharp" || accent.isNotEmpty()) try { core.appearanceSet(theme, shape, accent) } catch (_: Exception) {}
+    /** Runs one account write of the appearance and keeps the footer, and the stored flag, in step with its result. */
+    private suspend fun recordAppearanceSave(write: suspend () -> Unit) {
+        val state = try { write(); AppearanceSave.Idle } catch (e: Exception) { AppearanceSave.after(e) }
+        record(state)
+    }
+
+    private fun record(state: AppearanceSave) {
+        appearanceSave = state
+        app.prefs.appearanceFailed = state == AppearanceSave.Failed
     }
 
     /** Runs a server call, shows its error in the notice bar, and refreshes state after. */

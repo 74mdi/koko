@@ -6,6 +6,14 @@ enum Theme {
     static let changed = Notification.Name("koko.theme")
 
     static var name: String { UserDefaults.standard.string(forKey: "theme") ?? "dark" }
+
+    /// True while this device's theme and accent have never been accepted by the account. Kept across launches on
+    /// purpose: the settings footer must not go back to promising the account on the next start while the phone is
+    /// running a choice the account has never seen. Cleared only by a save that succeeds.
+    static var appearanceSaveFailed: Bool {
+        get { UserDefaults.standard.bool(forKey: "appearance_save_failed") }
+        set { UserDefaults.standard.set(newValue, forKey: "appearance_save_failed") }
+    }
     static var accentHex: String? { UserDefaults.standard.string(forKey: "accent") }
 
     static var palette: KokoPalette {
