@@ -368,6 +368,9 @@ jobs:
           # And the picture itself, in pixels: the tall image at the 240-point cap is a colour band 720 px tall and
           # about 1080 px wide in this 3x capture. A trace line can describe a table that is not on screen; a band of
           # that size in the frame cannot.
+          # Pillow is not on the runner image, and a check that needs it has to install it rather than assume it -
+          # the first version of this step failed with ModuleNotFoundError after the frame had already been written.
+          python3 -m pip install --quiet --disable-pip-version-check pillow
           python3 - <<'PYPIC'
           from PIL import Image
           import sys
