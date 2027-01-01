@@ -20,6 +20,7 @@ class App : Application(), EventListener {
 
     override fun onCreate() {
         super.onCreate()
+        SimLog.from(applicationInfo)
         val gp = getSharedPreferences("koko_guard", Context.MODE_PRIVATE)
         val guard = CrashGuard(object : GuardStore {
             override var strikes: Int

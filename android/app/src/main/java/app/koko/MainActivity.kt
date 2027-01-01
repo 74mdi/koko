@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         intent.getLongExtra("channel", -1L).takeIf { it > 0 }?.let { model.open(it) }
-        if (BuildConfig.DEBUG) {
+        if (SimLog.enabled) {
             val s = intent.getStringExtra("koko_sim_server")
             val u2 = intent.getStringExtra("koko_sim_user")
             val p = intent.getStringExtra("koko_sim_pass")
