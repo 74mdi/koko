@@ -116,7 +116,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 let visible = self.table.indexPathsForVisibleRows?.sorted() ?? []
                 let lastRow = visible.last.map { $0.section == 0 ? $0.row : (self.unreadAt ?? 0) + $0.row }
                 let lastFile = lastRow.flatMap { row -> String? in
-                    guard let row, row >= 0, row < self.messages.count else { return nil }
+                    guard row >= 0, row < self.messages.count else { return nil }
                     return Core.shared.core?.attachment(messageId: self.messages[row].id)?.name
                 }
                 SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no") bottomFile=\(lastFile ?? "none")")
