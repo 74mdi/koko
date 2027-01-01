@@ -154,6 +154,7 @@ final class ChannelListViewController: UITableViewController {
         rows.append(st.dms.map { Row(id: $0.id, title: $0.name, unread: $0.unread) })
         tableView.reloadData()
         autoOpenIfAsked()
+        simSettingsIfAsked()
     }
 
     /// Long-press a channel to move it into a category (admins; the server says no otherwise).
@@ -183,6 +184,42 @@ final class ChannelListViewController: UITableViewController {
         cell.textLabel?.textColor = Theme.palette.ink
         cell.detailTextLabel?.textColor = Theme.palette.accent
         return cell
+    }
+
+    /// One settings flow per run, for the frames of the appearance footer.
+    private static var simSettingsScheduled = false
+
+    /// Opens the settings screen the way the settings button does, and - in `change` mode - chooses a theme once the
+    /// shutter for the first picture has had time to open. A simulator screenshot takes 10-25 seconds, so a change
+    /// made on open would be in the only picture and there would be no frame of the footer before it.
+    private func simSettingsIfAsked() {
+        #if DEBUG
+        guard let mode = ProcessInfo.processInfo.environment["KOKO_SIM_SETTINGS"] else { return }
+        guard !Self.simSettingsScheduled else { return }
+        Self.simSettingsScheduled = true
+        let row = ProcessInfo.processInfo.environment["KOKO_SIM_SETTINGS_THEME"].flatMap(Int.init) ?? 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self, self.presentedViewController == nil else { return }
+            self.settings()
+            #if DEBUG
+            SimTrace.note("settings: asked mode=\(mode) theme=\(Theme.name) accent=\(Theme.accentHex ?? "")")
+            #endif
+            guard mode == "change" else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 45.0) { [weak self] in
+                let nav = self?.presentedViewController as? UINavigationController
+                guard let s = nav?.topViewController as? SettingsViewController else {
+                    #if DEBUG
+                    SimTrace.note("settings: no screen to choose on")
+                    #endif
+                    return
+                }
+                #if DEBUG
+                SimTrace.note("settings: choosing theme row \(row)")
+                #endif
+                s.choose(section: 0, row: row)
+            }
+        }
+        #endif
     }
 
     /// One debug flow per run: the list reloads many times and every appearance used to schedule another set.

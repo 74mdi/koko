@@ -8,6 +8,12 @@ final class SettingsViewController: UITableViewController {
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
         applyTheme()
+        #if DEBUG
+        // What the footer started as, before anything is touched: a launch that follows a refused save must open on
+        // the refusal rather than on a fresh promise, and this line is what the harness asserts instead of trusting
+        // the picture.
+        SimTrace.note("settings: open failed=\(appearanceSave.isFailure) theme=\(Theme.name)")
+        #endif
     }
 
     @objc private func applyTheme() {
@@ -75,28 +81,42 @@ final class SettingsViewController: UITableViewController {
         appearanceSave = state
         Theme.appearanceSaveFailed = state.isFailure
         tableView.reloadSections(IndexSet(integer: 1), with: .none)
+        #if DEBUG
+        SimTrace.note("settings: footer failed=\(state.isFailure)")
+        #endif
     }
 
     @objc private func flip(_ s: UISwitch) {
         if s.tag == 0 { Alerts.enabled = s.isOn; if s.isOn { Alerts.ask() } } else { Alerts.hideText = s.isOn }
     }
 
+    /// The one path a theme or accent row takes, whether a person tapped it or the simulator flow asked for it. The
+    /// flow does not re-implement the tap: a second copy of this would be a thing the frames prove and the app does
+    /// not do.
+    func choose(section: Int, row: Int) {
+        guard section <= 1 else { return }
+        var theme = Theme.name
+        var accent = Theme.accentHex
+        if section == 0 { theme = KokoThemes.all[row].name } else { accent = accents[row].hex }
+        Theme.set(theme: theme, accent: accent)
+        #if DEBUG
+        SimTrace.note("settings: chose section=\(section) row=\(row) theme=\(theme) accent=\(accent ?? "")")
+        #endif
+        let t = theme, a = accent ?? ""
+        // The write's result is the footer's whole subject, so it is read: a refused write must stop the screen
+        // promising that other devices will follow, because they will not.
+        Core.shared.run({ c in
+            let cur = c.appearanceGet()
+            try c.appearanceSet(theme: t, shape: cur?.shape ?? "rounded", accent: a)
+        }, done: { [weak self] error in
+            guard let self else { return }
+            self.show(AppearanceSave.after(error: error))
+        })
+    }
+
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         if indexPath.section <= 1 {
-            var theme = Theme.name
-            var accent = Theme.accentHex
-            if indexPath.section == 0 { theme = KokoThemes.all[indexPath.row].name } else { accent = accents[indexPath.row].hex }
-            Theme.set(theme: theme, accent: accent)
-            let t = theme, a = accent ?? ""
-            // The write's result is the footer's whole subject, so it is read: a refused write must stop the screen
-            // promising that other devices will follow, because they will not.
-            Core.shared.run({ c in
-                let cur = c.appearanceGet()
-                try c.appearanceSet(theme: t, shape: cur?.shape ?? "rounded", accent: a)
-            }, done: { [weak self] error in
-                guard let self else { return }
-                self.show(AppearanceSave.after(error: error))
-            })
+            choose(section: indexPath.section, row: indexPath.row)
             return
         }
         guard indexPath.section == 3 else { return }

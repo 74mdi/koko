@@ -11,6 +11,10 @@ on:
       - "scripts/check-picture-band.py"
       - "scripts/check-picture-band-test.sh"
       - "scripts/check-poke-bundle-test.sh"
+      - "scripts/sim-proxy.py"
+      - "scripts/sim-proxy-test.sh"
+      - "scripts/check-settings-frames.py"
+      - "scripts/check-settings-frames-test.sh"
       - "ios/fixtures/picture-band/**"
       - ".github/workflows/frame-check.yml"
   workflow_dispatch:
@@ -29,3 +33,7 @@ jobs:
         run: scripts/check-picture-band-test.sh
       - name: the bundle scan can still find a literal and still miss one
         run: scripts/check-poke-bundle-test.sh
+      - name: the refusal proxy refuses one route and forwards the rest
+        run: scripts/sim-proxy-test.sh
+      - name: the settings frame check rejects a run where nothing changed
+        run: scripts/check-settings-frames-test.sh
