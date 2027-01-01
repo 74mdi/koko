@@ -408,11 +408,13 @@ jobs:
           # The scan lives in scripts/check-picture-band.py so it can be exercised without a simulator: the two frames
           # in ios/fixtures/picture-band/ are that exercise, and scripts/check-picture-band-test.sh asserts both answers.
           "$RUNNER_TEMP/pil/bin/python" scripts/check-picture-band.py ios-picture-big.png
-          if cmp -s ios-picture-big.png ios-simulator.png; then
-            echo "::error::the big-picture frame is byte-identical to the top-of-channel frame, so it shows the top of the channel whatever the trace says"
-            rm -f ios-picture-big.png
-            exit 1
-          fi
+          # There used to be a byte-identity comparison here: if this frame matched ios-simulator.png, it was "the top
+          # of the channel whatever the trace says". It failed a correct run on 2027-01-01 (53110191621), because the
+          # app opens at the bottom of a short channel - so the first frame and the frame after scrolling are the same
+          # picture, and being identical was evidence of nothing. What the frame has to show is the newest message at
+          # the bottom, which the trace assertion above reads immediately before the shutter (atBottom=yes, and the
+          # last visible row carrying koko-big.png), and the picture drawn at the cap, which the band check reads from
+          # the pixels. Those two are the claim; byte-identity was a proxy that could fail on success.
           # E: end the session for real. Deleting the rows is what a logout does to them.
           sqlite3 -cmd '.timeout 2000' sim.db "delete from sessions where user_id=(select id from users where username='alice')"
           echo "alice sessions after the revocation: $(alice_sessions)"
