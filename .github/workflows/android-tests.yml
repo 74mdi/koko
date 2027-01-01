@@ -49,6 +49,9 @@ jobs:
           for f in "$d"/*.xml; do
             [ -e "$f" ] || continue
             echo "$(basename "${f%.xml}"): $(grep -o 'tests="[0-9]*"' "$f" | head -1) $(grep -o 'failures="[0-9]*"' "$f" | head -1) $(grep -o 'errors="[0-9]*"' "$f" | head -1) $(grep -o 'skipped="[0-9]*"' "$f" | head -1)"
+            # A red run that names only a line number makes the next person open the XML on a runner that is already
+            # gone. The assertion's own message carries the numbers, so print it here.
+            grep -o 'message="[^"]*"' "$f" | sed 's/^/    /' | head -5
           done
 
   # The app compiles against a checked-in copy of the Kotlin bindings. That copy can go stale the moment the FFI
