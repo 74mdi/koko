@@ -285,6 +285,7 @@ class Model(private val app: App) : ViewModel() {
     /** A change made here: apply, remember on the device, and send it to the account so other devices follow. */
     fun setAppearance(t: String = theme, sh: String = shape, ac: String = accent) {
         applyAppearance(t, sh, ac)
+        SimLog.note("settings: chose theme=$t shape=$sh accent=$ac")
         // The footer's whole subject is whether this reached the account, so the result is read rather than dropped:
         // a refused write has to stop the screen promising that other devices will follow.
         viewModelScope.launch { recordAppearanceSave { core.appearanceSet(t, sh, ac) } }
@@ -313,6 +314,32 @@ class Model(private val app: App) : ViewModel() {
     private fun record(state: AppearanceSave) {
         appearanceSave = state
         app.prefs.appearanceFailed = state == AppearanceSave.Failed
+        SimLog.note("settings: footer failed=${state == AppearanceSave.Failed}")
+    }
+
+    /** Debug-only entry for the emulator job: sign in if needed, then open the screen the harness asked for. A flow
+     *  driven by taps at coordinates proves where a finger landed, not what the app does, so the state is asked for
+     *  through the same functions the buttons call. */
+    fun simStart(server: String, user: String, pass: String, open: String?, theme: String? = null) = viewModelScope.launch {
+        if (!loggedIn) {
+            signIn(server, user, pass, false)
+            for (i in 0 until 80) {
+                if (loggedIn || error != null) break
+                kotlinx.coroutines.delay(250)
+            }
+        }
+        SimLog.note("sim: loggedIn=$loggedIn error=${error ?: ""}")
+        if (loggedIn && open == "settings") {
+            settingsOpen = true
+            SimLog.note("sim: opened settings")
+            if (theme != null) {
+                // Long enough after the open for the shutter of the "before" frame to have closed: a screenshot on a
+                // runner takes seconds, and a change made on open would be in the only picture.
+                kotlinx.coroutines.delay(45_000)
+                SimLog.note("sim: choosing theme=$theme")
+                setAppearance(t = theme)
+            }
+        }
     }
 
     /** Runs a server call, shows its error in the notice bar, and refreshes state after. */

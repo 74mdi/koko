@@ -131,6 +131,12 @@ fun AppearanceSheet(m: Model) {
                 for (s in listOf("rounded", "sharp", "pill")) Chip(s, m.shape == s) { m.setAppearance(sh = s) }
             }
         }
+        // What the footer started as, before anything is touched: a launch that follows a refused save must open on
+        // the refusal rather than on a fresh promise, and this line is what the emulator job asserts instead of
+        // trusting the picture.
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            SimLog.note("settings: open failed=${m.appearanceSave == AppearanceSave.Failed} theme=${m.theme}")
+        }
         Label(m.appearanceSave.footer, KokoType.xs, c.ink3, Modifier.padding(bottom = 4.dp))
 
         Group("Notifications")

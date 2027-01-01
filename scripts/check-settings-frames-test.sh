@@ -28,5 +28,17 @@ code=$(run "$tmp/dark.png" "$tmp/dark.png" "$tmp/dark.png")
 if [ "$code" != 0 ]; then echo "case 3 pass: frames where nothing changed are rejected"
 else echo "case 3 FAIL: an unchanged run was accepted"; fails=$((fails+1)); fi
 
-echo "settings frames: 3 cases, $fails failed"
+# Case 4: the expectations are arguments, so the Android flow (system light -> dark) is read by the same checker and
+# a run that produced the iOS pair would be rejected for it.
+code=$(python3 scripts/check-settings-frames.py --before "$tmp/light.png" --after "$tmp/dark.png" --relaunch "$tmp/dark.png" \
+         --before-is light --after-is dark --relaunch-is dark >"$tmp/out" 2>&1; echo $?)
+if [ "$code" = 0 ]; then echo "case 4 pass: light -> dark -> dark accepted when that is what was asked for"
+else echo "case 4 FAIL: the Android ordering was rejected"; sed -n '1,5p' "$tmp/out"; fails=$((fails+1)); fi
+
+code=$(python3 scripts/check-settings-frames.py --before "$tmp/dark.png" --after "$tmp/light.png" --relaunch "$tmp/light.png" \
+         --before-is light --after-is dark --relaunch-is dark >"$tmp/out" 2>&1; echo $?)
+if [ "$code" != 0 ]; then echo "case 5 pass: the iOS pair is rejected when the Android ordering was asked for"
+else echo "case 5 FAIL: the wrong pair was accepted"; fails=$((fails+1)); fi
+
+echo "settings frames: 5 cases, $fails failed"
 [ "$fails" -eq 0 ]

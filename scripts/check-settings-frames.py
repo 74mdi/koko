@@ -31,26 +31,30 @@ def main():
     ap.add_argument("--before", required=True)
     ap.add_argument("--after", required=True)
     ap.add_argument("--relaunch", required=True)
+    # Which screen each frame is supposed to be. The iOS flow starts on the dark theme and changes to light; the
+    # Android one starts on the system theme (light on the emulator) and changes to dark. The expectations are
+    # arguments so the same checker reads both, and so a run cannot pass by matching the wrong pair.
+    ap.add_argument("--before-is", choices=("dark", "light"), default="dark")
+    ap.add_argument("--after-is", choices=("dark", "light"), default="light")
+    ap.add_argument("--relaunch-is", choices=("dark", "light"), default="light")
     a = ap.parse_args()
 
     fails = 0
-    m_before, size = median_luma(a.before)
-    print(f"before the refusal: median luma {m_before:.3f} in {size[0]}x{size[1]}")
-    if m_before >= DARK:
-        print(f"::error::the frame before the refusal is not a dark screen ({m_before:.3f} >= {DARK}), so it is not the theme this flow chose")
-        fails += 1
 
-    m_after, size = median_luma(a.after)
-    print(f"after the refusal: median luma {m_after:.3f} in {size[0]}x{size[1]}")
-    if m_after <= LIGHT:
-        print(f"::error::the frame after the refusal is not a light screen ({m_after:.3f} <= {LIGHT}), so the theme did not change on screen")
-        fails += 1
+    def check(path, want, what):
+        nonlocal fails
+        m, size = median_luma(path)
+        print(f"{what}: median luma {m:.3f} in {size[0]}x{size[1]}, expected {want}")
+        if want == "dark" and m >= DARK:
+            print(f"::error::{what}: not a dark screen ({m:.3f} >= {DARK})")
+            fails += 1
+        if want == "light" and m <= LIGHT:
+            print(f"::error::{what}: not a light screen ({m:.3f} <= {LIGHT})")
+            fails += 1
 
-    m_re, size = median_luma(a.relaunch)
-    print(f"after the relaunch: median luma {m_re:.3f} in {size[0]}x{size[1]}")
-    if m_re <= LIGHT:
-        print(f"::error::the relaunch frame is not a light screen ({m_re:.3f} <= {LIGHT}), so the choice did not survive the launch")
-        fails += 1
+    check(a.before, a.before_is, "before the refusal")
+    check(a.after, a.after_is, "after the refusal")
+    check(a.relaunch, a.relaunch_is, "after the relaunch")
 
     print(f"settings frames: {fails} failed")
     return 1 if fails else 0

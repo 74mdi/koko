@@ -1,0 +1,78 @@
+name: android-emulator
+
+# The Android app on a screen. Everything the Android client has proved so far was proved by a JVM test - which asserts
+# a value and cannot show a screen - so the settings footer's sentence has never been seen on the client a person
+# actually carries. This boots an emulator, runs the real server behind scripts/sim-proxy.py (which refuses only
+# `PUT /api/appearance`), and photographs the three states: the account's sentence, the refusal, and the refusal still
+# there after a relaunch.
+#
+# Manual dispatch only. An emulator boot plus a Gradle build is twenty-odd minutes and it is not worth holding a tag
+# on; it is worth running when a phone-client change lands.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Label for the run (free text, recorded only)"
+        required: false
+
+concurrency:
+  group: android-emulator
+  cancel-in-progress: false
+
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      # Hardware acceleration, or the emulator spends the job booting a software-rendered phone.
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: the server the app signs in to
+        run: |
+          set -eu
+          cargo build --release --locked -p koko-server
+          KOKO_DB=$PWD/emu.db KOKO_BIND=127.0.0.1:8080 ./target/release/koko-server > server.log 2>&1 &
+          echo $! > server.pid
+          ready=no
+          for i in $(seq 60); do sleep 1; if (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then ready=yes; break; fi; done
+          test "$ready" = yes
+          tok=$(curl -fsS -X POST http://127.0.0.1:8080/api/register -H 'content-type: application/json' \
+            -d '{"username":"alice","password":"password123"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+          sid=$(curl -fsS -X POST http://127.0.0.1:8080/api/servers -H "authorization: Bearer $tok" \
+            -H 'content-type: application/json' -d '{"name":"emu"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["server_id"])')
+          curl -fsS -X POST http://127.0.0.1:8080/api/servers/$sid/channels -H "authorization: Bearer $tok" \
+            -H 'content-type: application/json' -d '{"name":"general"}'
+          echo "server up with alice and #general"
+          python3 scripts/sim-proxy.py --listen 8081 --upstream http://127.0.0.1:8080 > proxy.log 2>&1 &
+          echo $! > proxy.pid
+          for i in $(seq 40); do sleep 0.5; if (exec 3<>/dev/tcp/127.0.0.1/8081) 2>/dev/null; then break; fi; done
+          # The proxy is a gate in the proof, so it is asked here rather than assumed: a 500 on the appearance route and
+          # a 200 on another one, before a single frame is taken.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT http://127.0.0.1:8081/api/appearance \
+            -H "authorization: Bearer $tok" -H 'content-type: application/json' -d '{"theme":"dark","shape":"sharp","accent":""}')
+          test "$code" = 500 || { echo "::error::the proxy answered $code on the appearance route, not 500"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/channels -H "authorization: Bearer $tok")
+          test "$code" = 200 || { echo "::error::the proxy answered $code to a normal read, not 200"; exit 1; }
+          echo "proxy: 500 on PUT /api/appearance, 200 on GET /api/channels"
+      - name: build the debug apk
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash scripts/android-settings-frames.sh "$PWD"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: koko-android-settings, path: "android-settings-*.png\nandroid-settings-*.log\nproxy.log\nserver.log" }
