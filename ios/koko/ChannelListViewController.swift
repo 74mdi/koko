@@ -18,18 +18,22 @@ final class ChannelListViewController: UITableViewController {
         Alerts.ask()
         // Follow the theme saved on the account, like the other clients.
         Core.shared.run({ c in
-            if let a = c.appearanceGet() {
+            let a = c.appearanceGet()
+            let local = AppearanceChoice(theme: Theme.name, shape: "rounded", accent: Theme.accentHex ?? "")
+            let account = a.map { AppearanceChoice(theme: $0.theme, shape: $0.shape, accent: $0.accent) }
+            switch AppearanceSync.decide(unsaved: Theme.appearanceSaveFailed, account: account, local: local) {
+            case .apply(let choice):
                 DispatchQueue.main.async {
-                    Theme.set(theme: a.theme, accent: a.accent.isEmpty ? nil : a.accent)
+                    Theme.set(theme: choice.theme, accent: choice.accent.isEmpty ? nil : choice.accent)
                     // The account holds a value and the phone now follows it, so a refused save from an earlier run
                     // is no longer true.
                     Theme.appearanceSaveFailed = false
                 }
-            } else {
-                // Nothing on the account: publish this device's choice, which is also the retry a refused save
-                // needs, and the only thing that clears the footer's failure line.
+            case .publish(let choice):
+                // An unsaved choice of this phone's outranks the account's older value: publish it instead of letting
+                // the older value overwrite it. This is also the retry a refused save needs.
                 do {
-                    try c.appearanceSet(theme: Theme.name, shape: "rounded", accent: Theme.accentHex ?? "")
+                    try c.appearanceSet(theme: choice.theme, shape: choice.shape, accent: choice.accent)
                     DispatchQueue.main.async { Theme.appearanceSaveFailed = false }
                 } catch {
                     DispatchQueue.main.async { Theme.appearanceSaveFailed = true }

@@ -290,16 +290,17 @@ class Model(private val app: App) : ViewModel() {
         viewModelScope.launch { recordAppearanceSave { core.appearanceSet(t, sh, ac) } }
     }
 
-    /** The account's value wins. With none stored yet, publish this device's - which is also the retry a refused save
-     *  needs, and the only thing that clears the footer's failure line. */
+    /** The launch sync: which side of the appearance wins, decided by AppearanceSync rather than by a branch here. */
     private fun syncAppearance() = viewModelScope.launch {
         val a = try { core.appearanceGet() } catch (_: Exception) { return@launch }
-        if (a != null) {
-            applyAppearance(a.theme.takeIf { it in themes } ?: "system", a.shape.takeIf { it in shapes } ?: "sharp", a.accent)
-            // The account holds a value and the device now follows it, so the promise is true again.
-            record(AppearanceSave.Idle)
-        } else if (theme != "system" || shape != "sharp" || accent.isNotEmpty()) {
-            recordAppearanceSave { core.appearanceSet(theme, shape, accent) }
+        val local = AppearanceChoice(theme, shape, accent)
+        val account = a?.let { AppearanceChoice(it.theme, it.shape, it.accent) }
+        when (val d = AppearanceSync.decide(app.prefs.appearanceFailed, account, local)) {
+            is AppearanceDecision.Apply -> {
+                applyAppearance(d.choice.theme.takeIf { it in themes } ?: "system", d.choice.shape.takeIf { it in shapes } ?: "sharp", d.choice.accent)
+                record(AppearanceSave.Idle)
+            }
+            is AppearanceDecision.Publish -> recordAppearanceSave { core.appearanceSet(d.choice.theme, d.choice.shape, d.choice.accent) }
         }
     }
 
