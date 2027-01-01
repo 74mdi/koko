@@ -28,8 +28,9 @@ if [ -n "$version" ] && git rev-parse -q --verify "refs/tags/$version" >/dev/nul
   prev="$(git describe --tags --abbrev=0 --match 'v*' "$version^" 2>/dev/null || true)"
 fi
 
-if [ -n "$prev" ]; then
-  entries="$(git diff "$prev..$version" -- "$changelog" | python3 -c '
+# The `- ` lines a range added to the changelog, with a wrapped entry kept as one entry.
+entries_between() {
+  git diff "$1..$2" -- "$changelog" | python3 -c '
 import sys
 out, keep = [], False
 for line in sys.stdin:
@@ -45,7 +46,38 @@ for line in sys.stdin:
         else:
             keep = False
 print("\n".join(out))
-')"
+'
+}
+
+# 0: this tag's release carries at least one asset. 1: it carries none. 2: cannot tell, because there is no gh here.
+release_has_assets() {
+  command -v gh >/dev/null 2>&1 || return 2
+  n="$(gh release view "$1" --json assets --jq '.assets|length' 2>/dev/null)" || return 2
+  [ "${n:-0}" -gt 0 ] && return 0
+  return 1
+}
+
+if [ -n "$prev" ]; then
+  entries="$(entries_between "$prev" "$version")"
+  # A tag that published no build has no page anyone reads, so the entries its commit consumed are still owed to the
+  # next release. v4.3.65 published the picture batch and its page said "No changelog entries for this tag", because
+  # those five entries had gone in with v4.3.64, whose release carries no assets at all. Walk back over tags that
+  # published nothing and stop at the first one that did - or at the first one whose release cannot be read, in which
+  # case saying nothing is better than guessing.
+  walked=0
+  while [ -z "${entries//[$'\n']/}" ] && [ "$walked" -lt 10 ]; do
+    status=0
+    release_has_assets "$prev" || status=$?
+    case $status in
+      0) break ;;
+      2) break ;;
+    esac
+    older="$(git describe --tags --abbrev=0 --match 'v*' "$prev^" 2>/dev/null || true)"
+    [ -n "$older" ] || break
+    prev="$older"
+    entries="$(entries_between "$prev" "$version")"
+    walked=$((walked + 1))
+  done
   source="$prev..$version"
 else
   # No earlier tag: fall back to the Unreleased section, which is everything the file has at this point.
