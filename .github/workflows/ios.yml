@@ -377,8 +377,14 @@ jobs:
           cols = [x for x in range(0, w) if sat(px[x, mid])]
           hpx, wpx = bottom - top + 1, max(cols) - min(cols) + 1
           print("picture band %d px tall (%.1f pt), %d px wide (%.1f pt)" % (hpx, hpx / 3, wpx, wpx / 3))
-          if abs(hpx - 720) > 12 or abs(wpx - 1080) > 24:
-              print("the frame does not contain the tall picture at the 240-point cap: expected 720x1080 px")
+          # Exact, not "about": the wide picture fills the same column and draws about 686 px tall, which is 34 px
+          # from the tall one - close enough that a tolerance swallows it, and the wide picture is what the last frame
+          # actually showed. The height must be 720 within two pixels, and it must not be the wide one's 686.
+          if abs(hpx - 720) > 2:
+              print("the frame's picture band is %d px tall, not the 720 the 400x1200 picture draws at the cap" % hpx)
+              sys.exit(1)
+          if abs(hpx - 686) <= 2:
+              print("the frame shows the wide picture (240x160), not the tall one")
               sys.exit(1)
           PYPIC
           if cmp -s ios-picture-big.png ios-simulator.png; then
