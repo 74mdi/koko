@@ -188,6 +188,22 @@ jobs:
           scripts/check-android-sim-strings.sh "$(ls android/app/build/outputs/apk/release/*.apk | head -1)" absent
       - if: steps.has.outputs.app == 'yes'
         run: |
+          # Which native code the shipped APK carries. `KOKO_ABIS` can widen this, and a variable that changes the
+          # shipped ABI list is exactly the thing a copied workflow sets once and forgets: a fat APK breaks the size a
+          # person pays for on every update, silently. The emulator job asserts `x86_64` from the same command, so this
+          # is one instrument with two answers rather than a claim about a Gradle file.
+          set -euo pipefail
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT2" dump badging "$APK" | grep -E "^native-code" | tee native-code.txt
+          got=$(sed -n 's/^native-code: //p' native-code.txt | tr -d "'\"" | tr ',' ' ')
+          echo "native code: ${got:-none} (expected: arm64-v8a)"
+          if [ "$got" != "arm64-v8a" ]; then
+            echo "::error::this APK carries native code for '${got:-nothing}', not arm64-v8a alone - a wider ABI list makes every update larger for everyone"
+            exit 1
+          fi
+      - if: steps.has.outputs.app == 'yes'
+        run: |
           ls -l android/app/build/outputs/apk/release/*.apk
           for f in android/app/build/outputs/apk/release/*.apk; do echo "### $f $(stat -c %s "$f") bytes" >> "$GITHUB_STEP_SUMMARY"; done
       - if: steps.has.outputs.app == 'yes'

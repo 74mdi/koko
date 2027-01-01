@@ -82,6 +82,17 @@ jobs:
       # pair, "no simulator extra names in the release apk" could mean the names were never in the dex at all.
       - name: the debug apk does carry the way in
         run: scripts/check-android-sim-strings.sh "$(ls android/app/build/outputs/apk/debug/*.apk | head -1)" present
+      # The other half of the native-code check in build.yml: there the shipped APK must say arm64-v8a, here the
+      # emulator's must say x86_64. Same command, two answers - so "arm64-v8a" is a reading and not a constant.
+      - name: the emulator apk carries x86_64
+        run: |
+          set -euo pipefail
+          APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT2" dump badging "$APK" | grep -E "^native-code"
+          got=$("$AAPT2" dump badging "$APK" | sed -n 's/^native-code: //p' | tr -d "'\"" | tr ',' ' ')
+          echo "native code: ${got:-none} (expected: x86_64)"
+          [ "$got" = "x86_64" ] || { echo "::error::the emulator apk carries '${got:-nothing}', so KOKO_ABIS did not take effect"; exit 1; }
       - run: pip install "pillow==13.0.0"
       - name: the app on an emulator
         uses: reactivecircus/android-emulator-runner@v2

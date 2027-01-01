@@ -71,3 +71,11 @@ The numbers were never wrong (the checked frame is uploaded, and measuring it re
 `attach-macos-late.yml` walks the newest releases for one missing `koko-client-macos` and asks `attach-macos-only` for it. On 2027-01-01 its hourly backstop picked v4.3.64 - the prerelease whose body says the tag produced no assets - and queued a macOS build to attach a client to it. That would have contradicted the only thing that page exists to say, and it would have done it silently, an hour after anyone was watching.
 
 The walk now considers published releases only (`isPrerelease == false`), and a tag that is named directly gets the same rule: a prerelease with zero assets is an accounting page and stays one. The proof is the pair - the old filter picks v4.3.64, the new one picks nothing, because every one of the nineteen published releases carries the client.
+
+### The first frame of a red run is the fastest diagnosis there is
+
+On 2027-01-01 two jobs went red with the same shape of message - a missing trace line - and both causes were visible in the picture before any log was read: the iOS frame was the login screen (the proxy had never started, because the step ran at the repo root and the script path said `../scripts/`), and the Android frame was the launcher (the APK carried only arm64 native code, so it installed on an x86_64 emulator and had nothing to load).
+
+Two rules come out of it. Open the first frame of a red run before reading the log: a screen names its cause in one look, and a log names it in twenty lines. And keep the trace assertions: without them both runs would have been green and the frames would have been published as evidence of a state they do not show.
+
+The same day, `KOKO_ABIS` was added so the emulator can package x86_64. A variable that widens the shipped ABI list is the kind a copied workflow sets once and forgets, so the release job reads `native-code` out of the APK with `aapt2 dump badging` and fails on anything but `arm64-v8a`, and the emulator job asserts `x86_64` from the same command - one instrument, two answers, so neither is a claim about a Gradle file.
