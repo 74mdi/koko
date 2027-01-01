@@ -64,7 +64,13 @@ jobs:
         run: |
           set -eu
           app=ios/build/Build/Products/Release-iphoneos/koko.app/koko
-          if strings -a "$app" | grep -q 'sim-poke'; then
+          test -f "$app" || { echo "::error::no binary at $app"; exit 1; }
+          # grep on the file itself, not through `strings`: the first version of this used `strings -a | grep -q`, and the
+          # positive control below could not find the literal even in a Debug build that has it, so the instrument was
+          # in question rather than the binary. grep -a reads the raw file and has nothing to configure.
+          n=$(grep -ac 'sim-poke' "$app" || true)
+          echo "sim-poke occurrences in the Release binary: ${n:-0} ($(stat -c %s "$app" 2>/dev/null || stat -f %z "$app") bytes)"
+          if [ "${n:-0}" -ne 0 ]; then
             echo "::error::the Release binary contains the simulator poke path, so the harness hooks are compiled into the app that ships"
             exit 1
           fi
@@ -145,7 +151,13 @@ jobs:
         run: |
           set -eu
           app=build/Build/Products/Debug-iphonesimulator/koko.app/koko
-          strings -a "$app" | grep -q 'sim-poke' || { echo "::error::the Debug build does not contain the simulator poke path, so the release-side check proves nothing"; exit 1; }
+          test -f "$app" || { echo "::error::no binary at $app"; exit 1; }
+          n=$(grep -ac 'sim-poke' "$app" || true)
+          echo "sim-poke occurrences in the Debug binary: ${n:-0} ($(stat -c %s "$app" 2>/dev/null || stat -f %z "$app") bytes)"
+          if [ "${n:-0}" -eq 0 ]; then
+            echo "::error::the Debug build does not contain the simulator poke path, so the release-side check proves nothing"
+            exit 1
+          fi
           echo "the debug build carries the simulator poke path, so the release-side grep can see it"
       - name: the reload's decisions, tested without a table
         working-directory: ios
