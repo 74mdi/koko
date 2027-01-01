@@ -317,7 +317,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // The row that carries the tall picture, and whether the table is showing it right now.
         let pictureRow = self.messages.firstIndex { Core.shared.core?.attachment(messageId: $0.id)?.name == "koko-big.png" }
         let pictureOnScreen = pictureRow.map { visibleMessages.contains($0) } ?? false
-        SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no") lastVisibleRowFile=\(lastFile ?? "none") pictureRow=\(pictureRow.map(String.init) ?? "none") pictureOnScreen=\(pictureOnScreen ? "yes" : "no")")
+        // The numbers that decide what a table can do on its own. On 2027-01-01 the list moved from offset 294 to -6 in
+        // 237 ms with no app code running between the two readings - no reload line, no scroll line, the same controller
+        // - so the cause was UIKit adjusting something, and a line that prints only the offset cannot say which. These
+        // are printed every time so the next occurrence names it: -6 is the top inset, so an inset that grew, or a
+        // content size that shrank to nothing and came back, is what to look for.
+        SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) inset=\(Int(self.table.contentInset.top))/\(Int(self.table.adjustedContentInset.top)) content=\(Int(self.table.contentSize.height)) bounds=\(Int(self.table.bounds.height)) sections=\(self.table.numberOfSections) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no") lastVisibleRowFile=\(lastFile ?? "none") pictureRow=\(pictureRow.map(String.init) ?? "none") pictureOnScreen=\(pictureOnScreen ? "yes" : "no")")
     }
 
     private var simScrollAfter: Date?
