@@ -23,3 +23,11 @@ See `docs/fixtures.md`. The picture cap is the worked example: a 1200x800 image 
 ## Test helpers are written to the app's floor, not to the newest API
 
 The iOS app targets iOS 12. A test helper that reaches for a newer API does not fail at review time - it fails the test target's build in CI, and on 2026-12-31 that looked exactly like a passing run because of the pipeline above. `UIImage(systemName:)` is iOS 13 and cost one round trip; `UIGraphicsImageRenderer` is iOS 10 and is the substitute for drawing a fixture image. The same floor applies to the app code, where `FileHandle.close()` (iOS 13) had already been replaced by a read-and-rewrite.
+
+## A push authenticates through a helper script, never through a token in the command line
+
+A token written into a push URL is in that process's arguments, and `ps` shows arguments to every process on the box that runs as the same user. On 2027-01-01 every push in this repo used `https://x-access-token:<token>@github.com/...` on the command line, so the token was readable by anything running alongside a push.
+
+The fix is a credential helper in the repo's local config, `credential.helper = '!/home/sandbox/.kf/git-cred.sh'`, whose script reads the vault at call time and writes the credential to git over a pipe. No argument of any process started by a push carries the token. The check is a process listing sampled while a push runs, matching a pattern file that holds no secret (`x-access-token:`, `ghp_`, `github_pat_`): every sample must read zero.
+
+Push with `git push origin main`, not with a URL that carries a token.
