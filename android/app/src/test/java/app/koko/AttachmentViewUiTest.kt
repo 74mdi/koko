@@ -2,6 +2,7 @@ package app.koko
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -51,17 +52,25 @@ class AttachmentViewUiTest {
         val path = realFile()
         rule.setContent {
             KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(400.dp)) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(400.dp).testTag("column")) {
                     AttachmentView(file("koko-big.png", "image/png"), path)
                 }
             }
         }
-        val node = rule.onNodeWithTag("attachment-picture").fetchSemanticsNode()
         val d = rule.density
-        val wDp = with(d) { node.size.width.toDp().value }
-        val hDp = with(d) { node.size.height.toDp().value }
-        org.junit.Assert.assertTrue("the picture is ${wDp}dp wide, not the 400dp column", wDp > 300f)
-        org.junit.Assert.assertTrue("the picture is ${hDp}dp tall, over the 240 cap", hDp <= 240.5f)
+        fun dp(n: Int) = with(d) { n.toDp().value }
+        val col = rule.onNodeWithTag("column").fetchSemanticsNode()
+        val pic = rule.onNodeWithTag("attachment-picture").fetchSemanticsNode()
+        val colW = dp(col.size.width)
+        val wDp = dp(pic.size.width)
+        val hDp = dp(pic.size.height)
+        val seen = "column=${colW}dp picture=${wDp}x${hDp}dp"
+        // The fixture has to be able to fail: the picture is a 400x1200 portrait, so a client that fitted it inside the
+        // cap would draw it about 80dp wide here, nowhere near the column.
+        org.junit.Assert.assertTrue("the column is only ${colW}dp, too narrow to tell the two behaviours apart ($seen)", colW >= 300f)
+        org.junit.Assert.assertTrue("the picture does not fill the column ($seen)", kotlin.math.abs(wDp - colW) <= 1f)
+        org.junit.Assert.assertTrue("the picture is over the 240 cap ($seen)", hDp <= 240.5f)
+        println("picture rule holds: $seen")
     }
 
     @Test fun anImageWhoseBytesAreStillComingStaysACard() {
