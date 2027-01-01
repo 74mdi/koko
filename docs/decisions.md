@@ -31,3 +31,13 @@ A token written into a push URL is in that process's arguments, and `ps` shows a
 The fix is a credential helper in the repo's local config, `credential.helper = '!/home/sandbox/.kf/git-cred.sh'`, whose script reads the vault at call time and writes the credential to git over a pipe. The shape matters as much as the path: `printf 'password='` then `cat "$VAULT"`, because `printf` is a shell builtin and `cat`'s only argument is a path. A command substitution feeding `echo` is not good enough - if the shell resolves `echo` to `/bin/echo` the value becomes an argument of that process. The helper answers only `get`; `store` and `erase` do nothing, so a rejected credential is never written anywhere. No argument of any process started by a push carries the token. The check is a process listing sampled while a push runs, matching a pattern file that holds no secret (`x-access-token:`, `ghp_`, `github_pat_`): every sample must read zero.
 
 Push with `git push origin main`, not with a URL that carries a token.
+
+## ContentFit::Cover draws the cover-scaled rectangle, so the crop has to be cut in the pixels
+
+iced's `ContentFit::Cover` does not draw the picture into the widget's box and clip the rest. `iced_widget`'s `drawing_bounds` computes `final_size = image_size * fit_scale`, where the fit scale is the one that makes the image cover the box, and hands the rasteriser that rectangle. For a 400x1200 picture in a 360x240 box that is 360x1080: taller than the box, and the only thing that would crop it is a clip.
+
+A `container(...).clip(true)` above the image does not supply that clip. On 2027-01-01 the primitive was drawn at `bounds={x:413, y:-345.25, w:360, h:1080}` with `clip_bounds={x:0, y:0, w:1100, h:720}` - the clip was the message pane, never the container - so a tall picture covered the message header and every row below it while the app's own arithmetic said 240.
+
+The consequence: a client that wants a capped, centre-cropped picture must cut the pixels itself and hand the widget an image already at the box's aspect (`image::imageops::crop_imm` for the centred band, then a handle of that size). Then Cover has nothing to overflow: the same case draws `{x:413, y:74.15, w:360, h:240.3}`.
+
+The instrument for this class of fault is one log line carrying both numbers - the primitive's bounds and the clip bounds - at the same moment. Two lines, or two runs, invite comparing the wrong pair. `vendor/iced_tiny_skia/src/engine.rs::draw_image` prints them under `KOKO_FRAME_LOG`.
