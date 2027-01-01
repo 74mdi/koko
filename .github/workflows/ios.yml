@@ -364,21 +364,25 @@ jobs:
           fi
           # A reload can put the list back between the tick's log line and the shutter. A fixed pause that happens to
           # be long enough tonight is a pause that is too short on a slower runner next month, so this waits for the
-          # state instead of for a duration: two consecutive readings two seconds apart, both at the bottom, with the
-          # line changing between them - or a timeout that fails and names the last line it saw.
+          # state instead of for a duration: two consecutive readings two seconds apart, both at the bottom - or a
+          # timeout that fails and names the last line it saw.
+          #
+          # The first version also demanded that the line CHANGE between the two readings, which inverted the whole
+          # point: a list that is simply holding still prints the same line twice, so the condition could never be
+          # met, and the run failed on 2027-01-01 with `stable readings: 0` over two identical atBottom=yes lines.
           stable=0
           last=""
           for i in $(seq 1 20); do
-            sleep 2
             view=$(grep 'view: id=' "$trace" | tail -1 || true)
             atbottom=$(printf '%s' "$view" | sed -n 's/.*atBottom=\([a-z]*\).*/\1/p')
-            if [ "${atbottom:-}" = "yes" ] && [ "$view" != "$last" ]; then
+            if [ "${atbottom:-}" = "yes" ]; then
               stable=$((stable + 1))
               [ "$stable" -ge 2 ] && break
             else
               stable=0
             fi
             last="$view"
+            sleep 2
           done
           echo "the table just before the shutter: ${view:-<none>} (stable readings: $stable)"
           if [ "$stable" -lt 2 ]; then
