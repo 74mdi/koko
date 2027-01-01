@@ -37,6 +37,13 @@ jobs:
       - name: JVM tests, including the Robolectric Compose tests
         working-directory: android
         run: ./gradlew testDebugUnitTest --no-daemon
+      # The release variant's Kotlin, compiled without signing or packaging. `testDebugUnitTest` compiles the debug
+      # source set and nothing else, so a release-only file - the empty stub that exists to keep the debug way in out
+      # of the shipped app - was first compiled by the release build itself, which is the one build that matters most
+      # and the worst place to find a typo. One minute here instead.
+      - name: the release variant compiles too
+        working-directory: android
+        run: ./gradlew compileReleaseKotlin --no-daemon
       # A green that only says "the build passed" is the family of failures this repo keeps finding: a test class that
       # was never discovered looks exactly like one that passed. Name every class and its counts, so the log shows what
       # actually ran.
