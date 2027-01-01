@@ -41,3 +41,15 @@ A `container(...).clip(true)` above the image does not supply that clip. On 2027
 The consequence: a client that wants a capped, centre-cropped picture must cut the pixels itself and hand the widget an image already at the box's aspect (`image::imageops::crop_imm` for the centred band, then a handle of that size). Then Cover has nothing to overflow: the same case draws `{x:413, y:74.15, w:360, h:240.3}`.
 
 The instrument for this class of fault is one log line carrying both numbers - the primitive's bounds and the clip bounds - at the same moment. Two lines, or two runs, invite comparing the wrong pair. `vendor/iced_tiny_skia/src/engine.rs::draw_image` prints them under `KOKO_FRAME_LOG`.
+
+## A binary-level check needs a literal long enough to be stored, and a positive control that can see it
+
+On 2027-01-01 a guard was added to ios.yml to prove that the simulator hooks are not compiled into the app that ships: `grep` the Release binary for the poke path, and fail if it is there. Its positive control - the same grep against the Debug build, which must find it - failed on its first run, and the reason was the instrument, not the code.
+
+Swift materialises a string literal of 15 UTF-8 bytes or fewer inline, as an immediate value in the code, rather than placing the bytes in the binary's string table. `sim-poke` is 8 bytes, so the bytes existed in neither binary. The Release-side check would have passed with the whole debug block compiled in, and the Debug-side control could never have found it: a guard that is blind in both directions while looking thorough.
+
+Two rules come out of it:
+- A check that greps a binary for a literal needs a literal longer than the language's small-string threshold. The poke file is now `sim-poke-please-print-the-view-line`, 34 bytes.
+- Every binary-level check needs a positive control on a build that is supposed to contain the thing. Without it, "not found" cannot be told apart from "cannot see".
+
+And the same shape applies to the harness that drives a check: `scripts/queue-check.sh --run <workflow>` dispatches only when the macOS machine is free. It printed `busy` and was overridden by hand three seconds later on the same night, which is what a check without teeth looks like.
