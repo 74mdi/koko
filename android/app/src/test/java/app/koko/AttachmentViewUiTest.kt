@@ -1,6 +1,10 @@
 package app.koko
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.test.assertHeightIsAtMost
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -40,6 +44,23 @@ class AttachmentViewUiTest {
         rule.onNodeWithTag("attachment-picture").assertIsDisplayed()
         // Nothing the card said is lost: the name and the size are still on screen under the picture.
         rule.onNodeWithText("koko-mark.png · 74 B").assertIsDisplayed()
+    }
+
+    @Test fun thePictureFillsTheColumnAndIsCappedAtTwoHundredAndForty() {
+        // The rule all four clients share: fill the column width, cap the height at 240, crop at the centre. Robolectric
+        // draws a stand-in bitmap, so this proves the layout, not the pixels - which is the half a device frame would
+        // prove and the half a screenshot cannot measure in dp.
+        val path = realFile()
+        rule.setContent {
+            KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(400.dp)) {
+                    AttachmentView(file("koko-big.png", "image/png"), path)
+                }
+            }
+        }
+        rule.onNodeWithTag("attachment-picture")
+            .assertWidthIsAtLeast(300.dp)
+            .assertHeightIsAtMost(240.dp)
     }
 
     @Test fun anImageWhoseBytesAreStillComingStaysACard() {
