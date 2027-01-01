@@ -85,7 +85,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 // the reporting died with it - the trace had a scroll line and no view line, which is how a capture
                 // came to assert on code that ran rather than on the picture.
                 guard let due = self.simScrollAfter, Date() >= due else { return }
+                // Visible, not merely in a window: a controller can sit in the navigation stack with a window while
+                // another one is on screen, and that is exactly how a trace came to report offset=309 atBottom=yes
+                // while the frame showed the top of the channel. Only the controller the person is looking at acts.
                 guard self.view.window != nil, !self.messages.isEmpty else { return }
+                guard self.navigationController?.visibleViewController === self else { return }
                 // Re-assert the bottom on every tick rather than once: a reload between the scroll and the capture
                 // puts the list back where the reader was, and the capture has to find it where the frame claims.
                 let y = max(0, self.table.contentSize.height - self.table.bounds.height)
@@ -107,7 +111,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 // scroll that left the tall picture off screen, so the state is named rather than inferred.
                 let maxY = max(0, self.table.contentSize.height - self.table.bounds.height)
                 let atBottom = self.table.contentOffset.y >= maxY - 1
-                SimTrace.note("view: offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no")")
+                SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no")")
             }
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {
@@ -281,6 +285,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var simScrollAfter: Date?
     private var simScrollTick: Timer?
     private var simScrolled = false
+    /// Which chat controller is speaking. The harness leaves a channel and comes back, so there is more than one of
+    /// these alive; without an identity a trace line cannot be matched to the table it describes.
+    private let simInstance = Int.random(in: 1000...9999)
     #endif
 
     func reload() {
