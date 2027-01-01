@@ -1,0 +1,48 @@
+name: desktop-frames-macos
+
+# The picture rule on the Mac, photographed from the binary on the release page.
+#
+# The Linux frame has come from a released binary all along; the macOS client has been built, attached late, hashed and
+# never launched, so "it draws the picture at the cap on a Mac" has never been anything but an assumption. This runs
+# the released `koko-client-macos` against a real server, with a session seeded through the client's own core
+# (`koko-seed`, a test binary that is not shipped), and photographs the result.
+#
+# The way in is the important part: nothing is typed into a window, because a runner cannot grant the accessibility
+# permission that needs, and nothing new is compiled into the app that ships.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose koko-client-macos to photograph"
+        required: true
+        default: "v4.3.67"
+
+jobs:
+  frame:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: the released binary, and the seeding tool built from the same tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p dl
+          gh release download "${{ inputs.tag }}" --pattern koko-client-macos --dir dl
+          chmod +x dl/koko-client-macos
+          ls -l dl/
+          # The app comes from the release; only the seeding tool is built here, and it is not shipped to anyone.
+          cargo build --release --locked -p koko-server
+          cargo build -p koko-client-core --bin seed
+          ls -l target/release/koko-server target/debug/seed
+      - name: the picture, the session, and the frame
+        run: |
+          set -eu
+          # 1x: a runner's display is not Retina. If this ever reports a frame twice the size, the number to pass is
+          # 480 and the run says so with the runs it found rather than passing on a guess.
+          scripts/desktop-frames-macos.sh dl/koko-client-macos "${{ inputs.tag }}" 240 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: desktop-frame-macos, path: "desktop-picture-*.png" }

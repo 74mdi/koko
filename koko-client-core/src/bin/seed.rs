@@ -18,7 +18,12 @@ fn main() {
     let (server, user, password, channel) = (args[0].clone(), args[1].clone(), args[2].clone(), args[3].clone());
     let messages: Vec<String> = args[4..].to_vec();
 
-    let core = match koko_client_core::Core::open(None, false) {
+    // `KOKO_SEED_DATA_DIR` makes the sign-in persistent: the token goes into the cache in that directory, and the GUI
+    // client started with the same KOKO_DATA_DIR restores the session instead of showing a login form. That is how a
+    // macOS or Windows job gets the released binary to a screen without typing into a window - the way in is the
+    // client's own code, and nothing new is added to the app that ships.
+    let data_dir = std::env::var("KOKO_SEED_DATA_DIR").ok();
+    let core = match koko_client_core::Core::open(data_dir.as_deref(), data_dir.is_some()) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("seed: could not open the core: {e}");
