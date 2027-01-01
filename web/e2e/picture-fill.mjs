@@ -95,10 +95,22 @@ const m = await page.evaluate(() => {
     img: { w: +box.width.toFixed(1), h: +box.height.toFixed(1) },
     column: { w: +col.width.toFixed(1) },
     objectFit: cs.objectFit, objectPosition: cs.objectPosition, maxHeight: cs.maxHeight,
+    // What sits to the left of the body column: the grid's time and name columns, and who is in them.
+    gutter: (() => {
+      const li = img.closest('.msg');
+      const r = (el) => (el ? +el.getBoundingClientRect().left.toFixed(1) : null);
+      return {
+        grid: getComputedStyle(li).gridTemplateColumns,
+        time: r(li.querySelector('.time')), who: r(li.querySelector('.who')), text: r(li.querySelector('.text')),
+        whoText: li.querySelector('.who')?.textContent?.trim() ?? null,
+        avatars: li.querySelectorAll('img,svg,[class*=avatar]').length,
+      };
+    })(),
   };
 });
 const seen = `column=${m.column.w}px picture=${m.img.w}x${m.img.h}px fit=${m.objectFit} at=${m.objectPosition} cap=${m.maxHeight} natural=${m.natural.join('x')}`;
 console.log('measured:', seen);
+console.log('gutter:', JSON.stringify(m.gutter));
 if (SHOT) { await page.screenshot({ path: SHOT }); console.log('frame:', SHOT); }
 await browser.close();
 
