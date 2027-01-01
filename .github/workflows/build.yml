@@ -167,7 +167,13 @@ jobs:
           # `Verifies` says the signature is consistent, not whose it is: an APK signed by someone else's valid key
           # passes it. A different key would make every existing install refuse this update, so the signer is pinned.
           expected=$(tr -d '[:space:]' < android/signing-fingerprint.txt)
-          got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' apk-certs.txt | head -1)
+          # apksigner's wording depends on its version: older builds print `Signer #1 certificate SHA-256 digest:`,
+          # newer ones print `V2 Signer: certificate SHA-256 digest:`. Parsing only the first shape made this check
+          # report `nobody` on an APK whose certificate was the pinned one - v4.3.64 went red with the digest it
+          # wanted printed two lines above the error. Both shapes are read now, and the line that matched is printed
+          # with the value, so a red run names what it actually read.
+          got=$(sed -n -e 's/^Signer #1 certificate SHA-256 digest: //p' -e 's/^V[0-9] Signer: certificate SHA-256 digest: //p' apk-certs.txt | head -1 | tr -d '[:space:]')
+          echo "signer line: $(grep -iE 'certificate SHA-256 digest' apk-certs.txt | head -1)"
           echo "signer sha-256: ${got:-none} (pinned: $expected)"
           if [ "$got" != "$expected" ]; then
             echo "::error::this APK is signed by ${got:-nobody}, not the pinned key $expected - an update from an earlier release would be refused by every installed app"
