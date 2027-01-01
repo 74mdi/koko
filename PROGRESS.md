@@ -161,8 +161,11 @@ The two things the audit found, both fixed:
   for every refused action. It still reads `Display`, but the server variants now hold a sentence from
   `Refusal`, so the pass-through can no longer pass anything raw through.
 
-Still open, and deliberate: the phone clients show `FfiEvent::Refused` only where their own UI handles it; the
-Kotlin and Swift sides have not been given a notice surface for it yet.
+Both phone clients have had a notice surface since: Android sets its notice from `FfiEvent.Refused` in
+`Model.kt` (`is FfiEvent.Refused -> notice = refusalNotice(event)`), and iOS shows the sentence in the chat and in
+the channel list, which are the two screens a refused action is pressed from. This paragraph said the opposite
+until 2027-01-01; it described the state before those changes, which is how a note outlives the code it was
+written about.
 
 ### What the audit found (2026-12-29, kept for the record)
 

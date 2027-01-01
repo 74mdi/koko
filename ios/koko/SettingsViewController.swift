@@ -31,7 +31,7 @@ final class SettingsViewController: UITableViewController {
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch section {
-        case 1: return "Theme and accent are saved on your account so your other devices follow."
+        case 1: return appearanceSave.footer
         case 2: return "Alerts only show while koko is running. There is no push on iOS yet."
         default: return nil
         }
@@ -67,6 +67,9 @@ final class SettingsViewController: UITableViewController {
         return cell
     }
 
+    /// What the footer under the theme and accent rows says: the promise, or what happened instead.
+    private var appearanceSave: AppearanceSave = .idle
+
     @objc private func flip(_ s: UISwitch) {
         if s.tag == 0 { Alerts.enabled = s.isOn; if s.isOn { Alerts.ask() } } else { Alerts.hideText = s.isOn }
     }
@@ -78,10 +81,16 @@ final class SettingsViewController: UITableViewController {
             if indexPath.section == 0 { theme = KokoThemes.all[indexPath.row].name } else { accent = accents[indexPath.row].hex }
             Theme.set(theme: theme, accent: accent)
             let t = theme, a = accent ?? ""
+            // The write's result is the footer's whole subject, so it is read: a refused write must stop the screen
+            // promising that other devices will follow, because they will not.
             Core.shared.run({ c in
                 let cur = c.appearanceGet()
                 try c.appearanceSet(theme: t, shape: cur?.shape ?? "rounded", accent: a)
-            }, done: { _ in })
+            }, done: { [weak self] error in
+                guard let self else { return }
+                self.appearanceSave = AppearanceSave.after(error: error)
+                self.tableView.reloadSections(IndexSet(integer: 1), with: .none)
+            })
             return
         }
         guard indexPath.section == 3 else { return }
