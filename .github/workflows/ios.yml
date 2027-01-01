@@ -60,21 +60,29 @@ jobs:
       # a Release build compiles none of it. This is the check that the guard is still there, on the binary that
       # actually ships - a released app polling the filesystem for a file that triggers a debug print is exactly the
       # thing a person would find, and "it is behind #if DEBUG" is a claim until someone greps the shipped binary.
-      - name: the shipped binary carries none of the simulator hooks
+      - name: the shipped bundle carries none of the simulator hooks
         run: |
           set -eu
-          app=ios/build/Build/Products/Release-iphoneos/koko.app/koko
-          test -f "$app" || { echo "::error::no binary at $app"; exit 1; }
-          # grep on the file itself, not through `strings`: the first version of this used `strings -a | grep -q`, and the
-          # positive control below could not find the literal even in a Debug build that has it, so the instrument was
+          bundle=ios/build/Build/Products/Release-iphoneos/koko.app
+          test -d "$bundle" || { echo "::error::no bundle at $bundle"; exit 1; }
+          # grep on the files themselves, not through `strings`: the first version of this used `strings -a | grep -q`, and
+          # the positive control below could not find the literal even in a Debug build that has it, so the instrument was
           # in question rather than the binary. grep -a reads the raw file and has nothing to configure.
-          n=$(grep -ac 'sim-poke-please-print-the-view-line' "$app" || true)
-          echo "poke-path occurrences in the Release binary: ${n:-0} ($(stat -c %s "$app" 2>/dev/null || stat -f %z "$app") bytes)"
-          if [ "${n:-0}" -ne 0 ]; then
-            echo "::error::the Release binary contains the simulator poke path, so the harness hooks are compiled into the app that ships"
+          # The whole bundle, not one file: Xcode 26 builds a Debug app as a stub executor plus koko.debug.dylib, so
+          # koko.app/koko alone is 56 KB of launcher and says nothing about the code (run 53114861400 counted 0 there
+          # in a build whose own Ld line names the dylib). A scan of the directory covers whichever file the code
+          # lands in, and a debug dylib that leaked into a Release bundle would be a finding, not a blind spot.
+          # -l names the files that carry it; the count is -o through wc, because grep -c counts matching lines and a
+          # string table holds the literal on one very long line - "occurrences: 1" would have been a line count
+          # wearing the wrong label.
+          hits=$(grep -ral 'sim-poke-please-print-the-view-line' "$bundle" || true)
+          echo "files in the shipped bundle that carry the simulator poke path:"
+          echo "${hits:-none}"
+          if [ -n "$hits" ]; then
+            echo "::error::the Release bundle contains the simulator poke path, so the harness hooks are compiled into the app that ships"
             exit 1
           fi
-          echo "no simulator poke path in the shipped binary"
+          echo "no simulator poke path anywhere in the shipped bundle"
       - name: check the app really targets iOS 12
         run: |
           app=ios/build/Build/Products/Release-iphoneos/koko.app/koko
@@ -150,15 +158,20 @@ jobs:
         working-directory: ios
         run: |
           set -eu
-          app=build/Build/Products/Debug-iphonesimulator/koko.app/koko
-          test -f "$app" || { echo "::error::no binary at $app"; exit 1; }
-          n=$(grep -ac 'sim-poke-please-print-the-view-line' "$app" || true)
-          echo "poke-path occurrences in the Debug binary: ${n:-0} ($(stat -c %s "$app" 2>/dev/null || stat -f %z "$app") bytes)"
-          if [ "${n:-0}" -eq 0 ]; then
+          bundle=build/Build/Products/Debug-iphonesimulator/koko.app
+          test -d "$bundle" || { echo "::error::no bundle at $bundle"; exit 1; }
+          # Same directory scan as the shipped-bundle check, for the same reason: the code is in koko.debug.dylib on
+          # this toolchain, and grepping only koko.app/koko counted 0 in a build that has it.
+          hits=$(grep -ral 'sim-poke-please-print-the-view-line' "$bundle" || true)
+          echo "files in the Debug bundle that carry the simulator poke path:"
+          echo "${hits:-none}"
+          n=$(grep -rao 'sim-poke-please-print-the-view-line' "$bundle" | wc -l | tr -d ' ')
+          echo "poke-path occurrences in the Debug bundle: $n"
+          if [ "$n" -eq 0 ]; then
             echo "::error::the Debug build does not contain the simulator poke path, so the release-side check proves nothing"
             exit 1
           fi
-          echo "the debug build carries the simulator poke path, so the release-side grep can see it"
+          echo "the debug build carries the simulator poke path in $(printf '%s\n' "$hits" | tr '\n' ' '), so the release-side grep can see it"
       - name: the reload's decisions, tested without a table
         working-directory: ios
         run: |

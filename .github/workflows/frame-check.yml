@@ -10,6 +10,7 @@ on:
       - "scripts/frame-check.sh"
       - "scripts/check-picture-band.py"
       - "scripts/check-picture-band-test.sh"
+      - "scripts/check-poke-bundle-test.sh"
       - "ios/fixtures/picture-band/**"
       - ".github/workflows/frame-check.yml"
   workflow_dispatch:
@@ -26,3 +27,5 @@ jobs:
       # simulator run: the frame with the 720 px band must be accepted and the one cut to 347 px must be rejected.
       - name: the picture band check can still tell its two frames apart
         run: scripts/check-picture-band-test.sh
+      - name: the bundle scan can still find a literal and still miss one
+        run: scripts/check-poke-bundle-test.sh

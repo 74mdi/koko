@@ -53,3 +53,9 @@ Two rules come out of it:
 - Every binary-level check needs a positive control on a build that is supposed to contain the thing. Without it, "not found" cannot be told apart from "cannot see".
 
 And the same shape applies to the harness that drives a check: `scripts/queue-check.sh --run <workflow>` dispatches only when the macOS machine is free. It printed `busy` and was overridden by hand three seconds later on the same night, which is what a check without teeth looks like.
+
+### Second blind aim on the same check: the literal was in the dylib
+
+Lengthening the poke name fixed the inline-literal problem and the control still counted 0, at 56280 bytes. That size was the tell: on Xcode 26 a Debug iOS app is a stub executor at `koko.app/koko` plus the app's real code in `koko.app/koko.debug.dylib`, and the same run's `Ld` lines name the dylib. The grep was aimed at the launcher.
+
+Both sides of the check now scan the whole `.app` directory and print which files carry the literal, so whichever file the code lands in, the answer covers it, and a debug dylib leaking into a Release bundle becomes a finding instead of a blind spot. The count is `grep -o | wc -l`, because `grep -c` counts matching lines and a string table is one very long line - a "1" that means "one line" must not be printed as "one occurrence". `scripts/check-poke-bundle-test.sh` runs the same two commands against two throwaway bundles (one with the literal in the dylib, one without) plus a two-occurrence count case, so the scan is shown to find and shown to miss before either answer is used as evidence.
