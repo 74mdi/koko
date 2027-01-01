@@ -638,7 +638,12 @@ jobs:
             echo "::error::the relaunch cleared the refusal, so the footer is promising the account again"
             fail=1
           fi
-          python3 scripts/check-settings-frames.py --before ios-settings-promise.png \
+          # The venv the band check made, not the system python: this runner's python has no Pillow (PEP 668), which
+          # is why the band check made a venv in the first place. Run 53126423270 went red here with a traceback and a
+          # green trace - the frames were right and the measurement could not start.
+          pil="$RUNNER_TEMP/pil/bin/python"
+          test -x "$pil" || { echo "::error::no Pillow venv at $pil, so the frames cannot be measured"; exit 1; }
+          "$pil" scripts/check-settings-frames.py --before ios-settings-promise.png \
             --after ios-settings-refused.png --relaunch ios-settings-relaunch.png || fail=1
           [ "$fail" -eq 0 ] || { echo "::error::the settings frames are not the states they are named for"; exit 1; }
           echo "settings frames: the promise, the refusal, and the refusal still there after a relaunch"
