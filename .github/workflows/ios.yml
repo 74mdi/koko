@@ -402,7 +402,9 @@ jobs:
           px = im.load()
           def sat(p):
               return max(p) - min(p) > 30
-          rows = [y for y in range(0, h) if sum(1 for x in range(0, w, 8) if sat(px[x, y])) > 60]
+          # The lower half only: both pictures are on screen at the bottom of the list, and a scan of the whole frame
+          # joins them into one band (1919 px) which matches neither picture. The newest message is the lower one.
+          rows = [y for y in range(h // 2, h) if sum(1 for x in range(0, w, 8) if sat(px[x, y])) > 60]
           if not rows:
               print("no colour band in the frame at all"); sys.exit(1)
           top, bottom = min(rows), max(rows)
