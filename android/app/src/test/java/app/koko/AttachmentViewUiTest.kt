@@ -1,9 +1,7 @@
 package app.koko
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.test.assertHeightIsAtMost
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -58,9 +56,12 @@ class AttachmentViewUiTest {
                 }
             }
         }
-        rule.onNodeWithTag("attachment-picture")
-            .assertWidthIsAtLeast(300.dp)
-            .assertHeightIsAtMost(240.dp)
+        val node = rule.onNodeWithTag("attachment-picture").fetchSemanticsNode()
+        val d = rule.density
+        val wDp = with(d) { node.size.width.toDp().value }
+        val hDp = with(d) { node.size.height.toDp().value }
+        org.junit.Assert.assertTrue("the picture is ${wDp}dp wide, not the 400dp column", wDp > 300f)
+        org.junit.Assert.assertTrue("the picture is ${hDp}dp tall, over the 240 cap", hDp <= 240.5f)
     }
 
     @Test fun anImageWhoseBytesAreStillComingStaysACard() {
