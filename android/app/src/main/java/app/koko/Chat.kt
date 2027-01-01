@@ -287,10 +287,17 @@ internal fun openFile(ctx: android.content.Context, path: String, mime: String) 
 
 @Composable
 internal fun Picture(a: FfiAttachment, path: String) {
-    val c = Koko.colors
     val bmp by produceState<android.graphics.Bitmap?>(initialValue = null, path) {
         value = withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(path) }
     }
+    PictureBody(a, bmp)
+}
+
+/// The picture itself, given the bitmap. Split out because decoding runs on an IO coroutine that a JVM test cannot wait
+/// for: this half is the layout, and it is the half the four clients have to agree on.
+@Composable
+internal fun PictureBody(a: FfiAttachment, bmp: android.graphics.Bitmap?) {
+    val c = Koko.colors
     Column(Modifier.padding(top = 4.dp)) {
         val b = bmp
         if (b != null) {
