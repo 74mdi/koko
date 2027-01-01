@@ -78,6 +78,19 @@ jobs:
         run: cargo build -p koko-ffi --features bindgen,blocking --locked
       - name: Regenerate the Kotlin bindings
         run: cargo run -p koko-ffi --features bindgen,blocking --locked --bin uniffi-bindgen -- generate --library target/debug/libkoko_ffi.so --language kotlin --no-format --out-dir /tmp/bindings
+      # The bindings are generated with `bindgen,blocking`, so the library that ships must be built with `blocking` too
+      # or the two disagree at runtime and the app dies on launch. That is a text check and not a proof - it pins the
+      # one command line that decides the shipped ABI's shape, which is the thing that was wrong for every release so
+      # far without anyone being able to see it.
+      - name: the shipped FFI is built with the same feature set as the bindings
+        run: |
+          set -eu
+          line=$(grep -n "cargo ndk" .github/workflows/build.yml | head -1)
+          echo "ffi-android builds with: $line"
+          case "$line" in
+            *"--features blocking"*) echo "the shipped library is built with blocking, like the bindings" ;;
+            *) echo "::error::the android FFI build does not pass --features blocking, so the shipped library and the checked-in bindings export different APIs and the app dies on launch with a UniFFI checksum mismatch"; exit 1 ;;
+          esac
       - name: Fail if the checked-in bindings are stale
         run: |
           checked=android/app/src/main/java/uniffi/koko_ffi/koko_ffi.kt

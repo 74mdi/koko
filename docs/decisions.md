@@ -79,3 +79,9 @@ On 2027-01-01 two jobs went red with the same shape of message - a missing trace
 Two rules come out of it. Open the first frame of a red run before reading the log: a screen names its cause in one look, and a log names it in twenty lines. And keep the trace assertions: without them both runs would have been green and the frames would have been published as evidence of a state they do not show.
 
 The same day, `KOKO_ABIS` was added so the emulator can package x86_64. A variable that widens the shipped ABI list is the kind a copied workflow sets once and forgets, so the release job reads `native-code` out of the APK with `aapt2 dump badging` and fails on anything but `arm64-v8a`, and the emulator job asserts `x86_64` from the same command - one instrument, two answers, so neither is a claim about a Gradle file.
+
+### The Android app crashed on launch, and only a launch could have found it
+
+The first emulator run that got the app to start showed it dying in `Application.onCreate`: `java.lang.RuntimeException: Unable to create application app.koko.App: ... UniFFI API checksum mismatch`. The cause is a feature flag. `koko-ffi` has a `blocking` feature that turns the server calls into blocking functions instead of async ones; the checked-in Kotlin bindings are generated with `--features bindgen,blocking`, and the iOS build passes `--features blocking`. The Android FFI build did not. A library built without it exports a different API, UniFFI's checksums disagree, and the process aborts before a window appears - on every Android release so far, which is part of why the app had never been run.
+
+The lesson is not "add the flag". It is that a stale-bindings check compares the bindings to the *source*, and nothing compared the shipped library to the *feature set the bindings were generated from*. The build command is now pinned by a check in android-tests (a text check, and it says so), and the emulator run is what proves the app starts at all.

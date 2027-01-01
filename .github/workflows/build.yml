@@ -108,7 +108,12 @@ jobs:
         with: { targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android" }
       - uses: Swatinem/rust-cache@v2
       - run: cargo install cargo-ndk --locked
-      - run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o android/app/src/main/jniLibs build --release -p koko-ffi
+      # `--features blocking`, because that is the shape the checked-in Kotlin bindings were generated from: without it
+      # the library exports async server calls while the binding calls blocking ones, the UniFFI checksums disagree, and
+      # the app dies in Application.onCreate with "UniFFI API checksum mismatch". The iOS build has always passed the
+      # flag; this one did not, and nothing noticed because the app had never been launched - the first emulator run
+      # started it and the logcat said exactly that.
+      - run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o android/app/src/main/jniLibs build --release -p koko-ffi --features blocking
       - uses: actions/upload-artifact@v4
         with: { name: koko-ffi-jnilibs, path: android/app/src/main/jniLibs }
   ffi-bindings:

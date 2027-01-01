@@ -72,7 +72,7 @@ jobs:
         run: |
           set -eu
           cargo install cargo-ndk --locked
-          cargo ndk -t x86_64 -o android/app/src/main/jniLibs build --release -p koko-ffi
+          cargo ndk -t x86_64 -o android/app/src/main/jniLibs build --release -p koko-ffi --features blocking
           ls -l android/app/src/main/jniLibs/x86_64/
       - name: build the debug apk for x86_64
         working-directory: android
