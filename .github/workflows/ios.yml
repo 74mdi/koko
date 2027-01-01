@@ -586,7 +586,7 @@ jobs:
           container=$(xcrun simctl get_app_container "$udid" app.koko.ios data || true)
           test -n "$container" || { echo "::error::no app container, so the app's own trace cannot be read"; exit 1; }
           trace="$container/Documents/sim-trace.log"
-          python3 ../scripts/sim-proxy.py --listen 8081 --upstream http://127.0.0.1:8080 > proxy.log 2>&1 &
+          python3 scripts/sim-proxy.py --listen 8081 --upstream http://127.0.0.1:8080 > proxy.log 2>&1 &
           echo $! > proxy.pid
           for i in $(seq 30); do if (exec 3<>/dev/tcp/127.0.0.1/8081) 2>/dev/null; then break; fi; sleep 0.5; done
           launch() {
@@ -618,6 +618,9 @@ jobs:
           xcrun simctl io "$udid" screenshot ios-settings-relaunch.png
           kill "$(cat proxy.pid)" 2>/dev/null || true
           tail -40 "$trace" || true
+          # Why the proxy matters: without it the app's session drops, the trace shows a sign-out and a failed sign-in,
+          # and the frames are of the login screen. Its own log is the cheapest place to see that.
+          cat proxy.log || true
           # What the frames are of, asserted from the app's own trace instead of assumed from a green job. A missing
           # line fails the run rather than publishing a picture of something else.
           fail=0
@@ -635,7 +638,7 @@ jobs:
             echo "::error::the relaunch cleared the refusal, so the footer is promising the account again"
             fail=1
           fi
-          python3 ../scripts/check-settings-frames.py --before ios-settings-promise.png \
+          python3 scripts/check-settings-frames.py --before ios-settings-promise.png \
             --after ios-settings-refused.png --relaunch ios-settings-relaunch.png || fail=1
           [ "$fail" -eq 0 ] || { echo "::error::the settings frames are not the states they are named for"; exit 1; }
           echo "settings frames: the promise, the refusal, and the refusal still there after a relaunch"

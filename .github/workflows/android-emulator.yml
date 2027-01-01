@@ -66,13 +66,23 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/appearance -H "authorization: Bearer $tok")
           test "$code" = 200 || { echo "::error::the proxy answered $code to GET /api/appearance, not 200"; exit 1; }
           echo "proxy: 500 on PUT /api/appearance, 200 on GET /api/state and GET /api/appearance"
-      - name: build the debug apk
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "x86_64-linux-android" }
+      - name: the native library for the emulator's architecture
+        run: |
+          set -eu
+          cargo install cargo-ndk --locked
+          cargo ndk -t x86_64 -o android/app/src/main/jniLibs build --release -p koko-ffi
+          ls -l android/app/src/main/jniLibs/x86_64/
+      - name: build the debug apk for x86_64
         working-directory: android
+        env: { KOKO_ABIS: x86_64 }
         run: ./gradlew assembleDebug --no-daemon
       # The positive control for the release-side check in build.yml: the same script, the other answer. Without this
       # pair, "no simulator extra names in the release apk" could mean the names were never in the dex at all.
       - name: the debug apk does carry the way in
         run: scripts/check-android-sim-strings.sh "$(ls android/app/build/outputs/apk/debug/*.apk | head -1)" present
+      - run: pip install "pillow==13.0.0"
       - name: the app on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

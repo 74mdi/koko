@@ -15,7 +15,10 @@ android {
         versionCode = (System.getenv("KOKO_VERSION_CODE") ?: "1").toInt()
         // CI passes the tag without its "v". A build from source says so, and can never be mistaken for a release.
         versionName = System.getenv("KOKO_VERSION_NAME") ?: "0.4.0-dev"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        // The release ships arm64 only. The emulator job packages x86_64 instead, because an arm64 build cannot run on
+        // the x86_64 emulator a runner can actually boot - the APK installs and the app never starts, which is what the
+        // first emulator run photographed: a home screen.
+        ndk { abiFilters += (System.getenv("KOKO_ABIS") ?: "arm64-v8a").split(",") }
     }
     // The release key comes from the environment (CI secrets), never from the repo. Without it a local build falls back to the debug key.
     val releaseKey = System.getenv("KOKO_KEYSTORE_FILE")

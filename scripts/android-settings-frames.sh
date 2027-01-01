@@ -30,9 +30,10 @@ launch() {
     -e koko_sim_server http://10.0.2.2:8081 \
     -e koko_sim_user alice \
     -e koko_sim_pass password123 \
-    -e koko_sim_open settings "$@" >/dev/null
+    -e koko_sim_open settings "$@"
 }
 
+adb shell pm list packages | grep -i koko || echo "::warning::the app is not installed"
 launch -e koko_sim_theme dark
 sleep 20
 adb exec-out screencap -p > android-settings-promise.png
@@ -50,6 +51,9 @@ adb logcat -d -s koko-sim:I > android-settings-relaunch.log || true
 cat android-settings-relaunch.log
 
 fail=0
+# If the trace is empty, the reason is usually in the log the app itself writes; print it before the assertions so a red
+# run names the mechanism instead of only the missing line.
+adb logcat -d | grep -iE "koko|AndroidRuntime|FATAL" | tail -40 || true
 need() { grep -qF "$1" "$2" || { echo "::error::$2 has no line '$1', so the frame it belongs to proves nothing"; fail=1; }; }
 need "settings: open failed=false" android-settings-first.log
 need "settings: chose theme=dark" android-settings-first.log
