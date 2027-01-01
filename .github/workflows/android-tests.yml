@@ -52,6 +52,8 @@ jobs:
             # A red run that names only a line number makes the next person open the XML on a runner that is already
             # gone. The assertion's own message carries the numbers, so print it here.
             grep -o 'message="[^"]*"' "$f" | sed 's/^/    /' | head -5
+            # Measurements a test printed on purpose, so a green run carries its numbers instead of only its name.
+            grep -o 'measured: [^<]*' "$f" | sed 's/^/    /' | head -10
           done
 
   # The app compiles against a checked-in copy of the Kotlin bindings. That copy can go stale the moment the FFI

@@ -82,8 +82,10 @@ class AttachmentViewUiTest {
         // cap would draw it about 80dp wide here, nowhere near the column.
         org.junit.Assert.assertTrue("the column is only ${colW}dp, too narrow to tell the two behaviours apart ($seen)", colW >= 300f)
         org.junit.Assert.assertTrue("the picture does not fill the column ($seen)", kotlin.math.abs(wDp - colW) <= 1f)
-        org.junit.Assert.assertTrue("the picture is over the 240 cap ($seen)", hDp <= 240.5f)
-        println("picture rule holds: $seen")
+        // A 400x1200 portrait drawn across a 320dp column is 960dp tall, so the cap has to be what makes it 240: a
+        // client that ignored the cap would be four times too tall here.
+        org.junit.Assert.assertTrue("the picture is not capped at 240 ($seen)", kotlin.math.abs(hDp - 240f) <= 1f)
+        println("measured: $seen")
     }
 
     @Test fun anImageWhoseBytesAreStillComingStaysACard() {
