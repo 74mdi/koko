@@ -111,7 +111,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 // scroll that left the tall picture off screen, so the state is named rather than inferred.
                 let maxY = max(0, self.table.contentSize.height - self.table.bounds.height)
                 let atBottom = self.table.contentOffset.y >= maxY - 1
-                SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no")")
+                // The name of the file on the last visible row: a number can be satisfied by the wrong picture, a name
+                // cannot. koko-big.png is only on screen when the tall picture is.
+                let visible = self.table.indexPathsForVisibleRows?.sorted() ?? []
+                let lastRow = visible.last.map { $0.section == 0 ? $0.row : (self.unreadAt ?? 0) + $0.row }
+                let lastFile = lastRow.flatMap { row -> String? in
+                    guard let row, row >= 0, row < self.messages.count else { return nil }
+                    return Core.shared.core?.attachment(messageId: self.messages[row].id)?.name
+                }
+                SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no") bottomFile=\(lastFile ?? "none")")
             }
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {

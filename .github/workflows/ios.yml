@@ -337,7 +337,7 @@ jobs:
           grep 'scrolled to the newest message:' "$trace" | tail -1
           # What the table itself says it is showing, at the moment before the capture. A scroll line proves code
           # ran; this proves the list is not still at the top - which is what the frame has to show.
-          view=$(grep 'view: offset=' "$trace" | tail -1 || true)
+          view=$(grep 'view: id=' "$trace" | tail -1 || true)
           echo "the table at capture time: ${view:-<no view line>}"
           offset=$(printf '%s' "$view" | sed -n 's/.*offset=\([0-9]*\).*/\1/p')
           toprow=$(printf '%s' "$view" | sed -n 's/.*topRow=\([0-9]*\).*/\1/p')
@@ -351,6 +351,13 @@ jobs:
           # which a 240-point picture with a caption is. If the cap rises, or a message ever carries two pictures,
           # atBottom stays true with the top of that row cut off above the fold and the frame would look right while
           # being wrong.
+          bottomfile=$(printf '%s' "$view" | sed -n 's/.*bottomFile=\([^ ]*\).*/\1/p')
+          # The name is the fact a number cannot fake: koko-big.png is only on the last visible row when the tall
+          # picture is on screen, and koko-mark.png is the wide one that was photographed by mistake before.
+          if [ "${bottomfile:-}" != "koko-big.png" ]; then
+            echo "::error::the last visible row carries ${bottomfile:-nothing}, not koko-big.png, so this frame is not the tall picture"
+            exit 1
+          fi
           if [ "${atbottom:-}" != "yes" ]; then
             echo "::error::the newest message is not on screen at capture time (offset=${offset:-?} topRow=${toprow:-?} atBottom=${atbottom:-?}), so this frame would not show the tall picture"
             exit 1
