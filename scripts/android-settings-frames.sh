@@ -34,6 +34,24 @@ launch() {
 }
 
 adb shell pm list packages | grep -i koko || echo "::warning::the app is not installed"
+
+# A warm-up against the real server, before the proxy is in the way. On a fresh install the launch sync publishes the
+# default choice to the account, and if that write is the one refused, the footer names a failure from the very first
+# screen and the promise never appears at all - which is what the first run of this script measured: `open failed=true`
+# on an install that had never had a change made on it. One healthy launch settles the account, so the first frame is
+# the footer naming the account, the second is a refusal of a change somebody made, and the third is that refusal
+# surviving a launch.
+adb logcat -c
+adb shell am start -n app.koko/.MainActivity \
+  -e koko_sim_server http://10.0.2.2:8080 \
+  -e koko_sim_user alice \
+  -e koko_sim_pass password123 >/dev/null
+sleep 25
+adb logcat -d -s koko-sim:I > android-settings-warmup.log || true
+cat android-settings-warmup.log
+adb shell am force-stop app.koko || true
+sleep 2
+
 launch -e koko_sim_theme dark
 sleep 20
 adb exec-out screencap -p > android-settings-promise.png
