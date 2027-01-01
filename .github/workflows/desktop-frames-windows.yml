@@ -1,0 +1,49 @@
+name: desktop-frames-windows
+
+# The picture rule on Windows, photographed from the binary on the release page - the last client with no measured
+# frame. Same shape as the macOS job: a real server, a picture seeded through it, and a session seeded with the client's
+# own core, so nothing is typed into a window. The capture is the only part that differs: System.Drawing, which needs a
+# desktop session, and a windows-latest runner has one.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose koko-client-windows.exe to photograph"
+        required: true
+        default: "v4.3.67"
+
+jobs:
+  frame:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Pillow, for the band check
+        run: python -m pip install --quiet "pillow==13.0.0"
+      - name: the released binary, and the seeding tool built from the same tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dl | Out-Null
+          gh release download "${{ inputs.tag }}" --pattern koko-client-windows.exe --dir dl
+          Get-ChildItem dl | Format-Table Name, Length
+          cargo build --release --locked -p koko-server
+          cargo build -p koko-client-core --bin seed
+          Get-ChildItem target/release/koko-server.exe, target/debug/seed.exe | Format-Table Name, Length
+      - name: the picture, the session, and the frame
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 1x unless the runner's display says otherwise; if the band comes back 480 the number to pass is 480, and the
+          # run says so with the runs it found rather than passing on a guess.
+          pwsh -File scripts/desktop-frames-windows.ps1 -Client "dl\koko-client-windows.exe" -Tag "${{ inputs.tag }}" -ExpectPx 240 -Scale 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: desktop-frame-windows, path: "desktop-picture-*.png" }
