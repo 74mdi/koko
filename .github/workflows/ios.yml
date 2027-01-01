@@ -490,7 +490,19 @@ jobs:
           "$RUNNER_TEMP/pil/bin/pip" install --quiet --disable-pip-version-check "pillow==13.0.0"
           # The scan lives in scripts/check-picture-band.py so it can be exercised without a simulator: the two frames
           # in ios/fixtures/picture-band/ are that exercise, and scripts/check-picture-band-test.sh asserts both answers.
-          "$RUNNER_TEMP/pil/bin/python" scripts/check-picture-band.py ios-picture-big.png
+          out=$("$RUNNER_TEMP/pil/bin/python" scripts/check-picture-band.py ios-picture-big.png)
+          echo "$out"
+          # The artifact a person opens has to be the frame this check measured. ios-simulator.png is a different
+          # moment (captured earlier, on a different screen) and running the check on it by hand gives the same 720 px
+          # at a different y, which reads as "the checked frame is not the uploaded one" until someone looks closely.
+          # This file travels with the frames and names the one the numbers belong to, with its hash, so the claim and
+          # the picture are in the same place. shasum, not sha256sum: this runs on macOS.
+          {
+            echo "frame: ios-picture-big.png"
+            echo "sha256: $(shasum -a 256 ios-picture-big.png | cut -d' ' -f1)"
+            echo "$out"
+          } > ios-frames-checked.txt
+          cat ios-frames-checked.txt
           # There used to be a byte-identity comparison here: if this frame matched ios-simulator.png, it was "the top
           # of the channel whatever the trace says". It failed a correct run on 2027-01-01 (53110191621), because the
           # app opens at the bottom of a short channel - so the first frame and the frame after scrolling are the same
