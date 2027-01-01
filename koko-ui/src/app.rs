@@ -75,7 +75,39 @@ fn tray_create() -> bool {
     false
 }
 
+/// Whether the desktop client has a display to open a window on, as a plain function of the two variables, so the
+/// decision can be tested without touching the environment.
+#[cfg(target_os = "linux")]
+fn missing_display(display: Option<&std::ffi::OsStr>, wayland: Option<&std::ffi::OsStr>) -> bool {
+    display.is_none() && wayland.is_none()
+}
+
+/// On Linux, no display means no window: say so and stop, rather than letting iced_winit panic out of `run`.
+#[cfg(target_os = "linux")]
+fn no_display() -> bool {
+    missing_display(
+        std::env::var_os("DISPLAY").as_deref(),
+        std::env::var_os("WAYLAND_DISPLAY").as_deref(),
+    )
+}
+
+/// macOS and Windows always have a display in the sense this asks about; there is nothing to check.
+#[cfg(not(target_os = "linux"))]
+fn no_display() -> bool {
+    false
+}
+
 pub fn run() -> iced::Result {
+    // A window needs a display. Without one, iced_winit panicked out of `Create event loop` with a raw
+    // `Os(OsError { ... })` and SIGABRT - which is what someone running the client from a systemd unit or over SSH saw.
+    // This is a sentence and a non-zero exit, not a headless mode: the client draws, and there is nowhere to draw.
+    if no_display() {
+        eprintln!(
+            "koko: no display - this client opens a window, and neither DISPLAY nor WAYLAND_DISPLAY is set.\n\
+             Run it from a desktop session, or give it a display server (for example Xvfb) to draw on."
+        );
+        std::process::exit(1);
+    }
     // A download staged by the updater is installed before anything opens.
     if koko_client_core::update::apply_pending(&data_dir()) {
         return Ok(());
@@ -3292,6 +3324,23 @@ impl App {
     }
 }
 
+
+#[cfg(all(test, target_os = "linux"))]
+mod display_tests {
+    use super::missing_display;
+    use std::ffi::OsStr;
+
+    /// The three states, each asserted: both unset is the one that used to panic, and either one set is a display.
+    #[test]
+    fn a_display_is_required_and_either_variable_counts() {
+        let x = OsStr::new(":0");
+        let w = OsStr::new("wayland-0");
+        assert!(missing_display(None, None), "neither variable set must count as no display");
+        assert!(!missing_display(Some(x), None), "DISPLAY alone is a display");
+        assert!(!missing_display(None, Some(w)), "WAYLAND_DISPLAY alone is a display");
+        assert!(!missing_display(Some(x), Some(w)));
+    }
+}
 #[cfg(test)]
 mod panel_tests {
     use super::*;
