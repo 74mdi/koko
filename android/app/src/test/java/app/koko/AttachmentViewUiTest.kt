@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,6 +42,11 @@ class AttachmentViewUiTest {
         return f.absolutePath
     }
 
+    /** The bitmap arrives from an IO coroutine, so the image is drawn a moment after setContent returns. */
+    private fun awaitPicture() = rule.waitUntil(5_000) {
+        rule.onAllNodesWithTag("picture").fetchSemanticsNodes().isNotEmpty()
+    }
+
     private fun realFile(): String {
         val f = File.createTempFile("koko-picture", ".png")
         f.writeBytes(ByteArray(64) { it.toByte() })
@@ -50,6 +56,7 @@ class AttachmentViewUiTest {
     @Test fun anImageWithItsBytesHereIsDrawnAsAPicture() {
         rule.setContent { KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) { AttachmentView(file("koko-mark.png", "image/png"), realPng("koko-big.png")) } }
         // The drawn image, not the box around it: the box exists whether the picture drew or the failure text did.
+        awaitPicture()
         rule.onNodeWithTag("picture").assertIsDisplayed()
         // Nothing the card said is lost: the name and the size are still on screen under the picture.
         rule.onNodeWithText("koko-mark.png · 74 B").assertIsDisplayed()
@@ -67,6 +74,7 @@ class AttachmentViewUiTest {
                 }
             }
         }
+        awaitPicture()
         val d = rule.density
         fun dp(n: Int) = with(d) { n.toDp().value }
         val col = rule.onNodeWithTag("column").fetchSemanticsNode()
