@@ -15,6 +15,12 @@ final class LoginViewController: UIViewController {
         super.viewDidLoad()
         title = "koko"
         applyTheme()
+        #if DEBUG
+        // A cold start with no session lands here without going through `Root.showLogin`, which only logs the
+        // transition out of a session - so a fresh install used to leave no line saying which screen it opened on, and
+        // the first-launch frame had nothing to be checked against.
+        SimTrace.note("root: login form")
+        #endif
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: Theme.changed, object: nil)
         for (f, p) in [(server, "server"), (user, "username"), (pass, "password")] {
             Theme.placeholder(f, p)
