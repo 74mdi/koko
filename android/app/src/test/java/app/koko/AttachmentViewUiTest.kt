@@ -32,6 +32,15 @@ class AttachmentViewUiTest {
     private fun file(name: String, mime: String) =
         FfiAttachment(messageId = 9, name = name, mime = mime, size = 74, sha256 = "")
 
+    /** A real 400x1200 PNG, because a stand-in byte array decodes to nothing and the picture branch never draws. */
+    private fun realPng(name: String): String {
+        val bytes = checkNotNull(javaClass.classLoader?.getResourceAsStream(name)) { "$name is missing from the test resources" }
+            .use { it.readBytes() }
+        val f = File.createTempFile("koko-picture", ".png")
+        f.writeBytes(bytes)
+        return f.absolutePath
+    }
+
     private fun realFile(): String {
         val f = File.createTempFile("koko-picture", ".png")
         f.writeBytes(ByteArray(64) { it.toByte() })
@@ -39,8 +48,9 @@ class AttachmentViewUiTest {
     }
 
     @Test fun anImageWithItsBytesHereIsDrawnAsAPicture() {
-        rule.setContent { KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) { AttachmentView(file("koko-mark.png", "image/png"), realFile()) } }
-        rule.onNodeWithTag("attachment-picture").assertIsDisplayed()
+        rule.setContent { KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) { AttachmentView(file("koko-mark.png", "image/png"), realPng("koko-big.png")) } }
+        // The drawn image, not the box around it: the box exists whether the picture drew or the failure text did.
+        rule.onNodeWithTag("picture").assertIsDisplayed()
         // Nothing the card said is lost: the name and the size are still on screen under the picture.
         rule.onNodeWithText("koko-mark.png · 74 B").assertIsDisplayed()
     }
@@ -49,7 +59,7 @@ class AttachmentViewUiTest {
         // The rule all four clients share: fill the column width, cap the height at 240, crop at the centre. Robolectric
         // draws a stand-in bitmap, so this proves the layout, not the pixels - which is the half a device frame would
         // prove and the half a screenshot cannot measure in dp.
-        val path = realFile()
+        val path = realPng("koko-big.png")
         rule.setContent {
             KokoTheme(ThemeName.Dark, ShapeName.Sharp, null) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(400.dp).testTag("column")) {
@@ -60,7 +70,7 @@ class AttachmentViewUiTest {
         val d = rule.density
         fun dp(n: Int) = with(d) { n.toDp().value }
         val col = rule.onNodeWithTag("column").fetchSemanticsNode()
-        val pic = rule.onNodeWithTag("attachment-picture").fetchSemanticsNode()
+        val pic = rule.onNodeWithTag("picture").fetchSemanticsNode()
         val colW = dp(col.size.width)
         val wDp = dp(pic.size.width)
         val hDp = dp(pic.size.height)
