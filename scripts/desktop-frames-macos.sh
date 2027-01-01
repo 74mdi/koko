@@ -71,6 +71,10 @@ case "$line" in
   *) echo "::error::the client's own line does not say drawn_h=240.0 cap=240.0 (got: ${line:-none})"; fail=1 ;;
 esac
 
-python3 scripts/check-picture-band.py "$SHOT" --expect-px "$EXPECT_PX" --scale "$SCALE" || fail=1
+# The runner's python has no Pillow (PEP 668), so the job makes a venv and passes it here rather than this script
+# guessing. Without it the frame is measured by nothing and the run says "does not show the picture at the cap" - which
+# is what the first macOS run reported about a frame that measured 240 px by hand.
+PY=${PYTHON:-python3}
+"$PY" scripts/check-picture-band.py "$SHOT" --expect-px "$EXPECT_PX" --scale "$SCALE" || fail=1
 [ "$fail" -eq 0 ] || { echo "::error::the macOS frame does not show the picture at the cap"; exit 1; }
 echo "desktop frame on macOS: the released binary drew the picture at the cap, and the frame measures it"

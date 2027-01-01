@@ -37,7 +37,15 @@ jobs:
           cargo build --release --locked -p koko-server
           cargo build -p koko-client-core --bin seed
           ls -l target/release/koko-server target/debug/seed
+      - name: Pillow, in a venv, because this runner's python will not take it
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/pil"
+          "$RUNNER_TEMP/pil/bin/pip" install --quiet --disable-pip-version-check "pillow==13.0.0"
+          "$RUNNER_TEMP/pil/bin/python" -c 'import PIL; print("pillow", PIL.__version__)'
       - name: the picture, the session, and the frame
+        env:
+          PYTHON: ${{ runner.temp }}/pil/bin/python
         run: |
           set -eu
           # 1x: a runner's display is not Retina. If this ever reports a frame twice the size, the number to pass is
