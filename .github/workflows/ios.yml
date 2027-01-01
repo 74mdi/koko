@@ -362,14 +362,27 @@ jobs:
             echo "::error::the newest message is not on screen at capture time (offset=${offset:-?} topRow=${toprow:-?} atBottom=${atbottom:-?}), so this frame would not show the tall picture"
             exit 1
           fi
-          # A reload can put the list back between the tick's log line and the shutter, so the state is checked again
-          # after a pause that is longer than the tick period, and only then is the frame taken.
-          sleep 4
-          view=$(grep 'view: id=' "$trace" | tail -1 || true)
-          atbottom=$(printf '%s' "$view" | sed -n 's/.*atBottom=\([a-z]*\).*/\1/p')
-          echo "the table just before the shutter: ${view:-<none>}"
-          if [ "${atbottom:-}" != "yes" ]; then
-            echo "::error::the list went back to the top between the check and the shutter"
+          # A reload can put the list back between the tick's log line and the shutter. A fixed pause that happens to
+          # be long enough tonight is a pause that is too short on a slower runner next month, so this waits for the
+          # state instead of for a duration: two consecutive readings two seconds apart, both at the bottom, with the
+          # line changing between them - or a timeout that fails and names the last line it saw.
+          stable=0
+          last=""
+          for i in $(seq 1 20); do
+            sleep 2
+            view=$(grep 'view: id=' "$trace" | tail -1 || true)
+            atbottom=$(printf '%s' "$view" | sed -n 's/.*atBottom=\([a-z]*\).*/\1/p')
+            if [ "${atbottom:-}" = "yes" ] && [ "$view" != "$last" ]; then
+              stable=$((stable + 1))
+              [ "$stable" -ge 2 ] && break
+            else
+              stable=0
+            fi
+            last="$view"
+          done
+          echo "the table just before the shutter: ${view:-<none>} (stable readings: $stable)"
+          if [ "$stable" -lt 2 ]; then
+            echo "::error::the list did not hold at its bottom for two readings within 40 seconds; last line: ${view:-<none>}"
             exit 1
           fi
           xcrun simctl io "$udid" screenshot ios-picture-big.png
