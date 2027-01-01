@@ -71,7 +71,12 @@ jobs:
             tag="$WANTED"
             echo "named tag: $tag"
           else
-            for candidate in $(gh release list --repo "$REPO" --limit 20 --json tagName --jq '.[].tagName'); do
+            # Published releases only. A prerelease is a page someone wrote to say what happened, not a build
+            # waiting for a file: v4.3.64 is one, its body says plainly that the tag produced no assets, and on
+            # 2027-01-01 this walk picked it as "the newest release missing the client" and queued a macOS build to
+            # attach one - which would have put a file on a page whose whole purpose is to say there is none.
+            for candidate in $(gh release list --repo "$REPO" --limit 20 --json tagName,isPrerelease,isDraft \
+                                 --jq '.[] | select(.isPrerelease == false and .isDraft == false) | .tagName'); do
               has=$(gh release view "$candidate" --repo "$REPO" --json assets \
                       --jq '[.assets[].name] | index("koko-client-macos") != null')
               if [ "$has" != "true" ]; then tag="$candidate"; break; fi
@@ -81,6 +86,17 @@ jobs:
           if [ -z "$tag" ]; then
             { echo "### attach-macos-late: nothing to do"
               echo "- every one of the newest twenty releases carries \`koko-client-macos\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # The same rule for a tag that was named rather than found: a prerelease with no assets is an accounting
+          # page, and a file arriving on it later would contradict what it says.
+          pre=$(gh release view "$tag" --repo "$REPO" --json isPrerelease --jq '.isPrerelease')
+          count=$(gh release view "$tag" --repo "$REPO" --json assets --jq '.assets|length')
+          if [ "$pre" = "true" ] && [ "${count:-0}" -eq 0 ]; then
+            echo "$tag is a prerelease with no assets: its page says the tag produced nothing, and a file now would contradict it"
+            { echo "### attach-macos-late: nothing to do"
+              echo "- \`$tag\` is a prerelease carrying no assets"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

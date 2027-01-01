@@ -65,3 +65,9 @@ Both sides of the check now scan the whole `.app` directory and print which file
 The simulator job writes several frames, and only one of them is measured: `ios-picture-big.png`, at the shutter, after the trace says the list is at the bottom with the picture on screen. `ios-simulator.png` is an earlier capture of a different screen. On 2027-01-01 a report ran the band check on `ios-simulator.png`, got 720 px at a different y, and read as "the checked frame is not the uploaded one" - the artifact a reviewer opens would have been a moment nothing asserted.
 
 The numbers were never wrong (the checked frame is uploaded, and measuring it reproduces the run's own line exactly), but nothing in the artifact said which file the numbers belonged to. The check step now writes `ios-frames-checked.txt` beside the frames with the frame's name, its sha256 and the measured band, so the claim and the picture travel together. Rule: when a job measures one of several artifacts, the artifact must name the one it measured, or a later reader cannot tell evidence from illustration.
+
+### A prerelease is a page, not a build waiting for a file
+
+`attach-macos-late.yml` walks the newest releases for one missing `koko-client-macos` and asks `attach-macos-only` for it. On 2027-01-01 its hourly backstop picked v4.3.64 - the prerelease whose body says the tag produced no assets - and queued a macOS build to attach a client to it. That would have contradicted the only thing that page exists to say, and it would have done it silently, an hour after anyone was watching.
+
+The walk now considers published releases only (`isPrerelease == false`), and a tag that is named directly gets the same rule: a prerelease with zero assets is an accounting page and stays one. The proof is the pair - the old filter picks v4.3.64, the new one picks nothing, because every one of the nineteen published releases carries the client.
