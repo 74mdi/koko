@@ -2,6 +2,13 @@
 // Prints the login the desktop client needs. Nothing writes the database directly.
 import { readFileSync } from 'node:fs';
 
+// Node 22 and later have a global WebSocket; 20 does not, and the first Windows run died here with a bare
+// `ReferenceError: WebSocket is not defined` that said nothing about the version. Say it instead.
+if (typeof WebSocket === 'undefined') {
+  console.error('picseed: this needs Node 22 or newer for a global WebSocket (running ' + process.version + ')');
+  process.exit(2);
+}
+
 const SERVER = process.argv[2] ?? 'http://127.0.0.1:8173';
 const FIXTURE = process.argv[3] ?? process.env.FIXTURE ?? '/home/sandbox/koko/web/e2e/koko-big.png';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
