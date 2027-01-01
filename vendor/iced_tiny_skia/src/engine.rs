@@ -563,6 +563,11 @@ impl Engine {
         match image {
             #[cfg(feature = "image")]
             Image::Raster { image, bounds, .. } => {
+                // Two facts at once, in one line, at the same moment: what the primitive asks to draw and what the
+                // clip allows. Which of them is 720 is the whole question when an image escapes its box.
+                if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                    eprintln!("draw_image: bounds={:?} clip_bounds={:?}", bounds, _clip_bounds);
+                }
                 let physical_bounds = *bounds * _transformation;
 
                 if !_clip_bounds.intersects(&physical_bounds) {

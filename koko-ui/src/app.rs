@@ -287,7 +287,7 @@ struct App {
     /// draw call is a new one every frame (and iced's rasteriser then draws an image whose load has not landed, which
     /// panics), so one per message; and the set is capped in bytes, because decoded pixels are about twice the file
     /// and a channel someone scrolled through once would otherwise stay resident for the life of the window.
-    image_handles: std::cell::RefCell<std::collections::HashMap<i64, (iced::widget::image::Handle, usize, u64, f32)>>,
+    image_handles: std::cell::RefCell<std::collections::HashMap<i64, (iced::widget::image::Handle, usize, u64, f32, Option<iced::Rectangle<u32>>)>>,
     /// Bumped for every image drawn, so the least recently drawn handle is the one that goes first.
     image_tick: std::cell::Cell<u64>,
     frame_log_at: std::cell::Cell<Option<Instant>>,
@@ -2414,17 +2414,33 @@ impl App {
                                 Some(img) => {
                                     let rgba = img.to_rgba8();
                                     let (w, h) = (rgba.width(), rgba.height());
-                                    let bytes = rgba.len();
-                                    let handle = iced::widget::image::Handle::from_rgba(w, h, rgba.into_raw());
-                                    map.insert(a.id, (handle.clone(), bytes, tick, (COLUMN_W * h as f32 / w as f32).min(PICTURE_CAP)));
+                                    let natural_h = COLUMN_W * h as f32 / w as f32;
+                                    // Cover draws the image scaled until it covers the box, and on this renderer that
+                                    // scaled rectangle is what the primitive draws - a 400x1200 picture in a 360x240 box
+                                    // drew 360x1080 at y -345, clipped only by the message pane, over the caption and
+                                    // every row below it (measured on a frame, 2027-01-01). The clip never came from the
+                                    // container. So the crop is cut in the pixels: the centred band that belongs in the
+                                    // box, handed to the widget at the box's own aspect. Then Cover has nothing to
+                                    // overflow.
+                                    let (pw, ph, pixels) = if natural_h > PICTURE_CAP {
+                                        let shown = (w as f32 * PICTURE_CAP / COLUMN_W).round().max(1.0) as u32;
+                                        let top = (h.saturating_sub(shown)) / 2;
+                                        let band = image::imageops::crop_imm(&rgba, 0, top, w, shown).to_image();
+                                        (band.width(), band.height(), band.into_raw())
+                                    } else {
+                                        (w, h, rgba.into_raw())
+                                    };
+                                    let bytes = pixels.len();
+                                    let handle = iced::widget::image::Handle::from_rgba(pw, ph, pixels);
+                                    map.insert(a.id, (handle.clone(), bytes, tick, natural_h.min(PICTURE_CAP), None));
                                     // Oldest draw goes first. The bytes are still on disk, so a message scrolled
                                     // back into view decodes again instead of staying resident forever.
                                     const CAP: usize = 64 * 1024 * 1024;
-                                    let mut total: usize = map.values().map(|(_, b, _, _)| *b).sum();
+                                    let mut total: usize = map.values().map(|(_, b, _, _, _)| *b).sum();
                                     while total > CAP && map.len() > 1 {
-                                        let oldest = map.iter().filter(|(id, _)| **id != a.id).min_by_key(|(_, (_, _, t, _))| *t).map(|(id, _)| *id);
+                                        let oldest = map.iter().filter(|(id, _)| **id != a.id).min_by_key(|(_, (_, _, t, _, _))| *t).map(|(id, _)| *id);
                                         match oldest.and_then(|id| map.remove(&id)) {
-                                            Some((_, freed, _, _)) => total -= freed,
+                                            Some((_, freed, _, _, _)) => total -= freed,
                                             None => break,
                                         }
                                     }
@@ -2437,7 +2453,7 @@ impl App {
                     // Fill the column and crop at the centre, capped at 260: the rule all four clients share. The
                     // drawn height is the picture's own size at the column width, so a portrait photo fills the
                     // width and is cropped - Contain fitted it inside the box and drew it as a ribbon in a gap.
-                    let drawn_h = self.image_handles.borrow().get(&a.id).map(|slot| slot.3).unwrap_or(PICTURE_CAP);
+                    let (drawn_h, crop) = self.image_handles.borrow().get(&a.id).map(|slot| (slot.3, slot.4)).unwrap_or((PICTURE_CAP, None));
                     // The drawn height is the number this client's picture rule is about, so a frame log can state it
                     // instead of leaving it to be read off a screenshot.
                     if std::env::var_os("KOKO_FRAME_LOG").is_some() {
@@ -2445,10 +2461,13 @@ impl App {
                     }
                     container(
                         container(
-                            iced::widget::image(handle)
-                                .content_fit(iced::ContentFit::Cover)
-                                .width(iced::Length::Fill)
-                                .height(iced::Length::Fixed(drawn_h)),
+                            match crop {
+                                Some(region) => iced::widget::image(handle).crop(region),
+                                None => iced::widget::image(handle),
+                            }
+                            .content_fit(iced::ContentFit::Cover)
+                            .width(iced::Length::Fill)
+                            .height(iced::Length::Fixed(drawn_h)),
                         )
                         .max_width(COLUMN_W)
                         .max_height(PICTURE_CAP),
@@ -2564,7 +2583,7 @@ impl App {
                 self.frame_log_at.set(Some(now));
                 let (n, bytes) = {
                     let m = self.image_handles.borrow();
-                    (m.len(), m.values().map(|(_, b, _, _)| *b).sum::<usize>())
+                    (m.len(), m.values().map(|(_, b, _, _, _)| *b).sum::<usize>())
                 };
                 let rss = std::fs::read_to_string("/proc/self/status").ok()
                     .and_then(|t| t.lines().find(|l| l.starts_with("VmRSS:")).map(|l| l.split_whitespace().nth(1).unwrap_or("?").to_string()))
