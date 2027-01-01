@@ -362,6 +362,16 @@ jobs:
             echo "::error::the newest message is not on screen at capture time (offset=${offset:-?} topRow=${toprow:-?} atBottom=${atbottom:-?}), so this frame would not show the tall picture"
             exit 1
           fi
+          # A reload can put the list back between the tick's log line and the shutter, so the state is checked again
+          # after a pause that is longer than the tick period, and only then is the frame taken.
+          sleep 4
+          view=$(grep 'view: id=' "$trace" | tail -1 || true)
+          atbottom=$(printf '%s' "$view" | sed -n 's/.*atBottom=\([a-z]*\).*/\1/p')
+          echo "the table just before the shutter: ${view:-<none>}"
+          if [ "${atbottom:-}" != "yes" ]; then
+            echo "::error::the list went back to the top between the check and the shutter"
+            exit 1
+          fi
           xcrun simctl io "$udid" screenshot ios-picture-big.png
           # And the symptom check, which needs no reasoning about which explanation was true: a scroll that changed the
           # offset but not the picture is indistinguishable from no scroll at all.
@@ -393,8 +403,11 @@ jobs:
           if abs(hpx - 720) > 2:
               print("the frame's picture band is %d px tall, not the 720 the 400x1200 picture draws at the cap" % hpx)
               sys.exit(1)
-          if abs(hpx - 686) <= 2:
-              print("the frame shows the wide picture (240x160), not the tall one")
+          # Height alone cannot tell the two seeded pictures apart: a 240x160 image filling the same column draws
+          # 720 px tall too. What separates them is where the band sits - the tall picture is the newest message, so
+          # at the bottom of the list its band is low in the frame, while the top-of-channel frame has it mid-screen.
+          if bottom < h * 0.55:
+              print("the picture band ends at y=%d of %d, too high in the frame: this is not the newest message on screen" % (bottom, h))
               sys.exit(1)
           PYPIC
           if cmp -s ios-picture-big.png ios-simulator.png; then
