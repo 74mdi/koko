@@ -111,15 +111,24 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 // scroll that left the tall picture off screen, so the state is named rather than inferred.
                 let maxY = max(0, self.table.contentSize.height - self.table.bounds.height)
                 let atBottom = self.table.contentOffset.y >= maxY - 1
-                // The name of the file on the last visible row: a number can be satisfied by the wrong picture, a name
-                // cannot. koko-big.png is only on screen when the tall picture is.
+                // What this line names, and what it used to claim. The field was called `bottomFile` and read as "the
+                // file on the bottom row of the screen" - the frame showed three rows drawn below that picture, so the
+                // name claimed something the pixels contradicted. It measures the last row UITableView reports as
+                // visible, which is not the same thing, and on 2027-01-01 it was made one leg of a proof it could not
+                // carry. It is now named for what it measures, and the picture's own row is reported separately so the
+                // claim "the tall picture is on screen" can be read directly instead of inferred from a name.
                 let visible = self.table.indexPathsForVisibleRows?.sorted() ?? []
-                let lastRow = visible.last.map { $0.section == 0 ? $0.row : (self.unreadAt ?? 0) + $0.row }
+                func messageIndex(_ ip: IndexPath) -> Int { ip.section == 0 ? ip.row : (self.unreadAt ?? 0) + ip.row }
+                let visibleMessages = visible.map(messageIndex)
+                let lastRow = visibleMessages.last
                 let lastFile = lastRow.flatMap { row -> String? in
                     guard row >= 0, row < self.messages.count else { return nil }
                     return Core.shared.core?.attachment(messageId: self.messages[row].id)?.name
                 }
-                SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no") bottomFile=\(lastFile ?? "none")")
+                // The row that carries the tall picture, and whether the table is showing it right now.
+                let pictureRow = self.messages.firstIndex { Core.shared.core?.attachment(messageId: $0.id)?.name == "koko-big.png" }
+                let pictureOnScreen = pictureRow.map { visibleMessages.contains($0) } ?? false
+                SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no") lastVisibleRowFile=\(lastFile ?? "none") pictureRow=\(pictureRow.map(String.init) ?? "none") pictureOnScreen=\(pictureOnScreen ? "yes" : "no")")
             }
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {

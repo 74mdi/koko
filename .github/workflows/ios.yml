@@ -351,11 +351,16 @@ jobs:
           # which a 240-point picture with a caption is. If the cap rises, or a message ever carries two pictures,
           # atBottom stays true with the top of that row cut off above the fold and the frame would look right while
           # being wrong.
-          bottomfile=$(printf '%s' "$view" | sed -n 's/.*bottomFile=\([^ ]*\).*/\1/p')
-          # The name is the fact a number cannot fake: koko-big.png is only on the last visible row when the tall
-          # picture is on screen, and koko-mark.png is the wide one that was photographed by mistake before.
-          if [ "${bottomfile:-}" != "koko-big.png" ]; then
-            echo "::error::the last visible row carries ${bottomfile:-nothing}, not koko-big.png, so this frame is not the tall picture"
+          # What the trace says, in its own words: `lastVisibleRowFile` is the file on the last row UITableView reports
+          # as visible - NOT "the row at the bottom of the screen", which is what the old name `bottomFile` read as
+          # while the frame showed three rows drawn below the picture. `pictureOnScreen` is the claim this frame needs:
+          # the row carrying koko-big.png is among the visible ones. The old field was made one leg of a proof it could
+          # not carry on 2027-01-01, which is why the two are separate now.
+          picture_on_screen=$(printf '%s' "$view" | sed -n 's/.*pictureOnScreen=\([a-z]*\).*/\1/p')
+          picture_row=$(printf '%s' "$view" | sed -n 's/.*pictureRow=\([^ ]*\).*/\1/p')
+          last_visible=$(printf '%s' "$view" | sed -n 's/.*lastVisibleRowFile=\([^ ]*\).*/\1/p')
+          if [ "${picture_on_screen:-}" != "yes" ]; then
+            echo "::error::the row carrying koko-big.png is not among the rows the table reports as visible (pictureRow=${picture_row:-none}, lastVisibleRowFile=${last_visible:-none}), so this frame is not the tall picture"
             exit 1
           fi
           if [ "${atbottom:-}" != "yes" ]; then
