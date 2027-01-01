@@ -78,6 +78,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             // A tick, not a single shot: the reload path covers a list that is rebuilt, and this covers a screen
             // that sits still past the deadline with no reload to hang the scroll on. Either one fires, whichever
             // comes first, and both only act when this screen is actually on display.
+            // The harness touches Documents/sim-poke and this answers within 200 ms with a fresh view line, so the
+            // line it asserts on is the state at the shutter rather than the state up to two seconds earlier.
+            simPokeTick = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] t in
+                guard let self else { t.invalidate(); return }
+                let poke = SimTrace.pokeURL
+                guard FileManager.default.fileExists(atPath: poke.path) else { return }
+                try? FileManager.default.removeItem(at: poke)
+                guard self.view.window != nil, self.navigationController?.visibleViewController === self else { return }
+                self.noteViewLine()
+            }
             simScrollTick = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
                 guard let self else { t.invalidate(); return }
                 // The deadline is not cleared when the scroll happens: the tick keeps running afterwards so the
@@ -100,35 +110,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                         SimTrace.note("scrolled to the newest message: \(self.messages.count) rows, offset \(Int(y)), by tick")
                     }
                 }
-                // What the table actually shows, every couple of seconds, so a capture can assert on the picture
-                // instead of on the fact that some code ran. The first version of this proved only the latter: the
-                // trace said the scroll happened and the frame still showed the top of the channel.
-                let top = self.table.indexPathsForVisibleRows?.sorted().first
-                let row = top.map { $0.section == 0 ? $0.row : (self.unreadAt ?? 0) + $0.row }
-                let id = row.flatMap { $0 >= 0 && $0 < self.messages.count ? self.messages[$0].id : nil }
-                // atBottom says whether the newest message is actually on screen, which is the only fact that makes
-                // a frame evidence of the picture below the fold. "The list moved" was satisfied by 69 points of
-                // scroll that left the tall picture off screen, so the state is named rather than inferred.
-                let maxY = max(0, self.table.contentSize.height - self.table.bounds.height)
-                let atBottom = self.table.contentOffset.y >= maxY - 1
-                // What this line names, and what it used to claim. The field was called `bottomFile` and read as "the
-                // file on the bottom row of the screen" - the frame showed three rows drawn below that picture, so the
-                // name claimed something the pixels contradicted. It measures the last row UITableView reports as
-                // visible, which is not the same thing, and on 2027-01-01 it was made one leg of a proof it could not
-                // carry. It is now named for what it measures, and the picture's own row is reported separately so the
-                // claim "the tall picture is on screen" can be read directly instead of inferred from a name.
-                let visible = self.table.indexPathsForVisibleRows?.sorted() ?? []
-                func messageIndex(_ ip: IndexPath) -> Int { ip.section == 0 ? ip.row : (self.unreadAt ?? 0) + ip.row }
-                let visibleMessages = visible.map(messageIndex)
-                let lastRow = visibleMessages.last
-                let lastFile = lastRow.flatMap { row -> String? in
-                    guard row >= 0, row < self.messages.count else { return nil }
-                    return Core.shared.core?.attachment(messageId: self.messages[row].id)?.name
-                }
-                // The row that carries the tall picture, and whether the table is showing it right now.
-                let pictureRow = self.messages.firstIndex { Core.shared.core?.attachment(messageId: $0.id)?.name == "koko-big.png" }
-                let pictureOnScreen = pictureRow.map { visibleMessages.contains($0) } ?? false
-                SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no") lastVisibleRowFile=\(lastFile ?? "none") pictureRow=\(pictureRow.map(String.init) ?? "none") pictureOnScreen=\(pictureOnScreen ? "yes" : "no")")
+                self.noteViewLine()
             }
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {
@@ -299,8 +281,48 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     #if DEBUG
     /// When the simulator job wants the list at the newest message; nil once it has happened.
+
+    /// What the table is showing, written to the trace.
+    ///
+    /// Called from the two-second tick and, since 2027-01-01, from the poke file the harness touches just before it
+    /// takes a picture. The tick alone left up to two seconds between the line and the shutter, and that gap is how a
+    /// trace came to name a row the frame did not show at the bottom. Called on demand, the line and the frame are the
+    /// same instant by construction rather than by luck.
+    private func noteViewLine() {
+        // What the table actually shows, every couple of seconds, so a capture can assert on the picture
+        // instead of on the fact that some code ran. The first version of this proved only the latter: the
+        // trace said the scroll happened and the frame still showed the top of the channel.
+        let top = self.table.indexPathsForVisibleRows?.sorted().first
+        let row = top.map { $0.section == 0 ? $0.row : (self.unreadAt ?? 0) + $0.row }
+        let id = row.flatMap { $0 >= 0 && $0 < self.messages.count ? self.messages[$0].id : nil }
+        // atBottom says whether the newest message is actually on screen, which is the only fact that makes
+        // a frame evidence of the picture below the fold. "The list moved" was satisfied by 69 points of
+        // scroll that left the tall picture off screen, so the state is named rather than inferred.
+        let maxY = max(0, self.table.contentSize.height - self.table.bounds.height)
+        let atBottom = self.table.contentOffset.y >= maxY - 1
+        // What this line names, and what it used to claim. The field was called `bottomFile` and read as "the
+        // file on the bottom row of the screen" - the frame showed three rows drawn below that picture, so the
+        // name claimed something the pixels contradicted. It measures the last row UITableView reports as
+        // visible, which is not the same thing, and on 2027-01-01 it was made one leg of a proof it could not
+        // carry. It is now named for what it measures, and the picture's own row is reported separately so the
+        // claim "the tall picture is on screen" can be read directly instead of inferred from a name.
+        let visible = self.table.indexPathsForVisibleRows?.sorted() ?? []
+        func messageIndex(_ ip: IndexPath) -> Int { ip.section == 0 ? ip.row : (self.unreadAt ?? 0) + ip.row }
+        let visibleMessages = visible.map(messageIndex)
+        let lastRow = visibleMessages.last
+        let lastFile = lastRow.flatMap { row -> String? in
+            guard row >= 0, row < self.messages.count else { return nil }
+            return Core.shared.core?.attachment(messageId: self.messages[row].id)?.name
+        }
+        // The row that carries the tall picture, and whether the table is showing it right now.
+        let pictureRow = self.messages.firstIndex { Core.shared.core?.attachment(messageId: $0.id)?.name == "koko-big.png" }
+        let pictureOnScreen = pictureRow.map { visibleMessages.contains($0) } ?? false
+        SimTrace.note("view: id=\(self.simInstance) offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no") lastVisibleRowFile=\(lastFile ?? "none") pictureRow=\(pictureRow.map(String.init) ?? "none") pictureOnScreen=\(pictureOnScreen ? "yes" : "no")")
+    }
+
     private var simScrollAfter: Date?
     private var simScrollTick: Timer?
+    private var simPokeTick: Timer?
     private var simScrolled = false
     /// Which chat controller is speaking. The harness leaves a channel and comes back, so there is more than one of
     /// these alive; without an identity a trace line cannot be matched to the table it describes.
@@ -705,6 +727,12 @@ enum SimTrace {
     static var url: URL {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return d.appendingPathComponent("sim-trace.log")
+    }
+    /// The file the harness touches to ask for a line right now. It sits beside the trace so the harness resolves one
+    /// container path and gets both.
+    static var pokeURL: URL {
+        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return d.appendingPathComponent("sim-poke")
     }
     static func note(_ line: String) {
         // Read and rewrite rather than FileHandle: close() is iOS 13+ and this app targets iOS 12, which the

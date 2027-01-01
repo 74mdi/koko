@@ -394,6 +394,24 @@ jobs:
             echo "::error::the list did not hold at its bottom for two readings within 40 seconds; last line: ${view:-<none>}"
             exit 1
           fi
+          # The line this frame is asserted against is printed on demand, not left over from a two-second tick: the app
+          # watches Documents/sim-poke and answers within 200 ms, so the trace and the shutter are the same instant by
+          # construction. Reading the tick's last line was how the trace came to name a row the frame did not show.
+          before=$(grep -c 'view: id=' "$trace" || true)
+          : > "${container:-}/Documents/sim-poke"
+          for i in $(seq 1 40); do
+            now=$(grep -c 'view: id=' "$trace" || true)
+            [ "${now:-0}" -gt "${before:-0}" ] && break
+            sleep 0.1
+          done
+          view=$(grep 'view: id=' "$trace" | tail -1 || true)
+          echo "the table at the shutter: ${view:-<no view line>}"
+          picture_on_screen=$(printf '%s' "$view" | sed -n 's/.*pictureOnScreen=\([a-z]*\).*/\1/p')
+          atbottom=$(printf '%s' "$view" | sed -n 's/.*atBottom=\([a-z]*\).*/\1/p')
+          if [ "${picture_on_screen:-}" != "yes" ] || [ "${atbottom:-}" != "yes" ]; then
+            echo "::error::at the shutter the table says atBottom=${atbottom:-?} pictureOnScreen=${picture_on_screen:-?} - the frame would not show the tall picture at the bottom"
+            exit 1
+          fi
           xcrun simctl io "$udid" screenshot ios-picture-big.png
           # And the symptom check, which needs no reasoning about which explanation was true: a scroll that changed the
           # offset but not the picture is indistinguishable from no scroll at all.
