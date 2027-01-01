@@ -405,42 +405,9 @@ jobs:
           # and a pixel check whose library changed underneath it fails the same way - in a step that costs a macOS
           # machine and fifteen minutes to find out. 13.0.0 is the version this check was written and run against.
           "$RUNNER_TEMP/pil/bin/pip" install --quiet --disable-pip-version-check "pillow==13.0.0"
-          "$RUNNER_TEMP/pil/bin/python" - <<'PYPIC'
-          from PIL import Image
-          import sys
-          im = Image.open("ios-picture-big.png").convert("RGB")
-          w, h = im.size
-          px = im.load()
-          def sat(p):
-              return max(p) - min(p) > 30
-          # Every run of saturated rows in the whole frame, not a window. The first version scanned only the lower half
-          # "because the newest message is the lower one" - and on 2027-01-01 the newest picture's band started above
-          # the middle, so the scan cut it in half and reported 347 px of a 720 px picture. The band is the picture;
-          # the frame is the frame.
-          runs, start, prev = [], None, None
-          for y in range(h):
-              n = sum(1 for x in range(0, w, 8) if sat(px[x, y]))
-              on = n > 60
-              if on and start is None:
-                  start = y
-              if not on and start is not None:
-                  runs.append((start, prev))
-                  start = None
-              if on:
-                  prev = y
-          if start is not None:
-              runs.append((start, prev))
-          print("saturated runs (y0, y1, height):", [(a, b, b - a + 1) for a, b in runs])
-          # Exact, not "about": the wide picture fills the same column and draws about 686 px tall, which is 34 px from
-          # the tall one - close enough that a tolerance swallows it. 720 within two pixels, and no tolerance beyond.
-          tall = [(a, b) for a, b in runs if abs((b - a + 1) - 720) <= 2]
-          if not tall:
-              print("no run of saturated rows is 720 px tall, so this frame does not show the 400x1200 picture drawn at "
-                    "the 240-point cap (720 px at 3x); the runs above are what it does show")
-              sys.exit(1)
-          a, b = tall[-1]
-          print("picture band %d px tall (%.1f pt) at y %d..%d of a %dx%d frame" % (b - a + 1, (b - a + 1) / 3, a, b, w, h))
-          PYPIC
+          # The scan lives in scripts/check-picture-band.py so it can be exercised without a simulator: the two frames
+          # in ios/fixtures/picture-band/ are that exercise, and scripts/check-picture-band-test.sh asserts both answers.
+          "$RUNNER_TEMP/pil/bin/python" scripts/check-picture-band.py ios-picture-big.png
           if cmp -s ios-picture-big.png ios-simulator.png; then
             echo "::error::the big-picture frame is byte-identical to the top-of-channel frame, so it shows the top of the channel whatever the trace says"
             rm -f ios-picture-big.png

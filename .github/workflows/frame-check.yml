@@ -8,6 +8,9 @@ on:
   push:
     paths:
       - "scripts/frame-check.sh"
+      - "scripts/check-picture-band.py"
+      - "scripts/check-picture-band-test.sh"
+      - "ios/fixtures/picture-band/**"
       - ".github/workflows/frame-check.yml"
   workflow_dispatch:
 
@@ -19,3 +22,7 @@ jobs:
       - run: pip install pillow
       - name: known pixels survive the decoder
         run: scripts/frame-check.sh self
+      # The iOS picture band check, exercised against the two frames in ios/fixtures/picture-band/ instead of a
+      # simulator run: the frame with the 720 px band must be accepted and the one cut to 347 px must be rejected.
+      - name: the picture band check can still tell its two frames apart
+        run: scripts/check-picture-band-test.sh
