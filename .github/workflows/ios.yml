@@ -419,19 +419,32 @@ jobs:
           # The line this frame is asserted against is printed on demand, not left over from a two-second tick: the app
           # watches Documents/sim-poke and answers within 200 ms, so the trace and the shutter are the same instant by
           # construction. Reading the tick's last line was how the trace came to name a row the frame did not show.
-          before=$(grep -c 'view: id=' "$trace" || true)
-          : > "${container:-}/Documents/sim-poke"
-          for i in $(seq 1 40); do
-            now=$(grep -c 'view: id=' "$trace" || true)
-            [ "${now:-0}" -gt "${before:-0}" ] && break
-            sleep 0.1
+          # Poke, read what the app says now, and only take the picture once the answer is the state this frame is for.
+          # The first version poked once: run 53112248500 caught the list at offset=-6, topRow=0, atBottom=no - a reload
+          # had just put the table back at the top, 240 ms after the tick had reported offset=294 atBottom=yes. The
+          # on-demand line was telling the truth; the harness was taking the picture of a transient. So it asks again,
+          # up to twenty times over ten seconds, and fails naming the last line it saw if the state never settles.
+          settled=no
+          for i in $(seq 1 20); do
+            before=$(grep -c 'view: id=' "$trace" || true)
+            : > "${container:-}/Documents/sim-poke"
+            for j in $(seq 1 30); do
+              now=$(grep -c 'view: id=' "$trace" || true)
+              [ "${now:-0}" -gt "${before:-0}" ] && break
+              sleep 0.1
+            done
+            view=$(grep 'view: id=' "$trace" | tail -1 || true)
+            picture_on_screen=$(printf '%s' "$view" | sed -n 's/.*pictureOnScreen=\([a-z]*\).*/\1/p')
+            atbottom=$(printf '%s' "$view" | sed -n 's/.*atBottom=\([a-z]*\).*/\1/p')
+            if [ "${picture_on_screen:-}" = "yes" ] && [ "${atbottom:-}" = "yes" ]; then
+              settled=yes
+              break
+            fi
+            sleep 0.5
           done
-          view=$(grep 'view: id=' "$trace" | tail -1 || true)
           echo "the table at the shutter: ${view:-<no view line>}"
-          picture_on_screen=$(printf '%s' "$view" | sed -n 's/.*pictureOnScreen=\([a-z]*\).*/\1/p')
-          atbottom=$(printf '%s' "$view" | sed -n 's/.*atBottom=\([a-z]*\).*/\1/p')
-          if [ "${picture_on_screen:-}" != "yes" ] || [ "${atbottom:-}" != "yes" ]; then
-            echo "::error::at the shutter the table says atBottom=${atbottom:-?} pictureOnScreen=${picture_on_screen:-?} - the frame would not show the tall picture at the bottom"
+          if [ "$settled" != "yes" ]; then
+            echo "::error::the table never settled at the bottom with the picture on screen (last line: ${view:-<none>})"
             exit 1
           fi
           xcrun simctl io "$udid" screenshot ios-picture-big.png
