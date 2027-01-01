@@ -102,7 +102,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 let top = self.table.indexPathsForVisibleRows?.sorted().first
                 let row = top.map { $0.section == 0 ? $0.row : (self.unreadAt ?? 0) + $0.row }
                 let id = row.flatMap { $0 >= 0 && $0 < self.messages.count ? self.messages[$0].id : nil }
-                SimTrace.note("view: offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count)")
+                // atBottom says whether the newest message is actually on screen, which is the only fact that makes
+                // a frame evidence of the picture below the fold. "The list moved" was satisfied by 69 points of
+                // scroll that left the tall picture off screen, so the state is named rather than inferred.
+                let maxY = max(0, self.table.contentSize.height - self.table.bounds.height)
+                let atBottom = self.table.contentOffset.y >= maxY - 1
+                SimTrace.note("view: offset=\(Int(self.table.contentOffset.y)) topRow=\(row.map(String.init) ?? "none") topId=\(id.map(String.init) ?? "none") rows=\(self.messages.count) atBottom=\(atBottom ? "yes" : "no")")
             }
         }
         if let words = ProcessInfo.processInfo.environment["KOKO_SIM_DRAFT"], !Drafts.seeded {

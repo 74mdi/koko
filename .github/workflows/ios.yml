@@ -341,8 +341,12 @@ jobs:
           echo "the table at capture time: ${view:-<no view line>}"
           offset=$(printf '%s' "$view" | sed -n 's/.*offset=\([0-9]*\).*/\1/p')
           toprow=$(printf '%s' "$view" | sed -n 's/.*topRow=\([0-9]*\).*/\1/p')
-          if [ -z "${offset:-}" ] || [ "${offset:-0}" -le 0 ] || [ -z "${toprow:-}" ] || [ "${toprow:-0}" -le 0 ]; then
-            echo "::error::the list is still at the top at capture time (offset=${offset:-?} topRow=${toprow:-?}), so a frame here would show the first message and prove nothing about a picture below the fold"
+          atbottom=$(printf '%s' "$view" | sed -n 's/.*atBottom=\([a-z]*\).*/\1/p')
+          # The newest message is the tall picture, so "the list is at its bottom" is the only state in which this
+          # frame shows the thing it exists for. "The list moved" was satisfied once by 69 points of scroll that left
+          # the picture off screen; a check two different screens can satisfy is not a check.
+          if [ "${atbottom:-}" != "yes" ]; then
+            echo "::error::the newest message is not on screen at capture time (offset=${offset:-?} topRow=${toprow:-?} atBottom=${atbottom:-?}), so this frame would not show the tall picture"
             exit 1
           fi
           xcrun simctl io "$udid" screenshot ios-picture-big.png
