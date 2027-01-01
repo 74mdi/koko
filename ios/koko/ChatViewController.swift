@@ -735,9 +735,14 @@ enum SimTrace {
     }
     /// The file the harness touches to ask for a line right now. It sits beside the trace so the harness resolves one
     /// container path and gets both.
+    /// The name is long on purpose. Swift stores a short string literal (15 UTF-8 bytes or fewer) inline in the code
+    /// rather than in the binary's string table, so a grep for "sim-poke" finds nothing even in a build that has the
+    /// code - which is what the shipped-binary guard found on 2027-01-01, and why it was blind in both directions.
+    /// Past that length the bytes have to live in __cstring, where the guard can see them.
+    static let pokeName = "sim-poke-please-print-the-view-line"
     static var pokeURL: URL {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return d.appendingPathComponent("sim-poke")
+        return d.appendingPathComponent(pokeName)
     }
     static func note(_ line: String) {
         // Read and rewrite rather than FileHandle: close() is iOS 13+ and this app targets iOS 12, which the

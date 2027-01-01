@@ -68,8 +68,8 @@ jobs:
           # grep on the file itself, not through `strings`: the first version of this used `strings -a | grep -q`, and the
           # positive control below could not find the literal even in a Debug build that has it, so the instrument was
           # in question rather than the binary. grep -a reads the raw file and has nothing to configure.
-          n=$(grep -ac 'sim-poke' "$app" || true)
-          echo "sim-poke occurrences in the Release binary: ${n:-0} ($(stat -c %s "$app" 2>/dev/null || stat -f %z "$app") bytes)"
+          n=$(grep -ac 'sim-poke-please-print-the-view-line' "$app" || true)
+          echo "poke-path occurrences in the Release binary: ${n:-0} ($(stat -c %s "$app" 2>/dev/null || stat -f %z "$app") bytes)"
           if [ "${n:-0}" -ne 0 ]; then
             echo "::error::the Release binary contains the simulator poke path, so the harness hooks are compiled into the app that ships"
             exit 1
@@ -152,8 +152,8 @@ jobs:
           set -eu
           app=build/Build/Products/Debug-iphonesimulator/koko.app/koko
           test -f "$app" || { echo "::error::no binary at $app"; exit 1; }
-          n=$(grep -ac 'sim-poke' "$app" || true)
-          echo "sim-poke occurrences in the Debug binary: ${n:-0} ($(stat -c %s "$app" 2>/dev/null || stat -f %z "$app") bytes)"
+          n=$(grep -ac 'sim-poke-please-print-the-view-line' "$app" || true)
+          echo "poke-path occurrences in the Debug binary: ${n:-0} ($(stat -c %s "$app" 2>/dev/null || stat -f %z "$app") bytes)"
           if [ "${n:-0}" -eq 0 ]; then
             echo "::error::the Debug build does not contain the simulator poke path, so the release-side check proves nothing"
             exit 1
@@ -439,7 +439,7 @@ jobs:
           settled=no
           for i in $(seq 1 20); do
             before=$(grep -c 'view: id=' "$trace" || true)
-            : > "${container:-}/Documents/sim-poke"
+            : > "${container:-}/Documents/sim-poke-please-print-the-view-line"
             for j in $(seq 1 30); do
               now=$(grep -c 'view: id=' "$trace" || true)
               [ "${now:-0}" -gt "${before:-0}" ] && break
