@@ -9,6 +9,18 @@ name: android-emulator
 # Manual dispatch only. An emulator boot plus a Gradle build is twenty-odd minutes and it is not worth holding a tag
 # on; it is worth running when a phone-client change lands.
 on:
+  # On every change that can break the client, and on a release tag. The first run of this job found that the app had
+  # never started at all - a UniFFI feature-flag mismatch that no amount of reading could have found - so a job that
+  # launches the app is worth more than any number of checks that only read it. Manual dispatch stays for a one-off.
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'scripts/android-settings-frames.sh'
+      - 'scripts/sim-proxy.py'
+      - 'scripts/check-android-sim-strings.sh'
+      - '.github/workflows/android-emulator.yml'
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
