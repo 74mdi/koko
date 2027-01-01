@@ -1,67 +1,67 @@
 {
   "repo": "74mdi/koko",
-  "tag": "v4.3.62",
+  "tag": "v4.3.63",
   "assets": [
     {
       "kind": "apk",
       "name": "app-release.apk",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/app-release.apk",
-      "size": 5672180,
-      "sha256": "71512e600c0f301ea40f9374e18bf45d5b7a15432b69029f478da19234673b01"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/app-release.apk",
+      "size": 5723896,
+      "sha256": "8aef3c72a7a7501a6e93075d6dc314125209003c88007bd350bac209502486da"
     },
     {
       "kind": "rpm",
       "name": "koko-0.4.0-1.x86_64.rpm",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/koko-0.4.0-1.x86_64.rpm",
-      "size": 4598251,
-      "sha256": "271dc77f3ac7f6325faa3bdd87c16f51ac18ae60d905a015b62eefa56201a081"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/koko-0.4.0-1.x86_64.rpm",
+      "size": 4598255,
+      "sha256": "7dd9ba2b16f70b58d372d70d85fc9829bb97001a56d0277b841668af46baf28c"
     },
     {
       "kind": "exe",
       "name": "koko-setup-windows-x64.exe",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/koko-setup-windows-x64.exe",
-      "size": 5424527,
-      "sha256": "8ef4f5661846d705c200b4ef74514d5af3f0277695deb8c755ea6e2eb6b808ef"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/koko-setup-windows-x64.exe",
+      "size": 5423250,
+      "sha256": "b82877128d433eea138580e5ec7835b0f498efd6ddae73703d07b362717829ab"
     },
     {
       "kind": "ipa",
       "name": "koko-unsigned.ipa",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/koko-unsigned.ipa",
-      "size": 18338490,
-      "sha256": "6b35d1f24a56650932c32ca21b9227b83bfcc07a8903221d66e84035fccba1e4"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/koko-unsigned.ipa",
+      "size": 18355064,
+      "sha256": "26215d2b5393be3e526ba30cf82b186454b4bac7080e7beb63d9dcd2c07330cc"
     },
     {
       "kind": "appimage",
       "name": "koko-x86_64.AppImage",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/koko-x86_64.AppImage",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/koko-x86_64.AppImage",
       "size": 6203896,
-      "sha256": "2ffde80cddc0022f39553153bfbdda50962947d07e8195b4f3026c9369509d13"
+      "sha256": "b6b4c2ccad3148f82fd68c8fb06738b32e493b691118cbeeecb7ecd1b825dae6"
     },
     {
       "kind": "flatpak",
       "name": "koko-x86_64.flatpak",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/koko-x86_64.flatpak",
-      "size": 4268664,
-      "sha256": "c4d2f9255f8f9e0f7b5c8a82f52647ea70b6688e0b57d47fdf571e2baf442103"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/koko-x86_64.flatpak",
+      "size": 4268704,
+      "sha256": "ecfc3a339bcb1df246a0effea809611a36e64970080ecc021c270faea14c191c"
     },
     {
       "kind": "deb",
       "name": "koko_0.4.0_amd64.deb",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/koko_0.4.0_amd64.deb",
-      "size": 4256716,
-      "sha256": "57ee6e9b95676f1c119b1ec03348652051030c9fb4263577cf86c99f130729ec"
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/koko_0.4.0_amd64.deb",
+      "size": 4256948,
+      "sha256": "68e7bf90f998b75363a8f2b82b1508189491b7fc9bcdb160cb42d1b162ef8281"
     },
     {
       "kind": "arch",
       "name": "PKGBUILD-koko",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/PKGBUILD-koko",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/PKGBUILD-koko",
       "size": 815,
       "sha256": "6e1d672989e8042e9bc8776425b512e7996a7759f0f8a10ca395e11dbfdeba0e"
     },
     {
       "kind": "arch",
       "name": "PKGBUILD-koko-bin",
-      "url": "https://github.com/74mdi/koko/releases/download/v4.3.62/PKGBUILD-koko-bin",
+      "url": "https://github.com/74mdi/koko/releases/download/v4.3.63/PKGBUILD-koko-bin",
       "size": 863,
       "sha256": "5489b0668df32ad2672e9e2670242d0ae0f70aea3c96993e0057208ce1c1da38"
     }

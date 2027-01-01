@@ -149,11 +149,12 @@ button.mention:hover{text-decoration:underline}
 /* A file on a message. A picture is drawn inline and capped, so a 4000px screenshot does not push the chat off the
    screen; anything else is a card with its name and size, because a filename and a byte count are what a person
    needs before deciding to download it. */
-.msg .file{display:block;margin:4px 0 2px;width:100%;max-width:360px;border-radius:var(--r-sm);overflow:hidden;text-decoration:none}
+.msg .file{display:block;margin:4px 0 2px;width:100%;border-radius:var(--r-sm);overflow:hidden;text-decoration:none}
 /* Fill the column and crop at the centre, capped at 260px: the same rule as iOS, Android and the desktop. Auto
    width with a height cap fitted a portrait photo inside the box instead, which drew it as a ribbon in a gap. */
 .msg .file img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover;object-position:center;border-radius:var(--r-sm);background:var(--surface2)}
-.msg .file.card{display:flex;gap:var(--s2);align-items:baseline;padding:6px var(--s3);background:var(--surface2);color:var(--ink);font-size:var(--t-sm)}
+/* A file card is a line of text and keeps a reading width; a picture fills the column, as it does on the other three. */
+.msg .file.card{max-width:360px;display:flex;gap:var(--s2);align-items:baseline;padding:6px var(--s3);background:var(--surface2);color:var(--ink);font-size:var(--t-sm)}
 .msg .file.card:hover{background:color-mix(in srgb,var(--surface2) 80%,var(--ink) 8%)}
 .msg .file.card b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msg .file.card span{color:var(--ink3);flex:none}
