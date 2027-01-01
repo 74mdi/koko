@@ -85,3 +85,11 @@ The same day, `KOKO_ABIS` was added so the emulator can package x86_64. A variab
 The first emulator run that got the app to start showed it dying in `Application.onCreate`: `java.lang.RuntimeException: Unable to create application app.koko.App: ... UniFFI API checksum mismatch`. The cause is a feature flag. `koko-ffi` has a `blocking` feature that turns the server calls into blocking functions instead of async ones; the checked-in Kotlin bindings are generated with `--features bindgen,blocking`, and the iOS build passes `--features blocking`. The Android FFI build did not. A library built without it exports a different API, UniFFI's checksums disagree, and the process aborts before a window appears - on every Android release so far, which is part of why the app had never been run.
 
 The lesson is not "add the flag". It is that a stale-bindings check compares the bindings to the *source*, and nothing compared the shipped library to the *feature set the bindings were generated from*. The build command is now pinned by a check in android-tests (a text check, and it says so), and the emulator run is what proves the app starts at all.
+
+### The launch publishes the choice, so a "promise" frame needs an account that already agrees
+
+The Android app's first emulator run that got the app started still failed one assertion: the settings sheet opened with `open failed=true`. The log order says why. On a fresh install the launch sync publishes the local choice to the account; behind the proxy that refuses `PUT /api/appearance`, that publish is the write that gets refused, so the footer names the failure two seconds before the screen opens. The promise never appears at all, which is correct behaviour - the account genuinely does not hold the choice.
+
+So any run that wants a frame of the footer naming the account has to start from an account that already agrees with the local choice: the Android script now signs in and settles against the real server first, then force-stops and relaunches through the proxy for the change. The iOS run had that state by accident, because its account already matched before the proxy appeared.
+
+Rule: when a screen's content depends on a sync that runs at launch, a test of that screen has to arrange the pre-launch state deliberately. Otherwise the first frame measures the sync, not the screen.
