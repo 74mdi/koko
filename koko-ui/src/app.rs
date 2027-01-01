@@ -2438,6 +2438,11 @@ impl App {
                     // drawn height is the picture's own size at the column width, so a portrait photo fills the
                     // width and is cropped - Contain fitted it inside the box and drew it as a ribbon in a gap.
                     let drawn_h = self.image_handles.borrow().get(&a.id).map(|slot| slot.3).unwrap_or(PICTURE_CAP);
+                    // The drawn height is the number this client's picture rule is about, so a frame log can state it
+                    // instead of leaving it to be read off a screenshot.
+                    if std::env::var_os("KOKO_FRAME_LOG").is_some() {
+                        eprintln!("picture: id={} drawn_h={:.1} cap={:.1} column={:.1}", a.id, drawn_h, PICTURE_CAP, COLUMN_W);
+                    }
                     container(
                         container(
                             iced::widget::image(handle)
