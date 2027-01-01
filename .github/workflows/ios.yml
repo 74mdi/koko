@@ -468,6 +468,10 @@ jobs:
           fi
           ls -l ios-*
       - uses: actions/upload-artifact@v4
+        # always(): a frame that was written before a later assertion failed is still evidence of what the screen
+        # looked like, and the assertion's own message says whether it can be trusted. Without this, a red run threw
+        # away the picture and the only record of it was a log line.
+        if: always()
         with: { name: koko-ios-simulator, path: "ios-*" }
 
   verdict:
