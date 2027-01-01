@@ -397,8 +397,12 @@ jobs:
           # that size in the frame cannot.
           # Pillow is not on the runner image, and a check that needs it has to install it rather than assume it -
           # the first version of this step failed with ModuleNotFoundError after the frame had already been written.
-          python3 -m pip install --quiet --disable-pip-version-check pillow
-          python3 - <<'PYPIC'
+          # A venv, because Homebrew's python3 refuses a system-wide install (PEP 668, "externally-managed-environment"):
+          # run 53106097789 failed here after the frame had been captured, with the picture check never running. The
+          # venv is built once here rather than assumed, and the check below uses its interpreter.
+          python3 -m venv "$RUNNER_TEMP/pil"
+          "$RUNNER_TEMP/pil/bin/pip" install --quiet --disable-pip-version-check pillow
+          "$RUNNER_TEMP/pil/bin/python" - <<'PYPIC'
           from PIL import Image
           import sys
           im = Image.open("ios-picture-big.png").convert("RGB")
