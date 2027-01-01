@@ -345,6 +345,12 @@ jobs:
           # The newest message is the tall picture, so "the list is at its bottom" is the only state in which this
           # frame shows the thing it exists for. "The list moved" was satisfied once by 69 points of scroll that left
           # the picture off screen; a check two different screens can satisfy is not a check.
+          #
+          # What this assumes, and the day to revisit it: atBottom means the list has reached its end, not that the
+          # tall row is wholly on screen. Those are the same fact only while the row is shorter than the viewport,
+          # which a 240-point picture with a caption is. If the cap rises, or a message ever carries two pictures,
+          # atBottom stays true with the top of that row cut off above the fold and the frame would look right while
+          # being wrong.
           if [ "${atbottom:-}" != "yes" ]; then
             echo "::error::the newest message is not on screen at capture time (offset=${offset:-?} topRow=${toprow:-?} atBottom=${atbottom:-?}), so this frame would not show the tall picture"
             exit 1
